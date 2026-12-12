@@ -249,6 +249,20 @@ private struct DebugScreen: ViewModifier {
                 }
             case "cycle":
                 NavigationStack { CycleHomeView() }
+            case "barpath":
+                // 合成的 5 次深蹲（没有视频文件，只画轨迹），看结果页的总结和数据
+                let c = try! ModelContainer(for: BarPathSession.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                let pts = (0..<450).map { i -> BarPathPoint in
+                    let t = Double(i) / 60
+                    let phase = (t.truncatingRemainder(dividingBy: 1.5)) / 1.5
+                    let depth = (1 - cos(phase * 2 * .pi)) / 2
+                    return BarPathPoint(t: t, x: 0.5 + 0.012 * depth * (1 + t / 4), y: 0.35 + 0.25 * depth)
+                }
+                let s = BarPathSession(exerciseName: "深蹲", weightKg: 100, videoFilename: "missing.mov",
+                                       fps: 60, videoWidth: 1080, videoHeight: 1920, plateDiameterCm: 45,
+                                       pixelsPerMetre: 900, points: pts)
+                let _ = c.mainContext.insert(s)
+                NavigationStack { BarPathSessionDetailView(session: s) }.modelContainer(c)
             case "labelscan":
                 NutritionLabelScanView(onSave: { _ in }, debugReading: {
                     var r = LabelReading(name: "", brand: "",
