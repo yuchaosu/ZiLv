@@ -73,6 +73,7 @@ struct WatchLiveSessionView: View {
                 OutdoorLivePanel(state: s, outdoor: o)
                     .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "结束") }
                     .navigationTitle(s.title)
+                    .navigationBarTitleDisplayMode(.inline)
             } else if let s = sync.liveFromWatch {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     List {
@@ -120,6 +121,7 @@ struct WatchLiveSessionView: View {
                 }
                 .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "完成训练") }
                 .navigationTitle(s.title)
+                .navigationBarTitleDisplayMode(.inline)
             } else {
                 ContentUnavailableView("手表上的训练已结束", systemImage: "applewatch",
                                        description: Text("结束后的训练会自动同步到记录里。"))

@@ -91,6 +91,7 @@ struct OutdoorHomeView: View {
             }
         }
         .navigationTitle("户外")
+        .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $importing, allowedContentTypes: UTType.routeFiles, allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
             Task { await importFiles(urls) }

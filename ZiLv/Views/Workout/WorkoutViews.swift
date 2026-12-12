@@ -113,7 +113,7 @@ struct WorkoutListView: View {
                 if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
             }
             .navigationTitle(segment == nil ? "运动" : "训练")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showPicker = true } label: { Label("快速记录有氧/运动", systemImage: "plus") }

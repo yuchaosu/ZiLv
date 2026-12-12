@@ -79,7 +79,7 @@ struct DietView: View {
             // 日期条和卡片之间的间距与首页一致
             .listSectionSpacing(16)
             .navigationTitle("饮食")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Menu {
                     addButtons(for: MealType.suggested())

@@ -38,6 +38,7 @@ struct BarPathHomeView: View {
             }
         }
         .navigationTitle("杠铃轨迹")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showNew = true } label: { Image(systemName: "plus") }

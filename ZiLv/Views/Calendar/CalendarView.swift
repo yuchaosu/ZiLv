@@ -69,7 +69,7 @@ struct CalendarView: View {
             .background(Color(.systemGroupedBackground))
             .id(ringPalette)
             .navigationTitle("日历")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !isCurrent {
                     Button("回到今天") { anchor = .now }

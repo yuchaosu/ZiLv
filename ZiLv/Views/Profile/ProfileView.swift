@@ -231,7 +231,7 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("我的")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationBarTitleDisplayMode(.inline)
             .keyboardDoneButton()
             .sheet(isPresented: $showEdit) { ProfileEditView(profile: profile) }
             .sheet(isPresented: $showWeight) {

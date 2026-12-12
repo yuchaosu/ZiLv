@@ -32,7 +32,7 @@ struct PlanView: View {
                 if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
             }
             .navigationTitle(segment == nil ? "训练计划" : "训练")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !plans.isEmpty {
                     Menu("新计划") {

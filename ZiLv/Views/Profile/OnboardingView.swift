@@ -55,6 +55,7 @@ struct OnboardingView: View {
             }
             .keyboardDoneButton()
             .navigationTitle("开始")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {

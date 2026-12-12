@@ -171,8 +171,8 @@ struct TodayView: View {
                 .padding(.bottom)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("你好，\(profile.name)")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationTitle("首页")
+            .navigationBarTitleDisplayMode(.inline)
             .refreshable { await health.refreshToday() }
         }
     }
