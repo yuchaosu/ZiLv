@@ -58,6 +58,9 @@ struct WorkoutListView: View {
                         .foregroundStyle(.white)
                         .listRowBackground(Color.brand)
                     }
+                    NavigationLink { OutdoorHomeView(profile: profile) } label: {
+                        Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
+                    }
                     NavigationLink { ExerciseLibraryView(profile: profile) } label: {
                         Label("动作库", systemImage: "books.vertical")
                     }
@@ -173,6 +176,7 @@ struct WorkoutRow: View {
     private var detail: String {
         var parts = ["\(Int(record.durationMinutes.rounded())) 分钟"]
         if record.distanceKm > 0 { parts.append(String(format: "%.2f km", record.distanceKm)) }
+        if record.ascentM > 0 { parts.append("爬升 \(Int(record.ascentM)) m") }
         if record.sets > 0 {
             parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.current.text(record.weightKg, space: false) : ""))
         }
@@ -253,6 +257,15 @@ struct WorkoutLogView: View {
 
     var body: some View {
         Form {
+            if OutdoorActivities.supports(exercise.name) {
+                Section {
+                    NavigationLink { OutdoorHomeView(profile: profile, activity: exercise.name) } label: {
+                        Label("开启户外模式", systemImage: "mountain.2.fill").font(.headline).foregroundStyle(Color.brand)
+                    }
+                } footer: {
+                    Text("实时地图和轨迹、预设路线导航（进度、偏离提醒、往返折返）、海拔与爬升、天气和日落提醒。只想补记一次就直接填下面。")
+                }
+            }
             Section {
                 DatePicker("开始时间", selection: $date, in: ...Date.now)
                 if exercise.isStrength {

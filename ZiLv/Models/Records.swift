@@ -157,6 +157,18 @@ final class WorkoutRecord {
     var caloriesEdited: Bool = false
     /// 由一次训练（WorkoutSession）生成时，对应会话的 uid
     var sessionUID: String? = nil
+    /// 户外模式记录的轨迹（[GeoPoint] JSON）
+    var trackData: Data? = nil
+    /// 户外：累计爬升 / 下降（米）
+    var ascentM: Double = 0
+    var descentM: Double = 0
+    /// 户外：按哪条路线走的
+    var routeName: String? = nil
+
+    var track: [GeoPoint] {
+        get { trackData.flatMap { try? JSONDecoder().decode([GeoPoint].self, from: $0) } ?? [] }
+        set { trackData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
+    }
 
     init(date: Date = .now, exerciseName: String, category: ExerciseCategory,
          durationMinutes: Double, met: Double, calories: Double,

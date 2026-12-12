@@ -283,6 +283,8 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     var restEnd: Date?
     var restTotal: Double
     var isPaused: Bool
+    /// 户外运动时的实时数据（力量训练时为 nil）
+    var outdoor: OutdoorLive? = nil
     /// 在哪台设备上开始的（旧数据没有 = 手表）
     var origin: LiveOrigin? = nil
     /// 动作名 → 上次的成绩（iPhone 开始的训练发给手表，用于「上次」提示）
@@ -292,6 +294,25 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     var totalSetCount: Int { exercises.reduce(0) { $0 + $1.sets.count } }
     /// 在 now 时刻的已进行时间
     func elapsed(at now: Date) -> Double { isPaused ? elapsed : elapsed + max(0, now.timeIntervalSince(sentAt)) }
+}
+
+/// 户外运动的实时数据
+struct OutdoorLive: Codable, Sendable, Equatable {
+    var activityName: String
+    var routeID: String?
+    var routeName: String?
+    var distanceM: Double
+    var ascentM: Double
+    var descentM: Double
+    var altitude: Double?
+    var speed: Double
+    /// 按路线时的进度（0–1）和剩余距离
+    var fraction: Double?
+    var remainingM: Double?
+    var isOffRoute: Bool
+    var lastEvent: String?
+    /// 轨迹（抽稀到 300 点以内）
+    var track: [GeoPoint]
 }
 
 enum LiveOrigin: String, Codable, Sendable { case watch, phone }

@@ -47,6 +47,17 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         flush()
     }
 
+    static let outdoorPrefix = "outdoor:"
+
+    /// 发送户外记录（与力量训练同一个待发送队列，键加前缀区分）
+    func sendOutdoor(_ o: WatchOutdoorResult) {
+        guard let data = WatchCoding.encode(o) else { return }
+        var outbox = Self.loadOutbox()
+        outbox[Self.outdoorPrefix + o.uid] = data
+        saveOutbox(outbox)
+        flush()
+    }
+
     // MARK: 实时状态
 
     /// 训练进行中把状态即时发给 iPhone（只在可连接时发送；连不上就跳过，下次再发）
@@ -85,7 +96,8 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         guard let session, session.activationState == .activated else { return }
         if holdAutomaticSend && !force { return }
         for (uid, data) in Self.loadOutbox() {
-            let payload: [String: Any] = [WatchFinishedSession.userInfoKey: data]
+            let key = uid.hasPrefix(Self.outdoorPrefix) ? WatchOutdoorResult.messageKey : WatchFinishedSession.userInfoKey
+            let payload: [String: Any] = [key: data]
             if session.isReachable {
                 session.sendMessage(payload, replyHandler: { reply in
                     let ok = reply["ok"] as? Bool == true
@@ -124,10 +136,14 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
     /// 通过 applicationContext 把"手表上还没送达的训练"清单发给 iPhone（只保留最新一份，iPhone 打开时就能看到）
     private func publishPending(_ outbox: [String: Data]? = nil) {
         guard let session, session.activationState == .activated else { return }
-        let items = (outbox ?? Self.loadOutbox()).values
+        let all = outbox ?? Self.loadOutbox()
+        let strength = all.filter { !$0.key.hasPrefix(Self.outdoorPrefix) }.values
             .compactMap { WatchCoding.decode(WatchFinishedSession.self, from: $0) }
             .map { WatchPendingItem(uid: $0.uid, title: $0.title, endedAt: $0.endedAt) }
-            .sorted { $0.endedAt < $1.endedAt }
+        let outdoor = all.filter { $0.key.hasPrefix(Self.outdoorPrefix) }.values
+            .compactMap { WatchCoding.decode(WatchOutdoorResult.self, from: $0) }
+            .map { WatchPendingItem(uid: $0.uid, title: $0.routeName ?? $0.activityName, endedAt: $0.end) }
+        let items = (strength + outdoor).sorted { $0.endedAt < $1.endedAt }
         guard let data = WatchCoding.encode(items) else { return }
         do {
             try session.updateApplicationContext([WatchPendingItem.contextKey: data])
@@ -158,6 +174,14 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
             }
             self.publishPending()
             self.flush()
+        }
+    }
+
+    /// iPhone 发来的户外路线
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        guard let data = userInfo[OutdoorRoutePayload.userInfoKey] as? Data else { return }
+        Task { @MainActor in
+            if let r = WatchCoding.decode(OutdoorRoutePayload.self, from: data) { WatchStore.shared.addRoute(r) }
         }
     }
 

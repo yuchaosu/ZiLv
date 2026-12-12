@@ -13,7 +13,7 @@ struct WatchLiveBanner: View {
                     HStack(spacing: 10) {
                         Image(systemName: "applewatch.radiowaves.left.and.right").font(.title2).foregroundStyle(Color.brand)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("手表训练进行中 · \(s.title)").font(.subheadline.bold())
+                            Text("\(s.outdoor == nil ? "手表训练" : "手表户外")进行中 · \(s.title)").font(.subheadline.bold())
                             Text(subtitle(s, now: ctx.date)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -29,7 +29,15 @@ struct WatchLiveBanner: View {
     }
 
     private func subtitle(_ s: WatchLiveState, now: Date) -> String {
-        var parts = [liveClock(s.elapsed(at: now)), "\(s.doneSetCount)/\(s.totalSetCount) 组"]
+        var parts = [liveClock(s.elapsed(at: now))]
+        if let o = s.outdoor {
+            parts.append(String(format: "%.2f km", o.distanceM / 1000))
+            parts.append("↑\(Int(o.ascentM)) m")
+            if let f = o.fraction { parts.append("\(Int(f * 100))%") }
+            if o.isOffRoute { parts.append("已偏离路线") }
+        } else {
+            parts.append("\(s.doneSetCount)/\(s.totalSetCount) 组")
+        }
         if let end = s.restEnd, end > now { parts.append("休息 \(Int(end.timeIntervalSince(now))) 秒") }
         if s.heartRate > 0 { parts.append("心率 \(Int(s.heartRate))") }
         if sync.liveIsStale(now: now) { parts.append("连接中断") }
@@ -61,7 +69,11 @@ struct WatchLiveSessionView: View {
 
     var body: some View {
         Group {
-            if let s = sync.liveFromWatch {
+            if let s = sync.liveFromWatch, let o = s.outdoor {
+                OutdoorLivePanel(state: s, outdoor: o)
+                    .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "结束") }
+                    .navigationTitle(s.title)
+            } else if let s = sync.liveFromWatch {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     List {
                         header(s, now: ctx.date)
@@ -106,19 +118,7 @@ struct WatchLiveSessionView: View {
                         if let err = sync.liveError { Text(err).font(.footnote).foregroundStyle(.red) }
                     }
                 }
-                .safeAreaInset(edge: .bottom) {
-                    HStack(spacing: 12) {
-                        Button { sync.sendLiveCommand(.togglePause) } label: {
-                            Label(s.isPaused ? "继续" : "暂停", systemImage: s.isPaused ? "play.fill" : "pause.fill").frame(maxWidth: .infinity).frame(height: 40)
-                        }
-                        .buttonStyle(.bordered)
-                        Button { confirmFinish = true } label: {
-                            Label("完成训练", systemImage: "checkmark").frame(maxWidth: .infinity).frame(height: 40)
-                        }
-                        .buttonStyle(.borderedProminent).tint(.brand)
-                    }
-                    .padding().background(.bar)
-                }
+                .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "完成训练") }
                 .navigationTitle(s.title)
             } else {
                 ContentUnavailableView("手表上的训练已结束", systemImage: "applewatch",
@@ -144,9 +144,12 @@ struct WatchLiveSessionView: View {
                 }
             }
         }
-        .confirmationDialog("在手表上完成这次训练？", isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button("完成训练") { sync.sendLiveCommand(.finish) }
-        } message: { Text("只保存已完成的组，结束后自动同步到 iPhone。") }
+        .confirmationDialog(sync.liveFromWatch?.outdoor == nil ? "在手表上完成这次训练？" : "结束手表上的户外记录？",
+                            isPresented: $confirmFinish, titleVisibility: .visible) {
+            Button(sync.liveFromWatch?.outdoor == nil ? "完成训练" : "结束并保存") { sync.sendLiveCommand(.finish) }
+        } message: {
+            Text(sync.liveFromWatch?.outdoor == nil ? "只保存已完成的组，结束后自动同步到 iPhone。" : "轨迹和数据保存在手表上，并自动同步到 iPhone。")
+        }
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             NavigationStack {
                 Form {
@@ -173,6 +176,23 @@ struct WatchLiveSessionView: View {
             }
             .presentationDetents([.medium])
         }
+    }
+
+    private func controls(_ s: WatchLiveState, finishTitle: String) -> some View {
+        VStack(spacing: 6) {
+            if let err = sync.liveError, s.outdoor != nil { Text(err).font(.footnote).foregroundStyle(.red) }
+            HStack(spacing: 12) {
+                Button { sync.sendLiveCommand(.togglePause) } label: {
+                    Label(s.isPaused ? "继续" : "暂停", systemImage: s.isPaused ? "play.fill" : "pause.fill").frame(maxWidth: .infinity).frame(height: 40)
+                }
+                .buttonStyle(.bordered)
+                Button { confirmFinish = true } label: {
+                    Label(finishTitle, systemImage: "checkmark").frame(maxWidth: .infinity).frame(height: 40)
+                }
+                .buttonStyle(.borderedProminent).tint(.brand)
+            }
+        }
+        .padding().background(.bar)
     }
 
     /// 动作的操作：调整顺序、替换（器械被占用时）、组间休息、删除
@@ -260,5 +280,69 @@ struct WatchLiveSessionView: View {
             .buttonStyle(.borderless)
         }
         .listRowBackground(isCurrent ? Color.brand.opacity(0.08) : nil)
+    }
+}
+
+/// 手表户外进行中：地图（计划路线 + 实时轨迹）和数据
+struct OutdoorLivePanel: View {
+    let state: WatchLiveState
+    let outdoor: OutdoorLive
+    @Query private var routes: [OutdoorRoute]
+
+    init(state: WatchLiveState, outdoor: OutdoorLive) {
+        self.state = state
+        self.outdoor = outdoor
+        let id = outdoor.routeID ?? "-"
+        _routes = Query(filter: #Predicate<OutdoorRoute> { $0.uid == id })
+    }
+
+    var body: some View {
+        let planned = routes.first?.expanded.points ?? []
+        VStack(spacing: 0) {
+            OutdoorMapPanel(planned: planned, track: outdoor.track,
+                            markers: outdoor.track.last.map { [OutdoorMarker(id: "now", kind: .cursor, point: $0, title: "手表")] } ?? [],
+                            fitKey: state.uid)
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                VStack(spacing: 10) {
+                    if let f = outdoor.fraction {
+                        ProgressView(value: f).tint(outdoor.isOffRoute ? .red : .brand)
+                        HStack {
+                            Text("已完成 \(Int(f * 100))%")
+                            Spacer()
+                            if let r = outdoor.remainingM { Text("剩余 \(GeoMath.distanceText(r))") }
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let e = outdoor.lastEvent {
+                        Label(e, systemImage: outdoor.isOffRoute ? "exclamationmark.triangle.fill" : "info.circle")
+                            .font(.subheadline.bold()).foregroundStyle(outdoor.isOffRoute ? .red : .orange)
+                    }
+                    Grid(horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow {
+                            cell("用时", liveClock(state.elapsed(at: ctx.date)))
+                            cell("距离", String(format: "%.2f km", outdoor.distanceM / 1000))
+                            cell("配速", GeoMath.paceText(metersPerSecond: outdoor.speed))
+                        }
+                        GridRow {
+                            cell("海拔", outdoor.altitude.map { "\(Int($0)) m" } ?? "--")
+                            cell("爬升", "\(Int(outdoor.ascentM)) m")
+                            cell("消耗", "\(Int(state.activeEnergy)) 千卡")
+                        }
+                    }
+                    if WatchSync.shared.liveIsStale(now: ctx.date) {
+                        Label("超过 30 秒没收到手表数据，可能已断开连接", systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(.orange)
+                    }
+                }
+                .padding()
+            }
+        }
+    }
+
+    private func cell(_ t: String, _ v: String) -> some View {
+        VStack(spacing: 2) {
+            Text(t).font(.caption2).foregroundStyle(.secondary)
+            Text(v).font(.headline.monospacedDigit())
+        }
+        .frame(maxWidth: .infinity)
     }
 }

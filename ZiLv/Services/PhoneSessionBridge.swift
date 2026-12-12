@@ -10,6 +10,8 @@ final class PhoneSessionBridge {
 
     /// 训练页打开时由训练页处理操作（直接改界面上的数据）；没打开时直接改数据库
     @ObservationIgnored var handler: ((WatchLiveCommand) -> Void)?
+    /// iPhone 户外记录页打开时处理手表的暂停 / 结束
+    @ObservationIgnored var outdoorHandler: ((WatchLiveCommand) -> Void)?
     @ObservationIgnored var container: ModelContainer?
     /// 训练页的休息倒计时（训练页没打开时为 nil）
     @ObservationIgnored var restEnd: Date?
@@ -122,6 +124,10 @@ final class PhoneSessionBridge {
 
     /// 手表发来的操作：训练页打开时交给训练页，否则直接改数据库里进行中的训练
     func handle(_ c: WatchLiveCommand) -> WatchLiveState? {
+        if let outdoorHandler {
+            outdoorHandler(c)
+            return nil
+        }
         if let handler {
             handler(c)
             return nil   // 训练页修改后会自己推送最新状态

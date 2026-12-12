@@ -38,11 +38,18 @@ final class WatchStore {
     /// 还没确认送达 iPhone 的训练数（由 PhoneConnector 维护）
     var pendingSyncCount = 0
     let workout = WorkoutManager()
+    /// iPhone 发来的户外路线（最近 10 条）
+    private(set) var routes: [OutdoorRoutePayload] = []
+    private(set) var outdoor: WatchOutdoorSession?
+    var outdoorSummary: WatchOutdoorResult?
+    private static let routesKey = "watchOutdoorRoutes"
 
     @ObservationIgnored private var restTask: Task<Void, Never>?
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     /// 正在显示 iPhone 上开始的训练（手表只做显示和操作，数据以 iPhone 为准）
     private(set) var mirroringPhone = false
+    /// iPhone 上正在进行的户外记录（手表显示数据和地图，可暂停 / 结束）
+    private(set) var phoneOutdoor: WatchLiveState?
     private(set) var phoneHeartRate: Double = 0
     /// 右上角显示的心率
     var displayHeartRate: Double { mirroringPhone ? phoneHeartRate : workout.heartRate }
@@ -58,10 +65,50 @@ final class WatchStore {
     init() {
         plan = WatchCoding.decode(WatchPlanPayload.self, from: UserDefaults.standard.data(forKey: Self.planKey))
         training = WatchCoding.decode(InProgressTraining.self, from: try? Data(contentsOf: Self.inProgressURL))
+        routes = WatchCoding.decode([OutdoorRoutePayload].self, from: UserDefaults.standard.data(forKey: Self.routesKey)) ?? []
         #if DEBUG
         // 调试：启动参数 `-watchSamplePlan YES` 注入示例计划，便于在模拟器里查看
         if UserDefaults.standard.bool(forKey: "watchSamplePlan") { plan = WatchSampleData.plan() }
+        // `-watchSampleRoute YES` 注入示例户外路线；再加 `-watchOutdoorStart YES` 直接开始
+        if UserDefaults.standard.bool(forKey: "watchSampleRoute") {
+            let r = WatchSampleData.route()
+            routes = [r]
+            if UserDefaults.standard.bool(forKey: "watchOutdoorStart") {
+                Task { @MainActor in self.startOutdoor(.hiking, route: r) }
+            }
+        }
         #endif
+    }
+
+    // MARK: 户外
+
+    func addRoute(_ r: OutdoorRoutePayload) {
+        routes.removeAll { $0.id == r.id }
+        routes.insert(r, at: 0)
+        if routes.count > 10 { routes.removeLast(routes.count - 10) }
+        UserDefaults.standard.set(WatchCoding.encode(routes), forKey: Self.routesKey)
+    }
+
+    func removeRoutes(at offsets: IndexSet) {
+        routes.remove(atOffsets: offsets)
+        UserDefaults.standard.set(WatchCoding.encode(routes), forKey: Self.routesKey)
+    }
+
+    func startOutdoor(_ activity: WatchOutdoorActivity, route: OutdoorRoutePayload?) {
+        guard outdoor == nil, training == nil else { return }
+        let s = WatchOutdoorSession(activity: activity, route: route)
+        outdoor = s
+        Task { await s.start() }
+        startLiveUpdates()
+    }
+
+    func finishOutdoor() async {
+        guard let s = outdoor else { return }
+        let result = await s.finish()
+        PhoneConnector.shared.sendOutdoor(result)
+        outdoor = nil
+        stopLiveUpdates(uid: s.uid)
+        outdoorSummary = result
     }
 
     // MARK: 计划
@@ -405,6 +452,7 @@ final class WatchStore {
 
     /// 当前状态（没有进行中的训练时为 nil）
     func liveState(now: Date = .now) -> WatchLiveState? {
+        if let o = outdoor { return o.liveState(now: now) }
         guard let t = training else { return nil }
         return WatchLiveState(uid: t.uid, title: t.title, startedAt: t.startedAt,
                               elapsed: workout.elapsed(at: now) ?? now.timeIntervalSince(t.startedAt), sentAt: now,
@@ -425,7 +473,7 @@ final class WatchStore {
         liveTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled, let self, self.training != nil else { return }
+                guard !Task.isCancelled, let self, self.training != nil || self.outdoor != nil else { return }
                 self.publishLive()
             }
         }
@@ -439,6 +487,14 @@ final class WatchStore {
 
     /// 执行 iPhone 发来的操作
     func apply(_ c: WatchLiveCommand) async {
+        if let o = outdoor {
+            switch c {
+            case .togglePause: o.togglePause(); publishLive()
+            case .finish: await finishOutdoor()
+            default: break
+            }
+            return
+        }
         guard training != nil else { return }
         switch c {
         case .toggleSet(let e, let i):
@@ -515,7 +571,13 @@ final class WatchStore {
 
     /// 收到 iPhone 训练的最新状态：自动进入训练模式（手表自己有训练在进行时不打扰）
     func applyPhoneState(_ s: WatchLiveState) {
-        guard s.origin == .phone, s.uid != ignoredPhoneUID else { return }
+        guard s.origin == .phone, s.uid != ignoredPhoneUID, outdoor == nil else { return }
+        if s.outdoor != nil {
+            guard training == nil else { return }
+            if phoneOutdoor?.uid != s.uid { WKInterfaceDevice.current().play(.start) }
+            phoneOutdoor = s
+            return
+        }
         if training != nil && !mirroringPhone { return }
         let isNew = training?.uid != s.uid
         applyingRemote = true
@@ -541,7 +603,18 @@ final class WatchStore {
         if isNew { WKInterfaceDevice.current().play(.start) }
     }
 
+    func endPhoneOutdoor(uid: String? = nil) {
+        if uid == nil || phoneOutdoor?.uid == uid { phoneOutdoor = nil }
+    }
+
+    /// 只在手表上不显示（iPhone 继续记录）
+    func hidePhoneOutdoor() {
+        ignoredPhoneUID = phoneOutdoor?.uid
+        phoneOutdoor = nil
+    }
+
     func endPhoneMirror(uid: String? = nil) {
+        endPhoneOutdoor(uid: uid)
         guard mirroringPhone, uid == nil || training?.uid == uid else { return }
         restTask?.cancel()
         restEnd = nil
@@ -551,6 +624,7 @@ final class WatchStore {
 
     /// iPhone 上已经没有进行中的训练
     func phoneLiveCleared() {
+        phoneOutdoor = nil
         if mirroringPhone { endPhoneMirror() }
         ignoredPhoneUID = nil
     }

@@ -6,7 +6,7 @@
 
 **你的自律我来记录，你的每一天我都在意**
 
-个人自用的 iOS 饮食 + 训练记录 App，附带 Apple Watch 训练模式。所有记录只保存在手机上。
+个人自用的 iOS 饮食 + 训练 + 户外记录 App，附带 Apple Watch 训练和户外模式。所有记录只保存在手机上。
 
 [![Tests](https://github.com/yuchaosu/ZiLv/actions/workflows/tests.yml/badge.svg)](https://github.com/yuchaosu/ZiLv/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/yuchaosu/ZiLv?color=7354E8&label=release)](https://github.com/yuchaosu/ZiLv/releases)
@@ -140,6 +140,20 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 <tr>
 <td valign="top">
 
+**🏔️ 户外模式：地图、路线、海拔、天气**<br>
+默认等高线地形图，另有标准、卫星、3D 地形；提前规划路线（地图点选、搜索地标或输入 GPS 坐标，自动换算高德 / 百度坐标），单程 / 往返 / 环线，显示完成进度、剩余距离、预计到达、海拔剖面和体感温度；偏离路线和折返时提醒，显示卫星定位信号。
+
+</td>
+<td valign="top">
+
+**🧭 路线导入、离线地图与安全**<br>
+导入 AllTrails、Strava、两步路、六只脚、Garmin 等导出的 GPX / KML / KMZ / TCX / GeoJSON，或从「健康」导入以前的轨迹；按个人配速预测用时；离线地图包；出发报备由你自己选择发给谁，超时提醒。手表可独立记录，也与 iPhone 实时同步。
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 **🧪 营养素与血糖负荷**<br>
 膳食纤维、钠、钾、钙、铁、维生素等 16 项对照每日参考值（中国 DRIs 2023 / 美国 DRI）；主食水果标 GI，计算每份和全天血糖负荷。数据以《中国食物成分表》为主、USDA 补充。
 
@@ -181,6 +195,18 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 | **训练分析** | **有氧单位与计时** | | |
 | <img src="docs/screenshots/26-training-insights.png" width="200"> | <img src="docs/screenshots/31-cardio-timer.png" width="200"> | | |
 
+### 户外
+
+| 户外首页 | 路线详情 | 规划路线 | 记录中 | 缓存管理 |
+|:-:|:-:|:-:|:-:|:-:|
+| <img src="docs/screenshots/21-outdoor.png" width="160"> | <img src="docs/screenshots/22-outdoor-route.png" width="160"> | <img src="docs/screenshots/23-outdoor-planner.png" width="160"> | <img src="docs/screenshots/24-outdoor-session.png" width="160"> | <img src="docs/screenshots/25-cache.png" width="160"> |
+
+| 输入坐标 | 手表户外记录 | 手表同步 iPhone 的户外记录 |
+|:-:|:-:|:-:|
+| <img src="docs/screenshots/33-waypoint-coordinate.png" width="200"> | <img src="docs/screenshots/27-watch-outdoor.png" width="200"> | <img src="docs/screenshots/28-watch-outdoor-mirror.png" width="200"> |
+
+地图图块来自 [OpenTopoMap](https://opentopomap.org)（CC-BY-SA），数据 © OpenStreetMap 贡献者。「记录中」截图使用模拟定位，配速不代表真实行走。
+
 ### Apple Watch 与经期
 
 | 本周计划 | 逐组记录 | 组间休息 | 经期 |
@@ -198,6 +224,11 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 | 菜品拍照识别（可选） | 照片和补充说明 | 你在「AI 设置」中选择的大模型服务商 |
 | 用大模型优化建议（可选，默认关闭） | 该时段的统计数据（不含姓名、照片和逐条记录） | 同上 |
 | 条码查询 | 条码号 | Open Food Facts |
+| 户外地形图 | 地图图块请求（图块编号对应你在看的区域） | OpenTopoMap；标准 / 卫星地图由 Apple 地图提供 |
+| 户外天气 | 约 1 公里精度的坐标（保留两位小数） | Open-Meteo |
+| 路线海拔补全 | 路线上抽样点的坐标（路线文件没有海拔时） | Open-Meteo |
+| 规划路线搜索地标 | 搜索关键词和大致区域 | Apple 地图 |
+| 规划路线沿步道连线 | 相邻两个途经点的坐标 | Apple 地图 |
 | 快餐店菜单 | 普通的图片请求 | 各餐厅官网图片服务器 |
 
 完整说明（存储位置、权限用途、与「健康」和 Apple Watch 之间的数据）见 **[信息使用说明](SECURITY.md)**。
@@ -223,6 +254,8 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 | 实测消耗校准 | 日均摄入 − 趋势体重变化 × 7700 ÷ 天数 − 运动消耗；开启后替代公式估算的日常消耗 |
 | 每餐蛋白质 | 0.4 g/kg 体重 |
 | 自制菜谱 | 一顿 = 整锅营养 × 吃的克数 ÷ 整锅熟重；没称熟重时整锅按生食材合计 |
+| 户外预计用时 | 默认：距离 ÷ 4.5 km/h + 爬升每 600 米加 1 小时 + 下降每 1000 米加 0.5 小时；有 3 次以上户外记录后，用最小二乘拟合你自己的平路速度和爬升速度 |
+| 路线进度 | 把当前位置投影到路线上（优先向前匹配，往返路线的折返段不会混淆），按路线距离计算完成比例 |
 | 日常活动加成 | 「健康」活动能量按来源拆分：与训练记录时间重叠的、本 App 写入的不重复计；加成 = max(0, 日常活动 − (活动系数 − 1) × BMR)；开启实测校准时不加成 |
 | 营养素参考值 | 中国居民膳食营养素参考摄入量（2023）或美国 DRI，按性别、年龄、热量目标；钠、糖、饱和脂肪、胆固醇为上限 |
 | 血糖负荷 | GL = GI × 可利用碳水（碳水 − 膳食纤维）÷ 100；单份 ≤10 低、≥20 高；全天 <80 低、>120 高 |
@@ -238,7 +271,7 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 |---|---|
 | 开发工具 | Xcode 27.2 |
 | 最低系统 | iOS 18.0（iPhone）、watchOS 11.0 |
-| 技术栈 | SwiftUI · SwiftData · Swift Charts · HealthKit · WatchConnectivity · ActivityKit · WidgetKit · Vision · VisionKit · AVFoundation |
+| 技术栈 | SwiftUI · SwiftData · Swift Charts · HealthKit · WatchConnectivity · ActivityKit · WidgetKit · CoreLocation · MapKit · CoreMotion · Vision · VisionKit · AVFoundation |
 | 工程生成 | [XcodeGen](https://github.com/yonaskolb/XcodeGen)，配置在 `project.yml`；`ZiLv.xcodeproj` 不在仓库中 |
 | 第三方依赖 | 无 |
 
@@ -250,7 +283,7 @@ open ZiLv.xcodeproj
 
 - **真机**：在 ZiLv、ZiLvWatch、ZiLvWidgets、ZiLvWatchWidgets 四个 target 的 Signing & Capabilities 中选择你的 Team（实时活动和表盘使用 App Group `group.com.ycsu.ZiLv`），连上 iPhone 后按 ⌘R，手表 App 会一起安装。免费 Apple ID 签名 7 天后需要重新安装。
 - **不用 Xcode**：[Releases](https://github.com/yuchaosu/ZiLv/releases) 中有未签名的 IPA，可用 AltStore、Sideloadly 等工具以自己的 Apple ID 重新签名后安装。
-- **模拟器**：选 iPhone 模拟器按 ⌘R；「健康」和实时扫码需要真机。
+- **模拟器**：选 iPhone 模拟器按 ⌘R；「健康」和实时扫码需要真机。户外记录可在模拟器的 Features → Location 中模拟移动。
 
 </details>
 
@@ -264,7 +297,7 @@ xcodebuild test -project ZiLv.xcodeproj -scheme ZiLv \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 ```
 
-共 180 个单元测试和 9 个界面测试，覆盖：
+共 218 个单元测试和 9 个界面测试，覆盖：
 
 - 热量计算、食材状态与单位换算、快餐数据完整性、食物配图与许可信息；
 - 营养成分表解析（中、美、台湾繁体；表格式、文字式、按列读出、罐身错行），用 Apple Vision 识别渲染出的标签图片（含倾斜、噪点和 10 个随机种子的鲁棒性测试），以及真实标签照片识别出的文字；
@@ -275,6 +308,7 @@ xcodebuild test -project ZiLv.xcodeproj -scheme ZiLv \
 - 杠铃轨迹指标与合成视频端到端跟踪、周期预测与四个经期提醒、人体图渲染、「健康」同步结果；
 - 公斤 / 磅换算与取整、训练方式的每组重量、力量增长建议、每周训练量、个人纪录、减量周、体重趋势与实测消耗、每餐蛋白质；
 - 手机与手表实时同步的指令（完成组、调顺序、换动作、改剩余组）、备份打包与损坏检测、表盘数据；
+- 户外：GPX / KML / KMZ / TCX / GeoJSON 解析、距离与爬升、路线进度（含往返折返）、偏离判断、预计用时与个人配速拟合、图块编号、离线地图包与过期清理、出发报备文字；
 - 压力测试（大量数据、极端输入）；界面测试走完首页、日历、饮食、训练、计划编辑、菜谱和「我的」，并包括 400 步随机操作不闪退。
 
 界面测试：`xcodebuild test -project ZiLv.xcodeproj -scheme ZiLvUITests -destination ...`，每个测试都从空数据开始（`-resetData`）。
@@ -291,7 +325,8 @@ xcodebuild test -project ZiLv.xcodeproj -scheme ZiLv \
 | `-seedDemo YES` | 数据库为空时生成约 14 个月的演示数据（不写入「健康」） |
 | `-startTab N` | 启动后打开第 N 个标签（0 首页、1 日历、2 饮食、3 训练、4 我的）；`-training_segment 0\|1` 训练页显示记录或计划 |
 | `-calendarKind day\|week\|month\|year`、`-calendarScrollTo exercise\|diet` | 日历默认视图与滚动位置 |
-| `-debugScreen …` | 直接打开某个界面（`-debugScrollTo weight`、`-debugEatGrams N` 用于菜谱截图）：`session` `library` `recipe` `eatbatch` `food` `label` `cycle` `restaurant` `credits` `palette` `planday` `profile` `aisettings` `exerciseedit` |
+| `-debugScreen …` | 直接打开某个界面（`-debugScrollTo weight`、`-debugEatGrams N` 用于菜谱截图）（户外另有 `waypoint`，可配合 `-waypoint_add_tab 1 -debugCoordinate "…"`）：`session` `library` `recipe` `food` `label` `cycle` `restaurant` `credits` `palette` `planday` `profile` `aisettings` `exerciseedit` `outdoor` `route` `planner` `outdoorsession` `cache` `watchlive` |
+| `-outdoorAutoStart YES` | 配合 `-debugScreen outdoorsession`，打开即开始户外记录 |
 | `-resetData YES` | 启动时清空本地数据库（界面测试用） |
 | `-watchLiveDemo YES` | 模拟一场手表正在进行的训练，查看 iPhone 上的实时同步界面 |
 | `-debugRestaurant mcdonalds\|popeyes\|fiveguys\|canes` | 配合 `-debugScreen restaurant` 选择餐厅 |
@@ -315,15 +350,15 @@ ZiLv/
 ├── App/            入口、标签页、调试界面直达
 ├── Models/         SwiftData 模型：个人资料、饮食、运动、训练、菜谱、自建食物和动作
 ├── Data/           内置数据：食物库、营养素表、GI、动作库、动作指导、快餐官方数据、食物配图
-├── Services/       热量与统计、训练计划、成分表解析、条码、HealthKit、手表同步、大模型、训练建议与分析、备份
-├── Views/          首页 / 日历 / 饮食 / 运动 / 计划 / 我的
+├── Services/       热量与统计、训练计划、成分表解析、条码、HealthKit、手表同步、大模型、训练建议与分析、备份、户外（地图、天气、海拔、记录、导入）
+├── Views/          首页 / 日历 / 饮食 / 运动 / 计划 / 户外 / 我的
 └── Features/
     ├── BarPath/    杠铃轨迹：跟踪、指标计算、界面
     └── Cycle/      经期记录与周期预测
 ZiLvWatch/          Apple Watch 训练模式 App
 Widgets/            锁屏 / 灵动岛实时活动
 WatchWidgets/       手表表盘复杂功能
-Shared/             iPhone 与手表共用的同步数据结构、单位、训练方式
+Shared/             iPhone 与手表共用的同步数据结构、单位、训练方式、户外路线计算
 ZiLvTests/          单元测试与渲染测试
 ZiLvUITests/        界面测试
 docs/               使用说明书、截图、展示图

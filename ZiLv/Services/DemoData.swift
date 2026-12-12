@@ -102,7 +102,21 @@ enum DemoData {
                                  minutesPerSession: 60, hasGym: true),
             profile: profile))
         CyclePreviewData.seed(context)
+        context.insert(demoRoute())
         try? context.save()
+    }
+
+    /// 示例户外路线：北京香山一带的环线（合成数据，海拔先升后降）
+    static func demoRoute() -> OutdoorRoute {
+        let n = 120
+        let pts = (0...n).map { i -> GeoPoint in
+            let t = Double(i) / Double(n)
+            let a = 2 * Double.pi * t
+            let wobble = 0.0012 * sin(7 * a)
+            return GeoPoint(lat: 39.9920 + 0.0095 * sin(a) + wobble, lon: 116.1880 + 0.0130 * (1 - cos(a)) + wobble,
+                            ele: 130 + 420 * pow(sin(Double.pi * t), 2) + 8 * sin(11 * a))
+        }
+        return OutdoorRoute(name: "香山环线（示例）", path: pts, mode: .loop, source: .planned)
     }
 
     /// 力量训练历史：每周两练，重量逐步上升

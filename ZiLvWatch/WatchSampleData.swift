@@ -44,5 +44,20 @@ enum WatchSampleData {
         ]
         return WatchPlanPayload(planTitle: "增肌 · 每周 5 练", generatedAt: .now, days: days, previousSets: prev)
     }
+
+    /// 示例户外路线：与 iPhone 演示数据相同的香山环线
+    static func route() -> OutdoorRoutePayload {
+        let n = 120
+        let pts = (0...n).map { i -> GeoPoint in
+            let t = Double(i) / Double(n)
+            let a = 2 * Double.pi * t
+            let w = 0.0012 * sin(7 * a)
+            return GeoPoint(lat: 39.9920 + 0.0095 * sin(a) + w, lon: 116.1880 + 0.0130 * (1 - cos(a)) + w,
+                            ele: 130 + 420 * pow(sin(Double.pi * t), 2) + 8 * sin(11 * a))
+        }
+        let c = GeoMath.elevationChange(pts.compactMap(\.ele))
+        return OutdoorRoutePayload(id: "demo", name: "香山环线（示例）", mode: .loop, points: pts, distanceM: GeoMath.length(pts),
+                                   ascentM: c.up, descentM: c.down, turnaroundIndex: nil, activityRaw: 24)
+    }
 }
 #endif

@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "2.0"
+    CURRENT_PROJECT_VERSION: "3"
 targets:
   ZiLv:
     type: application
@@ -35,8 +35,38 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # iOS 26+ 在 iPhone 上运行体能训练会话（锁屏后继续实时记录）
-        UIBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: 读取步数、活动能量、心率、体重、身高、体能训练和经期数据，用于计算每日热量收支、实时记录训练和预测生理周期。
+        UIBackgroundModes: [workout-processing, location]
+        NSLocationWhenInUseUsageDescription: 户外模式记录轨迹、显示你在地图上的位置和路线进度，并查询当地天气。位置只保存在本机。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 户外记录时锁屏也能继续记录轨迹和偏离路线提醒。
+        NSMotionUsageDescription: 用气压计测量户外运动中的海拔变化和累计爬升。
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 路线文件
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.topografix.gpx, com.google.earth.kml, com.google.earth.kmz, com.garmin.tcx, org.geojson.geojson]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeDescription: GPX 路线
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification: {public.filename-extension: [gpx], public.mime-type: [application/gpx+xml]}
+          - UTTypeIdentifier: com.google.earth.kml
+            UTTypeDescription: KML
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification: {public.filename-extension: [kml], public.mime-type: [application/vnd.google-earth.kml+xml]}
+          - UTTypeIdentifier: com.google.earth.kmz
+            UTTypeDescription: KMZ
+            UTTypeConformsTo: [public.zip-archive]
+            UTTypeTagSpecification: {public.filename-extension: [kmz], public.mime-type: [application/vnd.google-earth.kmz]}
+          - UTTypeIdentifier: com.garmin.tcx
+            UTTypeDescription: TCX 训练
+            UTTypeConformsTo: [public.xml]
+            UTTypeTagSpecification: {public.filename-extension: [tcx]}
+          - UTTypeIdentifier: org.geojson.geojson
+            UTTypeDescription: GeoJSON
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification: {public.filename-extension: [geojson], public.mime-type: [application/geo+json]}
+        LSSupportsOpeningDocumentsInPlace: false
+        NSHealthShareUsageDescription: 读取步数、活动能量、心率、体重、身高、体能训练（含户外路线）和经期数据，用于计算每日热量收支、实时记录训练和预测生理周期。
         NSHealthUpdateUsageDescription: 将你记录的运动、饮食、体重和经期写入"健康"App。
         NSCameraUsageDescription: 拍摄食物、营养成分表、条码，或录制训练视频分析杠铃轨迹。
         NSPhotoLibraryUsageDescription: 从相册选择食物、营养成分表照片或训练视频。
@@ -72,7 +102,9 @@ targets:
         WKCompanionAppBundleIdentifier: com.ycsu.ZiLv
         WKBackgroundModes: [workout-processing]
         NSHealthShareUsageDescription: 读取训练中的心率和活动能量，用于显示实时数据和训练总结。
-        NSHealthUpdateUsageDescription: 将在手表上完成的力量训练保存到"健康"App。
+        NSHealthUpdateUsageDescription: 将在手表上完成的力量训练和户外运动（含 GPS 路线）保存到"健康"App。
+        NSLocationWhenInUseUsageDescription: 户外运动时记录轨迹、显示地图和路线进度，偏离路线时提醒。
+        NSMotionUsageDescription: 用气压计测量户外运动中的海拔变化和累计爬升。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ycsu.ZiLv.watchkitapp

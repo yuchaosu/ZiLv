@@ -138,6 +138,17 @@ final class WatchSync: NSObject, WCSessionDelegate {
                       WatchSetDTO(weight: 60, reps: 8), WatchSetDTO(weight: 60, reps: 8)]),
                   WatchFinishedExercise(name: "哑铃推举", recordType: .weightReps, restSeconds: 90, sets: [
                       WatchSetDTO(weight: 16, reps: 10), WatchSetDTO(weight: 16, reps: 10), WatchSetDTO(weight: 16, reps: 10)])]
+        if UserDefaults.standard.bool(forKey: "watchLiveOutdoor") {
+            let route = DemoData.demoRoute()
+            let pts = Array(route.path.prefix(40))
+            let o = OutdoorLive(activityName: "徒步登山", routeID: nil, routeName: route.name, distanceM: GeoMath.length(pts),
+                                ascentM: 182, descentM: 6, altitude: 311, speed: 1.2, fraction: 0.32, remainingM: 5300,
+                                isOffRoute: false, lastEvent: nil, track: pts)
+            liveFromWatch = WatchLiveState(uid: "demo-o", title: route.name, startedAt: .now.addingTimeInterval(-2900), elapsed: 2900,
+                                           sentAt: .now, heartRate: 118, activeEnergy: 236, exercises: [], current: 0, currentSet: 0,
+                                           restEnd: nil, restTotal: 0, isPaused: false, outdoor: o)
+            return
+        }
         liveFromWatch = WatchLiveState(uid: "demo", title: "上肢推", startedAt: .now.addingTimeInterval(-1100), elapsed: 1100,
                                        sentAt: .now, heartRate: 128, activeEnergy: 142, exercises: ex, current: 0, currentSet: 2,
                                        restEnd: .now.addingTimeInterval(64), restTotal: 90, isPaused: false)
@@ -236,6 +247,39 @@ final class WatchSync: NSObject, WCSessionDelegate {
             contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions))
         }
         updateContext()
+    }
+
+    /// 把户外路线发给手表（排队传输，手表不在身边时下次连接送达）
+    func sendRoute(_ p: OutdoorRoutePayload) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated,
+              let data = WatchCoding.encode(p) else { return }
+        WCSession.default.transferUserInfo([OutdoorRoutePayload.userInfoKey: data])
+        Self.log.info("发送路线到手表：\(p.name, privacy: .public)，\(p.points.count) 个点")
+    }
+
+    /// 收到手表的户外记录：生成运动记录（按 uid 去重）
+    func receiveOutdoor(_ o: WatchOutdoorResult, context: ModelContext) {
+        let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+        pendingFromWatch.removeAll { $0.uid == o.uid }
+        guard !records.contains(where: { $0.sessionUID == o.uid }) else { return }
+        // 之前从「健康」导入过同一条训练：先移除，避免重复
+        if let hid = o.healthWorkoutID {
+            for r in records where r.healthWorkoutID == hid && r.sessionUID == nil { context.delete(r) }
+        }
+        let profile = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first ?? UserProfile()
+        let minutes = max(1, o.movingSeconds > 0 ? o.end.timeIntervalSince(o.start) / 60 : 1)
+        let r = OutdoorSave.record(activity: o.activityName, start: o.start, minutes: minutes, distanceM: o.distanceM,
+                                   ascent: o.ascentM, descent: o.descentM, track: o.track, routeName: o.routeName, profile: profile)
+        if o.activeEnergyKcal > 0 { r.calories = o.activeEnergyKcal }
+        r.sessionUID = o.uid
+        if let hid = o.healthWorkoutID {
+            // 手表已写入「健康」（含路线）：只引用
+            r.healthWorkoutID = hid
+            r.importedFromHealth = true
+        }
+        context.insert(r)
+        try? context.save()
+        Self.log.info("收到手表户外记录 \(o.uid, privacy: .public)：\(Int(o.distanceM)) 米")
     }
 
     /// 收到手表结束的训练：生成 WorkoutSession 和运动记录（按 uid 去重，重复传输不会多出记录）
@@ -348,6 +392,14 @@ final class WatchSync: NSObject, WCSessionDelegate {
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         let data = userInfo[WatchFinishedSession.userInfoKey] as? Data
         Self.log.info("didReceiveUserInfo：键 \(Array(userInfo.keys), privacy: .public)")
+        if let od = userInfo[WatchOutdoorResult.messageKey] as? Data {
+            Task { @MainActor in
+                if let o = WatchCoding.decode(WatchOutdoorResult.self, from: od), let context = self.container?.mainContext {
+                    self.receiveOutdoor(o, context: context)
+                }
+            }
+            return
+        }
         Task { @MainActor in
             guard let f = WatchCoding.decode(WatchFinishedSession.self, from: data) else {
                 Self.log.error("手表训练数据解码失败（\(data?.count ?? 0) 字节）")
@@ -383,6 +435,17 @@ final class WatchSync: NSObject, WCSessionDelegate {
         }
         let data = message[WatchFinishedSession.userInfoKey] as? Data
         Self.log.info("didReceiveMessage：\(data?.count ?? 0) 字节")
+        if let od = message[WatchOutdoorResult.messageKey] as? Data {
+            Task { @MainActor in
+                if let o = WatchCoding.decode(WatchOutdoorResult.self, from: od), let context = self.container?.mainContext {
+                    self.receiveOutdoor(o, context: context)
+                    replyHandler(["ok": true])
+                } else {
+                    replyHandler(["ok": false])
+                }
+            }
+            return
+        }
         Task { @MainActor in
             if let f = WatchCoding.decode(WatchFinishedSession.self, from: data), let context = self.container?.mainContext {
                 self.receive(f, context: context)

@@ -340,9 +340,18 @@ struct CustomExerciseFormView: View {
 struct WorkoutEditView: View {
     @Bindable var record: WorkoutRecord
     @Bindable var profile: UserProfile
+    @State private var showTrack = false
 
     var body: some View {
         Form {
+            if record.trackData != nil {
+                Section {
+                    Button { showTrack = true } label: {
+                        Label("轨迹地图 · 海拔 · 爬升 \(Int(record.ascentM)) 米", systemImage: "map")
+                    }
+                }
+                .sheet(isPresented: $showTrack) { NavigationStack { OutdoorTrackView(record: record, profile: profile) } }
+            }
             Section {
                 TextField("名称", text: $record.exerciseName)
                 DatePicker("开始时间", selection: $record.date, in: ...Date.now)

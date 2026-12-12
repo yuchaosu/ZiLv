@@ -23,7 +23,11 @@
 	<key>NSHealthShareUsageDescription</key>
 	<string>读取训练中的心率和活动能量，用于显示实时数据和训练总结。</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>将在手表上完成的力量训练保存到"健康"App。</string>
+	<string>将在手表上完成的力量训练和户外运动（含 GPS 路线）保存到"健康"App。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>户外运动时记录轨迹、显示地图和路线进度，偏离路线时提醒。</string>
+	<key>NSMotionUsageDescription</key>
+	<string>用气压计测量户外运动中的海拔变化和累计爬升。</string>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKBackgroundModes</key>

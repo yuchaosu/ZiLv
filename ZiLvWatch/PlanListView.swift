@@ -14,6 +14,7 @@ struct PlanListView: View {
                 ScrollViewReader { proxy in
                     List {
                         if store.pendingSyncCount > 0 { Section { pendingBanner } }
+                        Section { outdoorLink }
                         Section {
                             ForEach(plan.sortedDays) { day in
                                 NavigationLink(value: day) { row(day) }
@@ -33,6 +34,7 @@ struct PlanListView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         if store.pendingSyncCount > 0 { pendingBanner }
+                        outdoorLink.buttonStyle(.bordered)
                         Image(systemName: "iphone.and.arrow.forward")
                             .font(.system(size: 34))
                             .foregroundStyle(Color.brand)
@@ -48,6 +50,13 @@ struct PlanListView: View {
             }
         }
         .navigationTitle("训练")
+    }
+
+    private var outdoorLink: some View {
+        NavigationLink { WatchOutdoorStartView(store: store) } label: {
+            Label(store.routes.isEmpty ? "户外" : "户外 · \(store.routes.count) 条路线", systemImage: "mountain.2.fill")
+                .foregroundStyle(Color.brand)
+        }
     }
 
     /// 有训练还没送达 iPhone 时的提示与"立即同步"按钮

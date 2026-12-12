@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import CoreLocation
 import Observation
 
 struct HealthWorkoutSummary: Identifiable {
@@ -48,12 +49,12 @@ final class HealthKitManager {
 
     private var shareTypes: Set<HKSampleType> {
         [HKObjectType.workoutType(), energy, dietaryEnergy, protein, carbs, fat, bodyMass,
-         distanceWalkRun, distanceCycling, distanceSwimming]
+         distanceWalkRun, distanceCycling, distanceSwimming, HKSeriesType.workoutRoute()]
     }
     private var readTypes: Set<HKObjectType> {
         [HKObjectType.workoutType(), energy, dietaryEnergy, bodyMass, height, stepCount, HKQuantityType(.heartRate),
          HKQuantityType(.bodyFatPercentage), HKQuantityType(.leanBodyMass),
-         distanceWalkRun, distanceCycling, distanceSwimming]
+         distanceWalkRun, distanceCycling, distanceSwimming, HKSeriesType.workoutRoute()]
     }
 
     func requestAuthorization() async {
@@ -203,6 +204,73 @@ final class HealthKitManager {
             .doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
         return MeasuredWorkout(calories: kcal, healthWorkoutID: w.uuid,
                                source: .external(w.sourceRevision.source.name), averageHeartRate: hr)
+    }
+
+    // MARK: - 户外路线
+
+    /// 写入一次带 GPS 路线的户外训练（「健康」和「健身」App 中能看到地图）
+    func saveOutdoorWorkout(type: HKWorkoutActivityType, start: Date, end: Date, calories: Double,
+                            distanceKm: Double, track: [GeoPoint]) async throws -> UUID? {
+        guard isAvailable else { return nil }
+        let config = HKWorkoutConfiguration()
+        config.activityType = type
+        config.locationType = .outdoor
+        let builder = HKWorkoutBuilder(healthStore: store, configuration: config, device: .local())
+        try await builder.beginCollection(at: start)
+        var samples: [HKSample] = [HKQuantitySample(type: energy, quantity: HKQuantity(unit: .kilocalorie(), doubleValue: calories),
+                                                    start: start, end: end)]
+        if distanceKm > 0, let dType = distanceType(for: type) {
+            samples.append(HKQuantitySample(type: dType, quantity: HKQuantity(unit: .meterUnit(with: .kilo), doubleValue: distanceKm),
+                                            start: start, end: end))
+        }
+        try await builder.addSamples(samples)
+        try await builder.endCollection(at: end)
+        guard let workout = try await builder.finishWorkout() else { return nil }
+        let locations = track.compactMap { p -> CLLocation? in
+            guard let t = p.time else { return nil }
+            return CLLocation(coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), altitude: p.ele ?? 0,
+                              horizontalAccuracy: 5, verticalAccuracy: p.ele == nil ? -1 : 5, timestamp: t)
+        }
+        if locations.count >= 2 {
+            let rb = HKWorkoutRouteBuilder(healthStore: store, device: .local())
+            try await rb.insertRouteData(locations)
+            _ = try await rb.finishRoute(with: workout, metadata: nil)
+        }
+        return workout.uuid
+    }
+
+    /// 「健康」中带路线的户外训练（最近一年）
+    func outdoorWorkoutsWithRoutes(limit: Int = 60) async -> [HKWorkout] {
+        guard isAvailable else { return [] }
+        try? await store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType(), HKSeriesType.workoutRoute()])
+        let types: [HKWorkoutActivityType] = [.hiking, .walking, .running, .cycling]
+        let byType = NSCompoundPredicate(orPredicateWithSubpredicates: types.map { HKQuery.predicateForWorkouts(with: $0) })
+        let since = HKQuery.predicateForSamples(withStart: Calendar.current.date(byAdding: .year, value: -1, to: .now), end: .now)
+        let d = HKSampleQueryDescriptor(predicates: [.workout(NSCompoundPredicate(andPredicateWithSubpredicates: [byType, since]))],
+                                        sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: limit)
+        return (try? await d.result(for: store)) ?? []
+    }
+
+    /// 读取一次训练的 GPS 路线
+    func route(for workout: HKWorkout) async -> [GeoPoint] {
+        let routes = HKSampleQueryDescriptor(predicates: [.sample(type: HKSeriesType.workoutRoute(),
+                                                                  predicate: HKQuery.predicateForObjects(from: workout))],
+                                             sortDescriptors: [], limit: 5)
+        guard let list = (try? await routes.result(for: store))?.compactMap({ $0 as? HKWorkoutRoute }), !list.isEmpty else { return [] }
+        var out: [GeoPoint] = []
+        for r in list {
+            let pts: [GeoPoint] = await withCheckedContinuation { cont in
+                var acc: [GeoPoint] = []
+                let q = HKWorkoutRouteQuery(route: r) { _, locs, done, _ in
+                    acc += (locs ?? []).map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude,
+                                                       ele: $0.verticalAccuracy >= 0 ? $0.altitude : nil, time: $0.timestamp) }
+                    if done { cont.resume(returning: acc) }
+                }
+                store.execute(q)
+            }
+            out += pts
+        }
+        return out.sorted { ($0.time ?? .distantPast) < ($1.time ?? .distantPast) }
     }
 
     // MARK: - 写入

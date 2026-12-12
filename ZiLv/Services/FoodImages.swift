@@ -100,6 +100,14 @@ enum RemoteImageCache {
     }()
     private static var memory: [URL: UIImage] = [:]
 
+    /// 已缓存的图片占用（磁盘 + 内存）
+    static var cachedBytes: Int { (session.configuration.urlCache?.currentDiskUsage ?? 0) + memory.count * 50_000 }
+
+    static func clear() {
+        session.configuration.urlCache?.removeAllCachedResponses()
+        memory.removeAll()
+    }
+
     static func load(_ url: URL) async -> UIImage? {
         if let hit = memory[url] { return hit }
         guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
