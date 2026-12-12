@@ -21,7 +21,10 @@ struct DietView: View {
         let total = dayFoods.reduce(Nutrition()) {
             $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat)
         }
-        let target = CalorieCalculator.targets(for: profile).calories
+        let dietDay = DietPlanner.day(for: profile, on: date)
+        let target = dietDay.targets.calories
+        let mode = dietDay.mode
+        let settings = DietPlanner.settings(for: profile)
 
         NavigationStack {
             List {
@@ -31,12 +34,46 @@ struct DietView: View {
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("\(Int(total.calories))").font(.title.bold().monospacedDigit())
-                            Text("/ \(Int(target)) 千卡").foregroundStyle(.secondary)
+                        if mode != .standard {
+                            HStack {
+                                Label(mode.title + (dietDay.kind == .normal ? "" : " · " + dietDay.kind.title), systemImage: mode.symbol)
+                                    .font(.caption.bold()).foregroundStyle(mode == .vlcd ? .red : Color.brand)
+                                Spacer()
+                                if mode == .timeRestricted {
+                                    Text("窗口 \(settings.window.startText)–\(settings.window.endText)").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                         }
-                        ProgressView(value: min(total.calories, target), total: max(target, 1)).tint(.brand)
-                        NutritionLine(n: total)
+                        if mode == .lowCarb || mode == .keto {
+                            // 低碳 / 生酮：碳水剩余放在最显眼的位置
+                            let left = dietDay.targets.carbs - total.carbs
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(left >= 0 ? "碳水还剩" : "碳水已超出").font(.subheadline).foregroundStyle(.secondary)
+                                Text("\(Int(abs(left))) g").font(.title.bold().monospacedDigit())
+                                    .foregroundStyle(left >= 0 ? Color.carbsColor : .orange)
+                                Text("/ \(Int(dietDay.targets.carbs)) g").foregroundStyle(.secondary)
+                            }
+                            ProgressView(value: min(total.carbs, dietDay.targets.carbs), total: max(dietDay.targets.carbs, 1)).tint(Color.carbsColor)
+                            HStack(spacing: 12) {
+                                MacroBar(title: "蛋白质", value: total.protein, target: dietDay.targets.protein, color: .proteinColor)
+                                MacroBar(title: "脂肪", value: total.fat, target: dietDay.targets.fat, color: .fatColor)
+                            }
+                            Text("热量 \(Int(total.calories)) / \(Int(target)) 千卡").font(.caption).foregroundStyle(.secondary)
+                        } else if mode == .plate211 {
+                            // 211 餐盘：热量仍然统计，但不作为重点
+                            Text("每餐：蔬菜 2 : 蛋白质 1 : 主食 1（水果算主食）").font(.subheadline.bold())
+                            Text("热量 \(Int(total.calories)) / \(Int(target)) 千卡").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text("\(Int(total.calories))").font(.title.bold().monospacedDigit())
+                                Text("/ \(Int(target)) 千卡").foregroundStyle(.secondary)
+                            }
+                            ProgressView(value: min(total.calories, target), total: max(target, 1)).tint(.brand)
+                            NutritionLine(n: total)
+                        }
+                    }
+                    if mode == .mealReplacement {
+                        MealReplacementQuickLog(profile: profile, date: date, dayTotal: total.calories)
                     }
                     if !dayFoods.isEmpty {
                         DayMicroCard(entries: dayFoods, profile: profile)
@@ -49,11 +86,14 @@ struct DietView: View {
                             NavigationLink {
                                 FoodEntryEditView(entry: entry)
                             } label: {
-                                FoodEntryRow(entry: entry)
+                                FoodEntryRow(entry: entry, outsideWindow: DietPlanner.isOutsideWindow(settings, date: entry.date))
                             }
                         }
                         .onDelete { idx in
                             for i in idx { RecordStore.deleteFood(items[i], context: context, health: health) }
+                        }
+                        if mode == .plate211 && !items.isEmpty && m != .snack {
+                            PlateRatioRow(entries: items)
                         }
                         Menu {
                             addButtons(for: m)
@@ -122,6 +162,8 @@ struct DietView: View {
 
 struct FoodEntryRow: View {
     let entry: FoodEntry
+    /// 限时进食时在进食窗口外
+    var outsideWindow = false
     var body: some View {
         HStack {
             FoodThumbnail(foodName: entry.ingredients.first?.name ?? entry.name,
@@ -129,7 +171,10 @@ struct FoodEntryRow: View {
                           size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
-                Text("\(Int(entry.grams)) g · \(entry.source.title)").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text("\(Int(entry.grams)) g · \(entry.source.title)").font(.caption).foregroundStyle(.secondary)
+                    if outsideWindow { Text("窗口外").font(.caption2).foregroundStyle(.orange) }
+                }
             }
             Spacer()
             Text("\(Int(entry.calories)) 千卡").monospacedDigit()

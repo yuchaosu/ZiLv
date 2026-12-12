@@ -55,6 +55,8 @@ struct ZiLvApp: App {
                 Task {
                     await CycleReminders.reschedule(container.mainContext)
                     await ProteinPlan.reschedule(container.mainContext)
+                    // 饮食模式：液断到期自动退出、重排进食窗口提醒
+                    await DietMaintenance.run(container.mainContext)
                     WatchSync.shared.pushToday()
                 }
             }
@@ -75,7 +77,10 @@ struct RootView: View {
             }
         }
         #if DEBUG
-        .onAppear { DemoData.seedIfRequested(context) }
+        .onAppear {
+            DemoData.seedIfRequested(context)
+            if let p = profiles.first ?? (try? context.fetch(FetchDescriptor<UserProfile>()))?.first { DietDebug.apply(p) }
+        }
         #endif
     }
 }
@@ -102,6 +107,8 @@ struct MainTabView: View {
             Tab("我的", systemImage: "person.crop.circle", value: 4) { ProfileView(profile: profile) }
         }
         .watchSyncPrompt()
+        // 限时进食：窗口外记录饮食时的温和提醒
+        .modifier(DietNoticeOverlay())
         // 在其他 App（AllTrails、两步路、Strava…）里分享 / 用「紫律」打开路线文件
         .onOpenURL { url in
             Task {
@@ -167,7 +174,46 @@ struct MainTabView: View {
 #endif
 
 #if DEBUG
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|watchlive`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugDietMode tre|52|keto|vlcd|carbcycle|plate211|replace` 直接设置饮食模式，便于截图
+enum DietDebug {
+    static func apply(_ p: UserProfile) {
+        guard let m = UserDefaults.standard.string(forKey: "debugDietMode") else { return }
+        p.goal = .loseFat
+        if p.weightKg <= p.targetWeightKg { p.targetWeightKg = p.weightKg - 6 }
+        p.fastingPrecheckDone = true
+        let now = Date.now
+        switch m {
+        case "tre":
+            p.dietMode = .timeRestricted
+            p.fastingSchedule = .h16
+            // 让现在处于断食中：窗口在约 5 小时 40 分钟后开始
+            let start = Calendar.current.dateComponents([.hour, .minute], from: now.addingTimeInterval(5 * 3600 + 40 * 60))
+            p.eatingWindowStartMin = (start.hour ?? 12) * 60 + (start.minute ?? 0)
+        case "52":
+            p.dietMode = .fiveTwo
+            let today = Weekday.index(of: now)
+            p.lowDayWeekdays = [today, (today + 3) % 7].sorted()
+        case "keto":
+            p.dietMode = .keto
+            p.ketoCarbLimitG = 30
+        case "lowcarb": p.dietMode = .lowCarb
+        case "carbcycle": p.dietMode = .carbCycling
+        case "plate211": p.dietMode = .plate211
+        case "replace":
+            p.dietMode = .mealReplacement
+            p.mealReplacement = MealReplacement(name: "代餐奶昔", grams: 50, calories: 210, protein: 22, carbs: 18, fat: 5)
+        case "vlcd":
+            p.dietMode = .vlcd
+            p.vlcdStartDate = now.startOfDay.adding(days: -9)
+            p.vlcdPlannedWeeks = 8
+        default:
+            p.dietMode = .standard
+        }
+        if UserDefaults.standard.bool(forKey: "debugHighProtein") { p.dietHighProtein = true }
+    }
+}
+
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -321,6 +367,14 @@ private struct DebugScreen: ViewModifier {
                 if let plan = plans.first, let day = plan.days.sorted(by: { $0.weekdayIndex < $1.weekdayIndex }).first(where: { !$0.isRest }) {
                     PlanDayEditView(plan: plan, profile: profile, draft: day)
                 }
+            case "dietmodes":
+                NavigationStack { DietModeSettingsView(profile: profile) }
+            case "dietrecommend":
+                NavigationStack { DietRecommendView(profile: profile) { _ in } }
+            case "vlcdwarning":
+                VLCDWarningView(profile: profile)
+            case "dietinfo":
+                NavigationStack { DietModeInfoView(mode: DietMode(rawValue: UserDefaults.standard.string(forKey: "debugDietInfo") ?? "") ?? .timeRestricted) }
             case "food":
                 FoodAmountView(ingredient: FoodDatabase.named("鸡腿")!.ingredient(), meal: .lunch, date: .now)
             default:

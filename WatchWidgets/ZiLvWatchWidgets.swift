@@ -25,7 +25,13 @@ struct TodayProvider: TimelineProvider {
         let s = TodaySnapshot.load()
         // 过了午夜旧数据作废；之后由手表 App 收到新数据时刷新
         let midnight = Calendar.current.startOfDay(for: .now.addingTimeInterval(86400))
-        completion(Timeline(entries: [TodayEntry(date: .now, snapshot: s?.isToday == true ? s : nil)], policy: .after(midnight)))
+        let valid = s?.isToday == true ? s : nil
+        var entries = [TodayEntry(date: .now, snapshot: valid)]
+        // 限时进食：窗口开始 / 结束时刷新一次，去掉过期的倒计时
+        if let b = valid?.windowEnd ?? valid?.windowOpen, b > .now, b < midnight {
+            entries.append(TodayEntry(date: b, snapshot: valid))
+        }
+        completion(Timeline(entries: entries, policy: .after(midnight)))
     }
 }
 
@@ -60,7 +66,14 @@ struct TodayComplicationView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("紫律").font(.caption2).foregroundStyle(brand)
                 Text(s.map { "还可以吃 \(Int($0.remainingKcal)) 千卡" } ?? "打开 iPhone 上的紫律").font(.headline).lineLimit(1)
-                if let s {
+                if let s, let end = s.windowEnd, end > entry.date {
+                    // 限时进食：进食窗口倒计时
+                    Text("进食中 剩 \(end, style: .timer)").font(.caption2).foregroundStyle(.green).lineLimit(1)
+                } else if let s, let open = s.windowOpen, open > entry.date {
+                    Text("断食中 \(open, style: .timer) 后开饭").font(.caption2).foregroundStyle(brand).lineLimit(1)
+                } else if let s, let line = s.dietLine, s.windowEnd == nil, s.windowOpen == nil {
+                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                } else if let s {
                     Text("蛋白 \(Int(s.proteinG))/\(Int(s.proteinTargetG)) g" + (s.workoutTitle.map { " · \($0)" } ?? " · 休息日"))
                         .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }

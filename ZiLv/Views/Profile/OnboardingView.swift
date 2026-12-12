@@ -8,6 +8,14 @@ struct OnboardingView: View {
     @State private var reading = false
     @State private var readResult: String?
     @State private var readOK = false
+    @State private var pending: [ProfileDraft.Confirm] = []
+
+    private func create() {
+        let p = UserProfile()
+        draft.apply(to: p)
+        context.insert(p)
+        context.insert(WeightRecord(weightKg: p.weightKg))
+    }
 
     var body: some View {
         NavigationStack {
@@ -54,15 +62,14 @@ struct OnboardingView: View {
                 ProfileFormSections(draft: $draft)
             }
             .keyboardDoneButton()
+            .modifier(ProfileSaveGate(draft: $draft, pending: $pending) { create() })
             .navigationTitle("开始")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
-                        let p = UserProfile()
-                        draft.apply(to: p)
-                        context.insert(p)
-                        context.insert(WeightRecord(weightKg: p.weightKg))
+                        pending = draft.pendingConfirmations
+                        if pending.isEmpty { create() }
                     }
                 }
             }
@@ -86,6 +93,11 @@ struct ProfileDraft {
     var hasGym = true
     var customCalories: Double = 0
     var weeklyRate: Double = 0.5
+    /// 确认过低于安全下限 / 确认过的最快速度
+    var floorOverride = false
+    var rateConfirmedKg: Double = 0
+    /// 液断进行中（安全下限不适用）
+    var vlcdActive = false
 
     init() {}
     init(_ p: UserProfile) {
@@ -94,6 +106,9 @@ struct ProfileDraft {
         trainingDays = p.trainingDaysPerWeek; minutes = p.minutesPerSession; hasGym = p.hasGymAccess
         customCalories = p.customCalorieTarget
         weeklyRate = p.weeklyRateKg
+        floorOverride = p.floorOverrideConfirmed
+        rateConfirmedKg = p.rateConfirmedKg
+        vlcdActive = p.effectiveDietMode == .vlcd
     }
 
     func apply(to p: UserProfile) {
@@ -101,7 +116,40 @@ struct ProfileDraft {
         p.targetWeightKg = targetWeightKg; p.goal = goal; p.activity = activity; p.experience = experience
         p.trainingDaysPerWeek = trainingDays; p.minutesPerSession = minutes; p.hasGymAccess = hasGym
         p.customCalorieTarget = customCalories
-        p.weeklyRateKg = goal.rateOptions.contains(weeklyRate) ? weeklyRate : goal.defaultRate
+        p.weeklyRateKg = goal.clampedRate(weeklyRate)
+        p.floorOverrideConfirmed = floorOverride
+        p.rateConfirmedKg = rateConfirmedKg
+    }
+
+    var body: BodyMetrics {
+        BodyMetrics(sex: sex, age: Calendar.current.dateComponents([.year], from: birthDate, to: .now).year ?? 30,
+                    heightCm: heightCm, weightKg: weightKg)
+    }
+    /// 不运动时的日常消耗（公式）
+    var baseline: Double { CalorieCalculator.dailyBaseline(body, activity: activity) }
+    var isLoss: Bool { goal == .loseFat || goal == .recomp }
+    var rate: Double { goal.clampedRate(weeklyRate) }
+    /// 按速度算出的每日目标（未封顶）
+    var rawTarget: Double { isLoss ? baseline - rate * CalorieCalculator.kcalPerKgPerDay : baseline + rate * CalorieCalculator.kcalPerKgPerDay }
+    var floor: Double { CalorieCalculator.sexFloor(sex) }
+    /// 目标（速度或手动）低于安全下限
+    var belowFloor: Bool {
+        guard !vlcdActive else { return false }
+        if customCalories > 0 { return customCalories < floor }
+        return isLoss && weightKg - targetWeightKg > 0.05 && rawTarget < floor
+    }
+    var rateLevel: DietSafety.RateLevel {
+        isLoss ? DietSafety.rateLevel(rateKg: rate, weightKg: weightKg, belowFloor: customCalories > 0 ? false : belowFloor) : .ok
+    }
+
+    /// 保存前需要的二次确认
+    enum Confirm: Equatable { case rate(DietSafety.RateLevel), floor }
+    var pendingConfirmations: [Confirm] {
+        var out: [Confirm] = []
+        let lvl = rateLevel
+        if isLoss, DietSafety.needsRateConfirmation(level: lvl, rateKg: rate, confirmedKg: rateConfirmedKg) { out.append(.rate(lvl)) }
+        if belowFloor && !floorOverride { out.append(.floor) }
+        return out
     }
 }
 
@@ -131,13 +179,10 @@ struct ProfileFormSections: View {
                 ForEach(FitnessGoal.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
             }
             .onChange(of: draft.goal) { _, g in
-                if !g.rateOptions.contains(draft.weeklyRate) { draft.weeklyRate = g.defaultRate }
+                if let r = g.rateRange, !r.contains(draft.weeklyRate) { draft.weeklyRate = g.defaultRate }
             }
-            if !draft.goal.rateOptions.isEmpty {
-                Picker(draft.goal.rateTitle, selection: $draft.weeklyRate) {
-                    ForEach(draft.goal.rateOptions, id: \.self) { Text(FitnessGoal.rateLabel($0)).tag($0) }
-                }
-                .pickerStyle(.segmented)
+            if draft.goal.rateRange != nil {
+                WeeklyRateEditor(draft: $draft)
             }
             Picker("日常活动量", selection: $draft.activity) {
                 ForEach(ActivityLevel.allCases) { Text($0.title).tag($0) }
@@ -152,5 +197,112 @@ struct ProfileFormSections: View {
             NumberField("每次训练", value: $draft.minutes, unit: "分钟", range: 15...180)
             Toggle("可以去健身房", isOn: $draft.hasGym)
         }
+    }
+}
+
+/// 每周速度：自由输入（0.05 步长）+ 常用值快捷按钮，显示占体重比例、每日缺口和目标热量，以及风险提示
+struct WeeklyRateEditor: View {
+    @Binding var draft: ProfileDraft
+
+    var body: some View {
+        let goal = draft.goal
+        let u = WeightUnit.current
+        let range = goal.rateRange ?? 0...1
+        VStack(alignment: .leading, spacing: 8) {
+            Stepper(value: Binding(get: { draft.weeklyRate }, set: { draft.weeklyRate = (min(max($0, range.lowerBound), range.upperBound) * 100).rounded() / 100 }),
+                    in: range, step: 0.05) {
+                LabeledContent(goal.rateTitle) {
+                    HStack(spacing: 4) {
+                        TextField("0", value: Binding(get: { (u.fromKg(draft.weeklyRate) * 100).rounded() / 100 },
+                                                      set: { draft.weeklyRate = min(max(u.toKg($0), range.lowerBound), range.upperBound) }),
+                                  format: .number.precision(.fractionLength(0...2)))
+                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 60)
+                        Text("\(u.symbol)/周").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(goal.rateOptions, id: \.self) { r in
+                    Button(FitnessGoal.rateLabel(r)) { draft.weeklyRate = r }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .tint(abs(draft.weeklyRate - r) < 0.001 ? Color.brand : .gray)
+                }
+            }
+            let pct = draft.weightKg > 0 ? draft.rate / draft.weightKg * 100 : 0
+            let perDay = draft.rate * CalorieCalculator.kcalPerKgPerDay
+            let shown = draft.belowFloor && !draft.floorOverride ? draft.floor : max(draft.rawTarget, CalorieCalculator.absoluteMinimum)
+            Text(String(format: "约体重的 %.1f%%/周 · 每天%@ %d 千卡 · 目标约 %d 千卡", pct, draft.isLoss ? "缺口" : "盈余", Int(perDay), Int(shown)))
+                .font(.caption).foregroundStyle(.secondary)
+            switch draft.rateLevel {
+            case .ok:
+                EmptyView()
+            case .caution:
+                Label("每周超过体重的 1% 或 1 kg：更容易掉肌肉、出现胆结石、疲劳和反弹。一般建议每周 0.5–1%。保存时需要再确认一次。",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            case .danger:
+                Label(draft.belowFloor
+                      ? "按这个速度，每日目标会低于安全下限（\(Int(draft.floor)) 千卡），仍按下限计算，除非你再次确认。风险：肌肉流失、胆结石、乏力、反弹。"
+                      : "每周超过体重的 1.5%，风险明显增加（肌肉流失、胆结石、乏力、反弹）。保存时需要再确认。",
+                      systemImage: "exclamationmark.octagon.fill")
+                    .font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+}
+
+/// 保存资料前的二次确认（减重过快 / 低于安全下限）
+struct ProfileSaveGate: ViewModifier {
+    @Binding var draft: ProfileDraft
+    @Binding var pending: [ProfileDraft.Confirm]
+    var onSave: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding(get: { !pending.isEmpty }, set: { _ in })) {
+            switch pending.first {
+            case .rate:
+                Button("我了解风险，仍然使用", role: .destructive) {
+                    draft.rateConfirmedKg = draft.rate
+                    next()
+                }
+                Button("返回修改", role: .cancel) { pending = [] }
+            case .floor:
+                Button("按安全下限 \(Int(draft.floor)) 千卡计算") { draft.floorOverride = false; pending.removeFirst(); finishIfDone() }
+                Button("我了解风险，低于下限", role: .destructive) { draft.floorOverride = true; next() }
+                Button("返回修改", role: .cancel) { pending = [] }
+            case nil:
+                EmptyView()
+            }
+        } message: {
+            Text(message)
+        }
+    }
+
+    private var title: String {
+        switch pending.first {
+        case .rate(.danger): return "减重速度过快"
+        case .rate: return "减重速度偏快"
+        case .floor: return "低于安全下限"
+        default: return ""
+        }
+    }
+    private var message: String {
+        let pct = draft.weightKg > 0 ? draft.rate / draft.weightKg * 100 : 0
+        switch pending.first {
+        case .rate:
+            return String(format: "每周 %@，约体重的 %.1f%%。超过 1%%/周时肌肉流失、胆结石、乏力和反弹的风险增加，一般建议每周 0.5–1%%。", WeightUnit.current.text(draft.rate), pct)
+        case .floor:
+            return "每日目标低于 \(Int(draft.floor)) 千卡（\(draft.sex.title)性安全下限）。长期吃得过少可能营养不足、掉肌肉。确认后最低仍不低于 \(Int(CalorieCalculator.absoluteMinimum)) 千卡；更低属于极低热量饮食，需在「液断」模式下、医生指导下进行。"
+        default: return ""
+        }
+    }
+
+    private func next() {
+        pending.removeFirst()
+        finishIfDone()
+    }
+    private func finishIfDone() {
+        if pending.isEmpty { onSave() }
     }
 }

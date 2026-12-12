@@ -172,6 +172,7 @@ struct WeekGrid: View {
                             .foregroundStyle(Calendar.current.isDateInToday(d) ? Color.exerciseRing : .primary)
                         DayRingCell(exercise: engine.exerciseProgress(d), diet: engine.dietProgress(d))
                             .opacity(future ? 0.3 : 1)
+                        if engine.showsDietDayKinds { DietDayMark(kind: engine.dietDay(d).kind) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -202,6 +203,11 @@ struct MonthGrid: View {
                             .foregroundStyle(Calendar.current.isDateInToday(d) ? Color.exerciseRing : .primary)
                         DayRingCell(exercise: engine.exerciseProgress(d), diet: engine.dietProgress(d), lineWidth: 3.5)
                             .opacity(future ? 0.25 : 1)
+                            .overlay(alignment: .topTrailing) {
+                                if engine.dietDay(d).kind == .low {
+                                    Circle().fill(Color.orange).frame(width: 6, height: 6).accessibilityLabel("轻断食日")
+                                }
+                            }
                     }
                 }
                 .buttonStyle(.plain)
@@ -300,3 +306,19 @@ extension Locale {
         .environment(HealthKitManager.shared)
 }
 #endif
+
+/// 日历周视图：饮食模式的当天类型（轻断食日 / 高碳 / 低碳），普通日不显示
+struct DietDayMark: View {
+    let kind: DietDayKind
+    var body: some View {
+        switch kind {
+        case .low: tag("轻断", .orange)
+        case .highCarb: tag("高碳", .carbsColor)
+        case .lowCarb: tag("低碳", .secondary)
+        default: Text(" ").font(.system(size: 9))
+        }
+    }
+    private func tag(_ t: String, _ c: Color) -> some View {
+        Text(t).font(.system(size: 9, weight: .semibold)).foregroundStyle(c)
+    }
+}

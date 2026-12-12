@@ -65,6 +65,12 @@ struct ProfileView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(targets.protein)) / \(Int(targets.carbs)) / \(Int(targets.fat)) g")
+                    if profile.goal == .loseFat {
+                        NavigationLink { DietModeSettingsView(profile: profile) } label: {
+                            LabeledContent("饮食模式", value: profile.dietMode.title + (profile.dietHighProtein ? " + 高蛋白" : ""))
+                        }
+                        .accessibilityIdentifier("dietmode-link")
+                    }
                     NumberField(title: "每日运动目标", value: $exerciseGoal, unit: "千卡", range: 50...3000)
                     if let e = measured {
                         LabeledContent("实测日常消耗", value: "\(Int(e.baseline)) 千卡/天")
@@ -257,6 +263,7 @@ struct ProfileEditView: View {
     @Bindable var profile: UserProfile
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ProfileDraft()
+    @State private var pending: [ProfileDraft.Confirm] = []
 
     var body: some View {
         NavigationStack {
@@ -268,20 +275,36 @@ struct ProfileEditView: View {
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                 } footer: {
-                    Text("填 0 表示按目标自动计算。")
+                    if draft.customCalories > 0 && draft.customCalories < draft.floor && !draft.vlcdActive {
+                        Text("低于安全下限 \(Int(draft.floor)) 千卡，保存时需要确认，否则按下限计算。").foregroundStyle(.red)
+                    } else {
+                        Text("填 0 表示按目标自动计算。")
+                    }
                 }
             }
             .keyboardDoneButton()
+            .modifier(ProfileSaveGate(draft: $draft, pending: $pending) { save() })
             .navigationTitle("编辑资料")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { draft.apply(to: profile); dismiss() }
+                    Button("保存") {
+                        pending = draft.pendingConfirmations
+                        if pending.isEmpty { save() }
+                    }
                 }
             }
             .onAppear { draft = ProfileDraft(profile) }
         }
+    }
+
+    private func save() {
+        // 速度降回安全范围、目标不再低于下限时，清除之前的确认，之后再提高会重新询问
+        if draft.rateLevel == .ok { draft.rateConfirmedKg = 0 }
+        if !draft.belowFloor { draft.floorOverride = false }
+        draft.apply(to: profile)
+        dismiss()
     }
 }
 

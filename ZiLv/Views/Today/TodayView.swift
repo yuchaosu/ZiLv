@@ -9,6 +9,7 @@ struct TodayView: View {
     @Query(sort: \WorkoutRecord.date) private var workouts: [WorkoutRecord]
     @Query(filter: #Predicate<WorkoutPlan> { $0.isActive }, sort: \WorkoutPlan.createdAt, order: .reverse)
     private var plans: [WorkoutPlan]
+    @Query(sort: \WeightRecord.date) private var weights: [WeightRecord]
     @State private var date = Date.now
     /// 首页圆环是否把运动消耗加回饮食预算（记住用户选择）
     @AppStorage("ring_counts_exercise") private var countsExercise = true
@@ -18,7 +19,10 @@ struct TodayView: View {
     private var dayWorkouts: [WorkoutRecord] { workouts.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
 
     var body: some View {
-        let targets = CalorieCalculator.targets(for: profile)
+        // 按饮食模式计算当天目标（普通限能量时与原来相同）
+        let dietDay = DietPlanner.day(for: profile, on: date)
+        let targets = dietDay.targets
+        let showsMode = profile.goal == .loseFat && (dietDay.mode != .standard || profile.dietHighProtein)
         let intake = dayFoods.reduce(Nutrition()) {
             $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat)
         }
@@ -39,7 +43,23 @@ struct TodayView: View {
                     DaySwitcher(date: $date)
                     WatchLiveBanner()
 
+                    if dietDay.mode == .vlcd {
+                        VLCDBanner(profile: profile, proteinToday: intake.protein)
+                    }
+                    if let until = profile.vlcdRefeedUntil, until > .now, dietDay.mode != .vlcd {
+                        RefeedBanner(until: until)
+                    }
+                    if isToday, profile.goal == .loseFat {
+                        DietSafetyCard(warnings: DietSafety.warnings(mode: dietDay.mode, sex: profile.sex,
+                                                                     weights: weights.map { ($0.date, $0.weightKg) },
+                                                                     foods: foods.map { ($0.date, $0.calories) }))
+                    }
+
                     Card {
+                        if showsMode {
+                            DietModeStatusRow(profile: profile, date: date, day: dietDay, intake: intake)
+                            Divider()
+                        }
                         Picker("预算方式", selection: $countsExercise) {
                             Text("计入运动").tag(true)
                             Text("不计运动").tag(false)
@@ -174,6 +194,7 @@ struct TodayView: View {
             .navigationTitle("紫律")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await health.refreshToday() }
+            .task { VLCDPlan.autoExitIfNeeded(profile) }
         }
     }
 
