@@ -8,6 +8,8 @@ struct ExerciseLibraryView: View {
     var initialPart: BodyPart? = nil
     /// 非 nil 时为"选择动作"模式（训练中添加动作）
     var onPick: ((Exercise) -> Void)? = nil
+    /// 打开时预填的搜索词
+    var initialQuery = ""
     @Query(sort: \CustomExercise.createdAt, order: .reverse) private var customs: [CustomExercise]
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -32,24 +34,38 @@ struct ExerciseLibraryView: View {
                     ForEach(Equipment.allCases) { Text($0.title).tag(Equipment?.some($0)) }
                 }
             }
-            let mine = customs.map(\.asExercise).filter(matches)
+            let mine = customs.map(\.asExercise).compactMap(hit)
             if !mine.isEmpty {
                 Section("我的动作") {
-                    ForEach(mine) { row($0) }
-                        .onDelete { idx in for i in idx { if let c = mine[i].custom { context.delete(c) } } }
+                    ForEach(mine, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
+                        .onDelete { idx in for i in idx { if let c = mine[i].exercise.custom { context.delete(c) } } }
                 }
             }
             let overridden = Set(customs.map(\.name))
             ForEach(BodyPart.allCases) { p in
                 // 自己修改过的内置动作只在「我的动作」里显示修改版
-                let items = ExerciseLibrary.byPart(p).filter { matches($0) && !overridden.contains($0.name) }
+                let items = ExerciseLibrary.byPart(p).filter { !overridden.contains($0.name) }.compactMap(hit)
                 if !items.isEmpty {
-                    Section("\(p.title)（\(items.count)）") { ForEach(items) { row($0) } }
+                    if part == p && query.isEmpty && items.count > 12 {
+                        // 选中某个部位时按主要肌群再分组，动作多也好找
+                        ForEach(Self.groups(items), id: \.title) { g in
+                            Section("\(p.title) · \(g.title)（\(g.items.count)）") {
+                                ForEach(g.items, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
+                            }
+                        }
+                    } else {
+                        Section("\(p.title)（\(items.count)）") {
+                            ForEach(items, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
+                        }
+                    }
                 }
             }
         }
         .searchable(text: $query, prompt: "搜索动作")
-        .onAppear { if part == nil, let initialPart { part = initialPart } }
+        .onAppear {
+            if part == nil, let initialPart { part = initialPart }
+            if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
+        }
         .navigationTitle(onPick == nil ? "动作库" : "添加动作")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -64,39 +80,61 @@ struct ExerciseLibraryView: View {
         .navigationDestination(item: $detail) { e in ExerciseDetailView(exercise: e, profile: profile) }
     }
 
-    private func matches(_ e: Exercise) -> Bool {
-        (part == nil || e.bodyPart == part) && (equipment == nil || e.equipment == equipment)
-            && ExerciseLibrary.matches(e, query: query)
+    /// 筛选 + 搜索：不匹配返回 nil；搜到的是某个变体时带上这个变体（选中时预选）
+    private func hit(_ e: Exercise) -> Hit? {
+        guard part == nil || e.bodyPart == part, equipment == nil || e.equipment == equipment,
+              let m = ExerciseLibrary.match(e, query: query) else { return nil }
+        return Hit(exercise: e, variant: m)
+    }
+
+    struct Hit {
+        var exercise: Exercise
+        var variant: String?
+    }
+
+    /// 按主要肌群分组（顺序同 Muscle.allCases，没有肌群的放最后）
+    static func groups(_ items: [Hit]) -> [(title: String, items: [Hit])] {
+        let grouped = Dictionary(grouping: items) { $0.exercise.muscles.first }
+        var out: [(String, [Hit])] = Muscle.allCases.compactMap { m in grouped[m].map { (m.title, $0) } }
+        if let rest = grouped[nil] { out.append(("其他", rest)) }
+        return out
     }
 
     @ViewBuilder
-    private func row(_ e: Exercise) -> some View {
+    private func row(_ e: Exercise, variant: String? = nil) -> some View {
+        let picked = e.withVariant(variant)
         if let onPick {
             // 选择模式：点整行 = 添加；右侧 ⓘ 单独查看详情（同一行里放两个可点控件时必须用 borderless，否则一次点按会触发全部）
             HStack {
-                Button { onPick(e) } label: { label(e).contentShape(Rectangle()) }
+                Button { onPick(picked) } label: { label(e, variant: variant).contentShape(Rectangle()) }
                     .buttonStyle(.borderless)
                     .tint(.primary)
-                Button { detail = e } label: {
+                Button { detail = picked } label: {
                     Image(systemName: "info.circle").font(.title3)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("查看\(e.name)详情")
             }
         } else {
-            NavigationLink { ExerciseDetailView(exercise: e, profile: profile) } label: { label(e) }
+            NavigationLink { ExerciseDetailView(exercise: picked, profile: profile) } label: { label(e, variant: variant) }
         }
     }
 
-    private func label(_ e: Exercise) -> some View {
+    private func label(_ e: Exercise, variant: String? = nil) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(e.name).foregroundStyle(.primary)
                     if e.isCustom { Image(systemName: "person.fill").font(.caption2).foregroundStyle(Color.brand) }
                 }
+                if let variant {
+                    Label("变体：\(variant)", systemImage: "arrow.triangle.branch")
+                        .font(.caption).foregroundStyle(Color.brand)
+                }
                 let m = e.muscles.prefix(3).map(\.title).joined(separator: "、")
-                Text([e.equipment == .none ? nil : e.equipment.title, m.isEmpty ? nil : m].compactMap { $0 }.joined(separator: " · "))
+                let n = e.variants.count
+                Text([e.equipment == .none ? nil : e.equipment.title, m.isEmpty ? nil : m, n > 0 ? "\(n) 个变体" : nil]
+                    .compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
@@ -120,6 +158,10 @@ struct ExerciseDetailView: View {
     @Bindable var profile: UserProfile
     @State private var editing = false
     @State private var logging = false
+    /// 选中的变体（从搜索结果进来时预选）；历史跟着筛选
+    @State private var variant: String?
+    @State private var historyFilter: VariantFilter = .all
+    @State private var loaded = false
 
     var body: some View {
         let guide = ExerciseGuides.guide(for: exercise.name)
@@ -129,12 +171,25 @@ struct ExerciseDetailView: View {
                 LabeledContent("部位", value: exercise.bodyPart.title)
                 if exercise.equipment != .none { LabeledContent("器械", value: exercise.equipment.title) }
                 LabeledContent("记录方式", value: exercise.recordType.title + (exercise.isUnilateral ? " · 左右分开" : ""))
-                if let aka = ExerciseLibrary.aliasesByName[exercise.name], !aka.isEmpty {
-                    LabeledContent("又名", value: aka.sorted().prefix(6).joined(separator: "、"))
+                if !exercise.aliases.isEmpty {
+                    LabeledContent("又名", value: exercise.aliases.prefix(6).joined(separator: "、"))
                 }
                 LabeledContent("强度 MET", value: exercise.met.cleanString)
                 LabeledContent("30 分钟约消耗",
                                value: "\(Int(CalorieCalculator.exerciseCalories(met: exercise.met, minutes: 30, body: profile.body))) 千卡")
+            }
+            if !exercise.variants.isEmpty {
+                Section {
+                    VariantChips(variants: exercise.variants, selected: $variant)
+                    if let v = variant, let tip = ExerciseLibrary.variantGuide(base: exercise.name, variant: v) {
+                        Text(tip.summary).font(.subheadline)
+                        ForEach(tip.keyPoints, id: \.self) { Label($0, systemImage: "arrow.triangle.branch").font(.subheadline) }
+                    }
+                } header: {
+                    Text("变体（\(exercise.variants.count)）")
+                } footer: {
+                    Text("训练时在动作里选择变体。历史和个人纪录默认按动作连续统计，下面的历史可以按变体筛选。")
+                }
             }
             if !exercise.muscles.isEmpty {
                 Section("目标肌群") {
@@ -155,7 +210,7 @@ struct ExerciseDetailView: View {
                     Section("注意事项") { Label(c.cautions, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 }
             }
-            ExerciseHistoryView(name: exercise.name, recordType: exercise.recordType)
+            ExerciseHistoryView(name: exercise.name, recordType: exercise.recordType, filter: $historyFilter)
             if !exercise.isStrength {
                 Section {
                     Button { logging = true } label: { Label("快速记录这个运动", systemImage: "plus.circle") }
@@ -163,6 +218,13 @@ struct ExerciseDetailView: View {
             }
         }
         .navigationTitle(exercise.name)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            variant = exercise.pickedVariant
+            if let v = variant { historyFilter = .only(v) }
+        }
+        .onChange(of: variant) { _, v in historyFilter = v.map { .only($0) } ?? .all }
         .toolbar { Button("编辑") { editing = true } }
         .sheet(isPresented: $editing) {
             // 内置动作：以内置内容为底稿，保存后作为「我的动作」替换内置版本
@@ -193,6 +255,36 @@ struct ExerciseDetailView: View {
     }
 }
 
+/// 变体选择：横向滚动的胶囊按钮，再点一次取消
+struct VariantChips: View {
+    let variants: [String]
+    @Binding var selected: String?
+    var standardTitle: String? = nil
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if let standardTitle { chip(standardTitle, on: selected == nil) { selected = nil } }
+                ForEach(variants, id: \.self) { v in
+                    chip(v, on: selected == v) { selected = selected == v ? nil : v }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func chip(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(.subheadline)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(on ? Color.brand : Color(.tertiarySystemFill), in: Capsule())
+                .foregroundStyle(on ? .white : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 struct CustomExerciseFormView: View {
     let existing: CustomExercise?
     /// 编辑内置动作时的底稿
@@ -209,6 +301,10 @@ struct CustomExerciseFormView: View {
     @State private var recordType: RecordType = .weightReps
     @State private var analyzing = false
     @State private var aiMessage: String?
+    @State private var variants: [String] = []
+    @State private var aliases: [String] = []
+    /// 默认左右分开记录：nil = 按名字自动判断
+    @State private var unilateral: Bool?
 
     var body: some View {
         NavigationStack {
@@ -261,6 +357,20 @@ struct CustomExerciseFormView: View {
                         }
                     }
                 } header: { Text("目标肌群") } footer: { Text("第一个选中的为主要肌群。") }
+                Section {
+                    Picker("左右分开记录", selection: $unilateral) {
+                        Text("自动（\(UnilateralNames.matches(name) ? "是" : "否")）").tag(Bool?.none)
+                        Text("是").tag(Bool?.some(true))
+                        Text("否").tag(Bool?.some(false))
+                    }
+                } footer: {
+                    Text("单侧动作（保加利亚分腿蹲、单臂划船等）每组分别记录左、右。自动 = 名字里带「单臂 / 单腿 / 单边…」时按单侧。")
+                }
+                StringListEditor(title: "变体", items: $variants, placeholder: "如：宽握",
+                                 suggestions: ["宽握", "窄握", "反手", "对握", "V把", "单臂", "坐姿", "站姿", "上斜", "下斜"],
+                                 footer: "同一动作的握法、站姿、器械等变化。训练时在动作里选择，历史默认连续统计，可按变体筛选。")
+                StringListEditor(title: "别名", items: $aliases, placeholder: "如：杠铃卧推",
+                                 footer: "同一动作的其他叫法，搜索时能找到。")
                 Section("动作要领") { TextEditor(text: $steps).frame(minHeight: 80) }
                 Section {
                     TextEditor(text: $cautions).frame(minHeight: 80)
@@ -285,9 +395,13 @@ struct CustomExerciseFormView: View {
                     name = e.name; met = e.met; muscles = e.muscles
                     steps = e.steps; cautions = e.cautions
                     part = e.bodyPart; equipment = e.equipment; recordType = e.recordType
+                    variants = e.variants; aliases = e.aliases; unilateral = e.unilateralDefault
                 } else if let e = prefill {
                     name = e.name; met = e.met; muscles = e.muscles
                     part = e.bodyPart; equipment = e.equipment; recordType = e.recordType
+                    // 内置动作：以内置的变体、别名为底稿；单侧按内置默认明确写下
+                    variants = e.variants; aliases = e.aliases
+                    unilateral = e.isUnilateral != UnilateralNames.matches(e.name) ? e.isUnilateral : nil
                     if let g = ExerciseGuides.guide(for: e.name) {
                         steps = Self.numbered(g.steps)
                         cautions = Self.bulleted(g.cautions, mistakes: g.mistakes)
@@ -335,7 +449,63 @@ struct CustomExerciseFormView: View {
         target.steps = steps; target.cautions = cautions
         target.bodyPart = part; target.equipment = equipment; target.recordType = recordType
         target.usesDistance = recordType == .distanceTime
+        target.variants = variants; target.aliases = aliases.filter { $0 != n }
+        target.unilateralDefault = unilateral
         dismiss()
+    }
+}
+
+/// 编辑一组文字（变体、别名）：每行一个，可删除、可从建议里快速添加
+struct StringListEditor: View {
+    let title: String
+    @Binding var items: [String]
+    var placeholder = ""
+    var suggestions: [String] = []
+    var footer = ""
+    @State private var draft = ""
+
+    var body: some View {
+        Section {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, _ in
+                TextField(placeholder, text: Binding(get: { items.indices.contains(i) ? items[i] : "" },
+                                                     set: { if items.indices.contains(i) { items[i] = $0 } }))
+            }
+            .onDelete { items.remove(atOffsets: $0) }
+            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+            HStack {
+                TextField("添加\(title)", text: $draft).onSubmit(add)
+                Button(action: add) { Image(systemName: "plus.circle.fill") }
+                    .buttonStyle(.borderless)
+                    .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityLabel("添加\(title)")
+            }
+            let left = suggestions.filter { !items.contains($0) }
+            if !left.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(left, id: \.self) { t in
+                            Button { items.append(t) } label: {
+                                Label(t, systemImage: "plus").font(.caption)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        } header: {
+            Text("\(title)（\(items.count)）")
+        } footer: {
+            if !footer.isEmpty { Text(footer) }
+        }
+    }
+
+    private func add() {
+        let t = draft.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty, !items.contains(t) else { draft = ""; return }
+        items.append(t)
+        draft = ""
     }
 }
 

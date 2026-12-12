@@ -240,7 +240,7 @@ struct PlanDayDetailView: View {
                             Image(systemName: done.contains(e.id) ? "checkmark.circle.fill" : "circle")
                                 .font(.title3).foregroundStyle(done.contains(e.id) ? Color.brand : .secondary)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(e.name).font(.headline).foregroundStyle(.primary)
+                                Text(e.displayName).font(.headline).foregroundStyle(.primary)
                                 Text(e.prescription).font(.subheadline).foregroundStyle(.primary)
                                 if !e.tip.isEmpty { Text(e.tip).font(.caption).foregroundStyle(.secondary) }
                             }
@@ -283,7 +283,8 @@ struct PlanDayDetailView: View {
 
     private func startSession() {
         let built: [SessionExercise] = day.exercises.compactMap { (pe: PlanExercise) -> SessionExercise? in
-            guard let ex = ExerciseLibrary.named(pe.name) else { return nil }
+            // 计划里选了变体：训练里带上（旧计划里的变体全名也解析出来）
+            guard let ex = ExerciseLibrary.named(pe.name)?.withVariant(pe.effectiveVariant) else { return nil }
             if pe.sets > 0 {
                 let reps = Int(pe.reps.prefix { $0.isNumber }) ?? 0
                 if pe.scheme != .straight, ex.recordType == .weightReps {
@@ -294,7 +295,8 @@ struct PlanDayDetailView: View {
                     return se
                 }
                 // 有上次记录：按上次实际做的组（组数、热身 / 递减等类型、重量、次数），可以直接改
-                if let last = SessionStore.history(of: ex.name, in: sessions).first?.exercise {
+                if let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
+                                ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise {
                     var se = SessionExercise(exercise: ex, sets: last.doneSets.map { p in
                         WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
                                    rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds)
@@ -349,7 +351,7 @@ struct PlanDayDetailView: View {
                                    category: strength ? .strength : (exercise?.category ?? .cardio),
                                    durationMinutes: minutes, met: kcal / max(minutes, 1) * 60 / (CalorieCalculator.bmr(profile.body) / 24),
                                    calories: kcal,
-                                   note: chosen.map { "\($0.name)（\($0.prescription)）" }.joined(separator: "\n"))
+                                   note: chosen.map { "\($0.displayName)（\($0.prescription)）" }.joined(separator: "\n"))
         let hkExercise = strength ? ExerciseLibrary.named("力量训练（综合）") : exercise
         RecordStore.addWorkout(record, exercise: hkExercise, context: context, health: health)
         plan.completedDays.append(DayKey.string(from: date))

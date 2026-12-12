@@ -13,6 +13,7 @@ struct SessionView: View {
     @Environment(HealthKitManager.self) private var health
     @Query private var sessions: [WorkoutSession]
     @Query private var records: [WorkoutRecord]
+    @Query private var customs: [CustomExercise]
     @State private var exercises: [SessionExercise] = []
     @State private var showPicker = false
     @State private var replacing: UUID?
@@ -36,7 +37,7 @@ struct SessionView: View {
                     ForEach($exercises) { $ex in
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
                                      onSetDone: { setDone(ex.id) },
-                                     onDetail: { detailFor = ExerciseLibrary.named(ex.name) },
+                                     onDetail: { detailFor = ExerciseLibrary.named(ex.name)?.withVariant(ex.effectiveVariant) },
                                      onDelete: { exercises.removeAll { $0.id == ex.id } },
                                      onMove: { delta in move(ex.id, by: delta) },
                                      onReplace: { replacing = ex.id },
@@ -118,6 +119,8 @@ struct SessionView: View {
                 }
                 // 手表上对这场训练的操作直接改这里的数据
                 if session.isActive {
+                    // 自建动作的变体也发给手表（手表上可以换）
+                    PhoneSessionBridge.customVariants = Dictionary(customs.map { ($0.name, $0.variants) }, uniquingKeysWith: { a, _ in a })
                     PhoneSessionBridge.shared.handler = { c in applyRemote(c) }
                     publishToWatch(force: true)
                 }
@@ -234,9 +237,9 @@ struct SessionView: View {
     private func setDone(_ id: UUID) {
         guard let i = exercises.firstIndex(where: { $0.id == id }) else { return }
         // 破纪录提示
-        let prev = PersonalRecords.all(sessions.filter { $0.uid != session.uid }).first { $0.name == exercises[i].name }
+        let prev = PersonalRecords.all(sessions.filter { $0.uid != session.uid }).first { $0.name == exercises[i].baseName }
         if let last = exercises[i].sets.last(where: \.done), let msg = PersonalRecords.isRecord(last, previous: prev) {
-            prMessage = "🏆 \(exercises[i].name) \(msg)"
+            prMessage = "🏆 \(exercises[i].displayName) \(msg)"
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             Task { try? await Task.sleep(for: .seconds(4)); prMessage = nil }
         }
@@ -268,7 +271,8 @@ struct SessionView: View {
         for e in exercises.indices {
             for i in exercises[e].sets.indices {
                 let s = exercises[e].sets[i]
-                guard !s.done, let p = SessionStore.previousSet(exercises[e].name, index: i, sessions: sessions, excluding: session.uid) else { continue }
+                guard !s.done, let p = SessionStore.previousSet(exercises[e].name, variant: exercises[e].effectiveVariant, index: i,
+                                                                  sessions: sessions, excluding: session.uid) else { continue }
                 switch exercises[e].recordType {
                 case .weightReps:
                     // 重量还没填（计划只给了次数）：重量和次数都按上次
@@ -405,6 +409,7 @@ struct ExerciseCard: View {
     var advice: ProgressionAdvice? = nil
     @State private var adviceDismissed = false
     @Query(sort: \BarPathSession.date) private var barPaths: [BarPathSession]
+    @Query private var customs: [CustomExercise]
     @State private var bulkEditing = false
     @State private var bulkWeight: Double = 0
     @State private var bulkReps = 0
@@ -419,6 +424,13 @@ struct ExerciseCard: View {
     private var linkedPaths: [BarPathSession] {
         barPaths.filter { $0.workoutSessionUID == sessionUID && $0.exerciseName == exercise.name }
     }
+    /// 可选的变体：自建（或改过的内置）动作用自己的；内置用动作库的；旧数据里的变体不在列表里时也列出来
+    private var variantOptions: [String] {
+        var list = customs.first(where: { $0.name == exercise.baseName })?.variants
+            ?? ExerciseLibrary.builtinVariants(of: exercise.baseName)
+        if let v = exercise.effectiveVariant, !list.contains(v) { list.insert(v, at: 0) }
+        return list
+    }
     private var currentWeight: Double {
         exercise.sets.last(where: \.done)?.weight ?? exercise.sets.first?.weight ?? 0
     }
@@ -429,7 +441,8 @@ struct ExerciseCard: View {
                 Button(action: onDetail) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(exercise.name).font(.headline).foregroundStyle(.primary)
+                            Text(exercise.displayName).font(.headline).foregroundStyle(.primary)
+                                .multilineTextAlignment(.leading)
                             if exercise.scheme != .straight {
                                 Label(exercise.scheme.title, systemImage: exercise.scheme.symbol)
                                     .font(.caption2.bold()).foregroundStyle(Color.brand)
@@ -480,6 +493,7 @@ struct ExerciseCard: View {
                 }
             }
 
+            if !variantOptions.isEmpty { variantMenu }
             if let advice, !adviceDismissed { adviceBox(advice) }
             if exercise.isUnilateral {
                 HStack(spacing: 6) {
@@ -505,6 +519,7 @@ struct ExerciseCard: View {
                     Color.clear.frame(width: 30)
                 default:
                     ForEach(columns, id: \.self) { Text($0).frame(width: 64) }
+                    Color.clear.frame(width: 30)
                 }
                 Image(systemName: "checkmark").frame(width: 34)
             }
@@ -514,7 +529,8 @@ struct ExerciseCard: View {
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
                        durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
                        exerciseName: exercise.name, unilateral: exercise.isUnilateral,
-                       previous: SessionStore.previousSet(exercise.name, index: i, sessions: sessions, excluding: sessionUID),
+                       previous: SessionStore.previousSet(exercise.name, variant: exercise.effectiveVariant, index: i,
+                                                                 sessions: sessions, excluding: sessionUID),
                        onDone: onSetDone)
                     .contextMenu {
                         Button(role: .destructive) { exercise.sets.remove(at: i) } label: { Label("删除这组", systemImage: "trash") }
@@ -592,6 +608,27 @@ struct ExerciseCard: View {
         }
     }
 
+    /// 变体选择（标准 / 宽握 / V把…），在动作内部切换，历史按动作连续
+    private var variantMenu: some View {
+        Menu {
+            Picker("变体", selection: Binding(get: { exercise.effectiveVariant }, set: { exercise.setVariant($0) })) {
+                Text("标准").tag(String?.none)
+                ForEach(variantOptions, id: \.self) { Text($0).tag(String?.some($0)) }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.triangle.branch")
+                Text("变体：\(exercise.effectiveVariant ?? "标准")")
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9))
+            }
+            .font(.caption.bold())
+            .foregroundStyle(Color.brand)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Color.brand.opacity(0.1), in: Capsule())
+        }
+        .accessibilityLabel("变体：\(exercise.effectiveVariant ?? "标准")")
+    }
+
     private func adviceBox(_ a: ProgressionAdvice) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(a.title, systemImage: a.kind == .deload ? "arrow.down.right.circle" : a.kind == .keep ? "checkmark.seal" : "chart.line.uptrend.xyaxis")
@@ -658,7 +695,13 @@ struct ExerciseCard: View {
     private var bestText: String? {
         guard exercise.recordType == .weightReps else { return nil }
         let best = SessionStore.best1RM(exercise.name, sessions: sessions, excluding: sessionUID)
-        return best > 0 ? "历史最佳 1RM ≈ \(best.weightText)" : nil
+        guard best > 0 else { return nil }
+        // 选了变体：同时给出这个变体自己的最佳
+        if let v = exercise.effectiveVariant {
+            let vb = SessionStore.best1RM(exercise.name, sessions: sessions, excluding: sessionUID, variant: .only(v))
+            if vb > 0 && abs(vb - best) > 0.01 { return "历史最佳 1RM ≈ \(best.weightText)（\(v) \(vb.weightText)）" }
+        }
+        return "历史最佳 1RM ≈ \(best.weightText)"
     }
 }
 
@@ -698,7 +741,11 @@ struct SetRow: View {
                 fields
             }
 
-            if set.done && (recordType == .weightReps || recordType == .reps) {
+            if recordType == .weightReps || recordType == .reps {
+                // 没完成的组也留出「余力」的位置，完成前后输入框不左右跳（单侧组尤其明显）
+                if !set.done {
+                    Color.clear.frame(width: 30)
+                } else {
                 Menu {
                     Picker("余力", selection: $set.rir) {
                         Text("不记").tag(Int?.none)
@@ -710,6 +757,7 @@ struct SetRow: View {
                         .frame(width: 30)
                 }
                 .accessibilityLabel("余力：这组做完还能做几次")
+                }
             }
             Button {
                 if !set.done, let previous, isEmpty { fill(from: previous) }
@@ -939,22 +987,48 @@ struct FinishSummaryView: View {
     }
 }
 
-/// 动作历史：最大重量、估算 1RM、容量曲线、每次的组
+/// 动作历史：最大重量、估算 1RM、容量曲线、每次的组。默认所有变体连续统计，可以按变体筛选
 struct ExerciseHistoryView: View {
     let name: String
     let recordType: RecordType
+    @Binding var filter: VariantFilter
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
 
+    init(name: String, recordType: RecordType, filter: Binding<VariantFilter> = .constant(.all)) {
+        self.name = name
+        self.recordType = recordType
+        _filter = filter
+    }
+
     var body: some View {
-        let items = SessionStore.history(of: name, in: sessions)
+        let all = SessionStore.history(of: name, in: sessions)
+        let usedVariants = SessionStore.bestByVariant(all)
+        let items = all.filter { filter.includes($0.variant) }
+        if usedVariants.count > 1 || usedVariants.contains(where: { $0.variant != nil }) {
+            Section {
+                Picker("变体", selection: $filter) {
+                    Text("全部").tag(VariantFilter.all)
+                    ForEach(usedVariants.map(\.variant), id: \.self) { v in Text(v ?? "标准").tag(VariantFilter.only(v)) }
+                }
+                if recordType == .weightReps {
+                    ForEach(usedVariants, id: \.variant) { b in
+                        LabeledContent(b.variant ?? "标准", value: "1RM \(b.best1RM.weightText) · \(b.count) 次")
+                    }
+                }
+            } header: {
+                Text("按变体")
+            } footer: {
+                Text("个人纪录默认把所有变体放在一起算；这里可以只看某个变体。")
+            }
+        }
         if items.isEmpty {
-            Section("历史") { Text("还没有记录").foregroundStyle(.secondary) }
+            Section("历史") { Text(all.isEmpty ? "还没有记录" : "这个变体还没有记录").foregroundStyle(.secondary) }
         } else {
             if recordType == .weightReps {
                 let best1RM = items.map(\.exercise.best1RM).max() ?? 0
                 let maxW = items.map(\.exercise.maxWeight).max() ?? 0
                 let maxVol = items.map(\.exercise.volume).max() ?? 0
-                Section("个人纪录") {
+                Section(filter == .all ? "个人纪录" : "个人纪录（\(filterTitle)）") {
                     LabeledContent("最大重量", value: maxW.weightText)
                     LabeledContent("估算 1RM（Epley）", value: best1RM.weightText)
                     LabeledContent("单次最大容量", value: "\(Int(WeightUnit.current.fromKg(maxVol))) \(WeightUnit.current.symbol)")
@@ -972,6 +1046,11 @@ struct ExerciseHistoryView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(h.date.formatted(.dateTime.year().month().day().locale(.zhCN)))
+                            if let v = h.variant {
+                                Text(v).font(.caption.bold()).foregroundStyle(Color.brand)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(Color.brand.opacity(0.12), in: Capsule())
+                            }
                             Spacer()
                             if recordType == .weightReps { Text("容量 \(Int(WeightUnit.current.fromKg(h.exercise.volume))) \(WeightUnit.current.symbol)").foregroundStyle(.secondary) }
                         }
@@ -986,6 +1065,11 @@ struct ExerciseHistoryView: View {
                 }
             }
         }
+    }
+
+    private var filterTitle: String {
+        if case .only(let v) = filter { return v ?? "标准" }
+        return "全部"
     }
 }
 

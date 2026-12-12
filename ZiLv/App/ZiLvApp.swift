@@ -280,6 +280,35 @@ private struct DebugScreen: ViewModifier {
         return WorkoutSession(title: "C腿", exercises: [bss, row, squat], startedAt: .now.addingTimeInterval(-25 * 60))
     }
 
+    /// 变体示例历史（-debugScreen variantdetail）：坐姿划船的标准、V把、宽握和旧数据里的「单臂绳索划船」
+    static func sampleVariantHistory() -> [WorkoutSession] {
+        let rows: [(Int, String, String?, Double, Int)] = [(2, "坐姿划船", "V把", 62.5, 10), (5, "坐姿划船", nil, 60, 10),
+                                                           (9, "坐姿划船", "宽握", 55, 12), (12, "单臂绳索划船", nil, 25, 12),
+                                                           (16, "坐姿划船", "V把", 57.5, 10)]
+        return rows.map { d, name, v, w, r in
+            var e = SessionExercise(exercise: ExerciseLibrary.named(name)!.withVariant(v),
+                                    sets: (0..<3).map { _ in WorkoutSet(weight: w, reps: r, done: true) })
+            e.name = name
+            let start = Date.now.addingTimeInterval(Double(-d) * 86400)
+            let s = WorkoutSession(title: "变体示例", exercises: [e], startedAt: start)
+            s.endedAt = start.addingTimeInterval(3600)
+            return s
+        }
+    }
+
+    /// 变体训练示例（-debugScreen variantsession）：选了变体的动作 + 单侧变体（检查未完成行对齐）
+    static func sampleVariantSession() -> WorkoutSession {
+        let row = SessionExercise(exercise: ExerciseLibrary.named("坐姿划船")!.withVariant("V把"), sets: [
+            WorkoutSet(weight: 55, reps: 10, done: true, rir: 2), WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8),
+        ])
+        let single = SessionExercise(exercise: ExerciseLibrary.named("高位下拉")!.withVariant("单臂"), sets: [
+            WorkoutSet(weight: 25, reps: 10, done: true, rightReps: 9), WorkoutSet(weight: 25, reps: 10), WorkoutSet(weight: 25, reps: 10),
+        ])
+        var bench = SessionExercise(exercise: ExerciseLibrary.named("卧推")!, sets: [WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8)])
+        bench.name = "宽距卧推"  // 旧数据：变体全名
+        return WorkoutSession(title: "变体训练", exercises: [row, single, bench], startedAt: .now.addingTimeInterval(-20 * 60))
+    }
+
     @ViewBuilder private var screenView: some View {
             switch screen {
             case "unilateral":
@@ -311,6 +340,25 @@ private struct DebugScreen: ViewModifier {
                 NavigationStack { CacheSettingsView() }
             case "exerciseedit":
                 CustomExerciseFormView(existing: nil, prefill: ExerciseLibrary.named("深蹲"))
+            case "variantedit":
+                // 编辑内置动作：变体、别名、单侧默认
+                CustomExerciseFormView(existing: nil, prefill: ExerciseLibrary.named("坐姿划船"))
+            case "librarybrowse":
+                NavigationStack { ExerciseLibraryView(profile: profile, initialPart: .back) }
+            case "librarysearch":
+                NavigationStack { ExerciseLibraryView(profile: profile, initialQuery: "宽握") }
+            case "variantdetail":
+                if sessions.contains(where: { $0.title == "变体示例" }) {
+                    NavigationStack { ExerciseDetailView(exercise: ExerciseLibrary.named("坐姿划船")!.withVariant("V把"), profile: profile) }
+                } else {
+                    Color.clear.onAppear { Self.sampleVariantHistory().forEach(context.insert) }
+                }
+            case "variantsession":
+                if let s = sessions.first(where: { $0.isActive && $0.title == "变体训练" }) {
+                    SessionView(session: s, profile: profile)
+                } else {
+                    Color.clear.onAppear { context.insert(Self.sampleVariantSession()) }
+                }
             case "library":
                 NavigationStack { ExerciseDetailView(exercise: ExerciseLibrary.named("深蹲")!, profile: profile) }
             case "recipe":

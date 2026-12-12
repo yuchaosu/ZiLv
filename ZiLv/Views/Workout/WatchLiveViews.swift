@@ -106,7 +106,7 @@ struct WatchLiveSessionView: View {
                                 .font(.subheadline).buttonStyle(.borderless)
                             } header: {
                                 HStack {
-                                    Text(e.name)
+                                    Text(e.displayName)
                                     if ei == s.current { Text("当前").font(.caption2.bold()).foregroundStyle(Color.brand) }
                                     Spacer()
                                     exerciseMenu(e, index: ei, count: s.exercises.count)

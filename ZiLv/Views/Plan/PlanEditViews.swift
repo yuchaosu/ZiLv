@@ -8,10 +8,12 @@ extension PlanExercise {
             let isTime = e.recordType == .time
             self.init(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: 3,
                       reps: isTime ? "30-60 秒" : "8-12", durationMinutes: 0, restSeconds: 90, tip: "")
+            variant = e.pickedVariant
             recomputeStrengthMinutes()
         } else {
             self.init(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: 0,
                       reps: "持续", durationMinutes: 20, restSeconds: 0, tip: "")
+            variant = e.pickedVariant
         }
     }
 
@@ -74,7 +76,7 @@ struct PlanDayEditView: View {
                             PlanExerciseEditView(exercise: $e)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(e.name)
+                                Text(e.displayName)
                                 Text(e.prescription).font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -157,6 +159,18 @@ struct PlanExerciseEditView: View {
                 .pickerStyle(.segmented)
             }
 
+            let options = variantOptions
+            if !options.isEmpty {
+                Section {
+                    Picker("变体", selection: Binding(get: { exercise.effectiveVariant },
+                                                     set: { exercise.variant = $0; exercise.name = ExerciseLibrary.canonicalName(exercise.name) })) {
+                        Text("标准").tag(String?.none)
+                        ForEach(options, id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                } footer: {
+                    Text("训练时默认用这个变体，也可以在训练中再换。")
+                }
+            }
             if isStrength {
                 Section {
                     Picker("训练方式", selection: $exercise.scheme) {
@@ -195,8 +209,17 @@ struct PlanExerciseEditView: View {
                     .lineLimit(2...5)
             }
         }
-        .navigationTitle(exercise.name)
+        .navigationTitle(exercise.displayName)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @Query private var customs: [CustomExercise]
+    /// 可选的变体：自建动作用自己的，内置用动作库的
+    private var variantOptions: [String] {
+        let base = ExerciseLibrary.canonicalName(exercise.name)
+        var list = customs.first(where: { $0.name == base })?.variants ?? ExerciseLibrary.builtinVariants(of: base)
+        if let v = exercise.effectiveVariant, !list.contains(v) { list.insert(v, at: 0) }
+        return list
     }
 }
 
