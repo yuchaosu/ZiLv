@@ -43,6 +43,16 @@ struct NutritionLabelScanView: View {
                 if working { Section { ProgressView("识别中…") } }
 
                 if let r = reading {
+                    // 没识别到、有疑问的项目：放在照片下面、所有识别结果之前，先看到再核对
+                    if !r.warnings.isEmpty {
+                        Section {
+                            ForEach(r.warnings, id: \.self) {
+                                Label($0, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
+                            }
+                        } header: {
+                            Text("请先核对这 \(r.warnings.count) 项")
+                        }
+                    }
                     Section {
                         TextField("名称（如：全麦苏打饼干）", text: $edit.name)
                         TextField("品牌（可选）", text: $edit.brand)
@@ -79,11 +89,6 @@ struct NutritionLabelScanView: View {
                     } footer: {
                         Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成每 100 g。千焦和千卡改一个，另一个跟着换算。"
                                              : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
-                    }
-                    if !r.warnings.isEmpty {
-                        Section {
-                            ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
-                        }
                     }
                     Section {
                         Button("保存为我的食物") { save(r) }

@@ -151,8 +151,13 @@ struct FoodEntryEditView: View {
             }
             Section {
                 if let b = entry.batch {
-                    GramsInput(title: "吃了", grams: Binding(get: { entry.portion }, set: { setPortion(max($0, 1), batch: b) }),
+                    // 改这一顿的克数：最多到"这顿原来的 + 锅里还剩的"
+                    let limit = entry.portion + b.gramsLeft
+                    BatchProgress(weight: b.weight, eaten: b.gramsEaten - entry.portion, now: entry.portion)
+                    GramsInput(title: "吃了", grams: Binding(get: { entry.portion },
+                                                           set: { setPortion(min(max($0, 1), max(limit, 1)), batch: b) }),
                                whole: b.weight)
+                    Text("最多 \(Int(limit)) 克（这一锅剩下的都算上）").font(.caption).foregroundStyle(.secondary)
                 } else {
                     Stepper(value: Binding(get: { entry.grams }, set: { scale(to: $0) }), in: 1...5000, step: 10) {
                         LabeledContent("份量", value: "\(Int(entry.grams)) g")
