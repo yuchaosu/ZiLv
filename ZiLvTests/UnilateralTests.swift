@@ -39,7 +39,8 @@ final class UnilateralTests: XCTestCase {
 
     func testLibraryUnilateralDefaults() {
         for n in ["保加利亚分腿蹲", "哑铃划船", "绳索侧平举", "单臂绳索下压", "单边绳索侧拉", "单臂牧师凳弯举", "单腿臀桥", "侧平板支撑"] {
-            XCTAssertEqual(ExerciseLibrary.named(n)?.isUnilateral, true, n)
+            // 「单臂绳索下压」现在是绳索下压的「单臂」变体：按变体判断单侧
+            XCTAssertEqual(ExerciseLibrary.named(n)?.isUnilateral(variant: ExerciseLibrary.impliedVariant(n)), true, n)
         }
         for n in ["深蹲", "卧推", "高位下拉", "坐姿划船"] {
             XCTAssertEqual(ExerciseLibrary.named(n)?.isUnilateral, false, n)
@@ -247,9 +248,9 @@ final class UnilateralTests: XCTestCase {
 
     func testAliasTableIsConsistent() {
         let names = Set(ExerciseLibrary.all.map(\.name))
-        for (alias, target) in ExerciseLibrary.aliases {
+        for (alias, ref) in ExerciseLibrary.nameEntries {
             XCTAssertFalse(names.contains(alias), "别名与动作重名：\(alias)")
-            XCTAssertTrue(names.contains(target), "别名指向不存在的动作：\(alias) → \(target)")
+            XCTAssertTrue(names.contains(ref.base), "别名指向不存在的动作：\(alias) → \(ref.base)")
         }
         for e in ExerciseLibrary.all {
             XCTAssertGreaterThan(e.met, 0, e.name)
@@ -261,6 +262,7 @@ final class UnilateralTests: XCTestCase {
         let squat = ExerciseLibrary.named("保加利亚分腿蹲")!
         XCTAssertTrue(ExerciseLibrary.matches(squat, query: "保加利亚单腿蹲"))
         XCTAssertTrue(ExerciseLibrary.matches(ExerciseLibrary.named("V把下拉")!, query: "v-bar"))
+        XCTAssertEqual(ExerciseLibrary.named("V把下拉")?.name, "高位下拉")
         XCTAssertFalse(ExerciseLibrary.matches(squat, query: "卧推"))
         XCTAssertEqual(ExerciseLibrary.named("悍马机推胸")?.equipment, .plateLoaded)
     }
