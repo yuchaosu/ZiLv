@@ -7,6 +7,8 @@ enum RecordStore {
     static func addFood(_ entry: FoodEntry, context: ModelContext, health: HealthKitManager) {
         context.insert(entry)
         Task { @MainActor in
+            // 限时进食：窗口外记录给出温和提醒（仍然记录）
+            DietNotice.shared.check(entryDate: entry.date, profile: (try? context.fetch(FetchDescriptor<UserProfile>()))?.first)
             await ProteinPlan.reschedule(context)
             WatchSync.shared.pushToday()
         }

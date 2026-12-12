@@ -119,11 +119,16 @@ struct StatsEngine {
     let exerciseGoal: Double
     private var byDay: [Date: DayData] = [:]
     private let weights: [WeightRecord]
+    /// 饮食模式：每天的目标可能不同（5:2 轻断食日、碳循环…）
+    private let dietSettings: DietSettings
+    private let dietInputs: DietPlanner.Inputs
 
     init(foods: [FoodEntry], workouts: [WorkoutRecord], weights: [WeightRecord],
          profile: UserProfile, exerciseGoal: Double) {
         self.profile = profile
         self.targets = CalorieCalculator.targets(for: profile)
+        self.dietSettings = DietPlanner.settings(for: profile)
+        self.dietInputs = DietPlanner.inputs(for: profile)
         self.exerciseGoal = max(exerciseGoal, 1)
         self.weights = weights.sorted { $0.date < $1.date }
         for f in foods {
@@ -142,7 +147,18 @@ struct StatsEngine {
     func day(_ date: Date) -> DayData { byDay[date.startOfDay] ?? DayData() }
 
     func exerciseProgress(_ date: Date) -> Double { day(date).burned / exerciseGoal }
-    func dietProgress(_ date: Date) -> Double { day(date).intake.calories / max(targets.calories, 1) }
+    func dietProgress(_ date: Date) -> Double { day(date).intake.calories / max(dayTargets(date).calories, 1) }
+
+    /// 某天按饮食模式的目标（当天记录了力量训练时，碳循环按训练日算）
+    func dietDay(_ date: Date) -> DietPlanner.Day {
+        let trained = day(date).workouts.contains { $0.category == .strength }
+        return DietPlanner.day(dietSettings, dietInputs, date: date, training: trained ? true : nil)
+    }
+    /// 有按天变化的饮食模式时，日历显示当天类型
+    var showsDietDayKinds: Bool { [.fiveTwo, .alternateDay, .carbCycling].contains(dietSettings.mode) }
+    func dayTargets(_ date: Date) -> MacroTargets {
+        dietSettings.mode == .standard ? targets : dietDay(date).targets
+    }
 
     func stats(_ interval: DateInterval) -> PeriodStats {
         var s = PeriodStats(interval: interval)
@@ -169,9 +185,10 @@ struct StatsEngine {
             if data.hasFood {
                 s.loggedDays += 1
                 s.intake = s.intake + data.intake
-                let ratio = data.intake.calories / max(targets.calories, 1)
+                let t = dayTargets(d)
+                let ratio = data.intake.calories / max(t.calories, 1)
                 if ratio > 1.1 { s.overDays += 1 } else if ratio < 0.9 { s.underDays += 1 } else { s.onTargetDays += 1 }
-                if data.intake.protein >= targets.protein * 0.9 { s.proteinHitDays += 1 }
+                if data.intake.protein >= t.protein * 0.9 { s.proteinHitDays += 1 }
                 for f in data.foods {
                     s.mealCalories[f.meal, default: 0] += f.calories
                     s.foodCalories[f.name, default: 0] += f.calories

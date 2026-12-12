@@ -270,8 +270,18 @@ final class WeeklyRateTargetTests: XCTestCase {
         XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 275, accuracy: 0.5)
     }
 
-    func testInvalidRateFallsBackToDefault() {
-        let p = profile(.gainMuscle, weight: 65, target: 70, rate: 0.75)   // 0.75 不是增肌的选项
-        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 0.25 * 1100, accuracy: 0.5)
+    func testCustomRateHonouredAndClamped() {
+        // 自定义速度不再回退到默认值：0.75 在增肌范围内照常使用
+        let p = profile(.gainMuscle, weight: 65, target: 70, rate: 0.75)
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 0.75 * 1100, accuracy: 0.5)
+        // 超出范围按上限
+        p.weeklyRateKg = 3
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 1.0 * 1100, accuracy: 0.5)
+        let l = profile(.loseFat, weight: 90, target: 80, rate: 0.6)
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, -0.6 * 1100, accuracy: 0.5)
+        l.weeklyRateKg = 5
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, -2.0 * 1100, accuracy: 0.5)
+        l.weeklyRateKg = -1
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, 0, accuracy: 0.5)
     }
 }

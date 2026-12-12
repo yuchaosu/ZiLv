@@ -22,6 +22,47 @@ final class UserProfile {
     /// 每周体重变化速度（kg/周，减脂 / 减脂增肌为减重，增肌为增重）
     var weeklyRateKg: Double = 0.5
 
+    // MARK: 饮食模式（减脂目的下可选；新字段都有默认值，旧数据轻量迁移后 = 普通限能量）
+    /// DietMode.rawValue
+    var dietModeRaw: String = "standard"
+    /// 高蛋白开关（可与任何模式组合）
+    var dietHighProtein: Bool = false
+    /// 高蛋白时每公斤体重的蛋白质（1.6–2.2 g/kg）
+    var dietProteinPerKg: Double = 1.8
+    /// 限时进食方案 FastingSchedule.rawValue
+    var fastingScheduleRaw: String = "16:8"
+    /// 进食窗口开始时间（从 0 点起的分钟数）
+    var eatingWindowStartMin: Int = 720
+    /// 进食窗口开始 / 结束时提醒
+    var fastingNotify: Bool = false
+    /// 5:2 的轻断食日（0 = 周一 … 6 = 周日）
+    var lowDayWeekdays: [Int] = [0, 3]
+    /// 隔日断食的起始日（这一天是轻断食日）
+    var adfStartDate: Date? = nil
+    /// 轻断食日热量：按性别固定（女 500 / 男 600）或维持量的 25%
+    var lowDayByMaintenance: Bool = false
+    /// 低碳水每日碳水上限（g）
+    var lowCarbLimitG: Double = 100
+    /// 生酮每日净碳水上限（g，20–50）
+    var ketoCarbLimitG: Double = 30
+    /// 代餐：保存的代餐食品（MealReplacement JSON）与每天替代几餐
+    var mealReplacementData: Data? = nil
+    var mealReplacementCount: Int = 1
+    /// 液断 / 极低热量：每日热量、开始日期、计划周数（最多 12 周）
+    var vlcdKcal: Double = 800
+    var vlcdStartDate: Date? = nil
+    var vlcdPlannedWeeks: Int = 8
+    /// 液断结束后复食指导显示到这一天
+    var vlcdRefeedUntil: Date? = nil
+    /// 断食类模式的禁忌情况自查做过了
+    var fastingPrecheckDone: Bool = false
+    /// 用户确认过低于安全下限（女 1200 / 男 1500 千卡）的每日目标
+    var floorOverrideConfirmed: Bool = false
+    /// 用户确认过的最快减重速度（kg/周）；提高速度后需要重新确认
+    var rateConfirmedKg: Double = 0
+    /// 饮食模式推荐问卷的回答（DietQuiz JSON）
+    var dietQuizData: Data? = nil
+
     init(name: String = "我",
          sex: Sex = .male,
          birthDate: Date = Calendar.current.date(byAdding: .year, value: -28, to: .now)!,

@@ -74,7 +74,8 @@ enum TodaySummary {
         let start = Calendar.current.startOfDay(for: now)
         let foods = (try? context.fetch(FetchDescriptor<FoodEntry>(predicate: #Predicate { $0.date >= start }))) ?? []
         let workouts = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.date >= start }))) ?? []
-        let t = CalorieCalculator.targets(for: profile)
+        let dietDay = DietPlanner.day(for: profile, on: now)
+        let t = dietDay.targets
         let counts = UserDefaults.standard.object(forKey: "ring_counts_exercise") as? Bool ?? true
         let bonus = ActivityEnergy.todayBonus(profile: profile, workouts: workouts,
                                               samples: HealthKitManager.shared.todayEnergySamples, date: now)
@@ -83,8 +84,26 @@ enum TodaySummary {
         let plan = ((try? context.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? [])
             .max { $0.createdAt < $1.createdAt }
         let day = plan?.day(for: now)
-        return TodaySnapshot(date: now, remainingKcal: budget - intake, budgetKcal: budget, intakeKcal: intake,
-                             proteinG: foods.reduce(0) { $0 + $1.protein }, proteinTargetG: t.protein,
-                             workoutTitle: (day?.isRest ?? true) ? nil : day?.title)
+        var snap = TodaySnapshot(date: now, remainingKcal: budget - intake, budgetKcal: budget, intakeKcal: intake,
+                                 proteinG: foods.reduce(0) { $0 + $1.protein }, proteinTargetG: t.protein,
+                                 workoutTitle: (day?.isRest ?? true) ? nil : day?.title)
+        // 饮食模式（借用已有的「今天」摘要同步到手表表盘）
+        switch dietDay.mode {
+        case .timeRestricted:
+            switch profile.dietSettings.window.state(at: now) {
+            case .eating(let end): snap.windowEnd = end; snap.dietLine = "\(profile.fastingSchedule.title) 进食中"
+            case .fasting(let open): snap.windowOpen = open; snap.dietLine = "\(profile.fastingSchedule.title) 断食中"
+            }
+        case .fiveTwo, .alternateDay, .carbCycling:
+            snap.dietLine = dietDay.mode.title + " · " + dietDay.kind.title
+        case .lowCarb, .keto:
+            snap.dietLine = "\(dietDay.mode.title) 碳水剩 \(Int(max(0, t.carbs - foods.reduce(0) { $0 + $1.carbs }))) g"
+        case .vlcd:
+            if case .active(let d, let total) = VLCDPlan.status(start: profile.vlcdStartDate, plannedWeeks: profile.vlcdPlannedWeeks, now: now) {
+                snap.dietLine = "液断 第 \(d)/\(total) 天"
+            }
+        default: break
+        }
+        return snap
     }
 }

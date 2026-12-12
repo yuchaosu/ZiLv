@@ -106,13 +106,21 @@ enum CalorieCalculator {
     /// 1 kg 体重约 7700 千卡；每周 r kg 对应每天 r × 7700 ÷ 7 千卡
     static let kcalPerKgPerDay = 7700.0 / 7
 
+    /// 按性别的安全下限：女 1200 / 男 1500 千卡
+    static func sexFloor(_ sex: Sex) -> Double { sex == .male ? 1500 : 1200 }
+    /// 即使用户确认低于安全下限，非液断模式也不低于这个值（更低属于极低热量饮食，需在「液断」模式下进行）
+    static let absoluteMinimum = 1000.0
+
     static func targetPlan(for profile: UserProfile) -> TargetPlan {
         let body = profile.body
         // 开启「按实测校准」时，用饮食记录和体重趋势推算的日常消耗
         let baseline = WeightTrend.calibratedBaseline(formula: dailyBaseline(body, activity: profile.activity), bmr: bmr(body))
-        let floor = max(bmr(body), profile.sex == .male ? 1500 : 1200)
+        let safeFloor = max(bmr(body), sexFloor(profile.sex))
+        // 用户二次确认过时，下限放宽到绝对最低值
+        let floor = profile.floorOverrideConfirmed ? absoluteMinimum : safeFloor
         let goal = profile.goal
-        let rate = goal.rateOptions.contains(profile.weeklyRateKg) ? profile.weeklyRateKg : goal.defaultRate
+        // 自定义速度：限制在合理范围内，不再回退到默认值
+        let rate = goal.clampedRate(profile.weeklyRateKg)
         let gap = profile.weightKg - profile.targetWeightKg   // 正 = 还要减
         var requested = 0.0
         var atGoal = false
@@ -134,7 +142,11 @@ enum CalorieCalculator {
             kcal = floor
         }
         let custom = profile.customCalorieTarget > 0
-        if custom { kcal = profile.customCalorieTarget }
+        if custom {
+            kcal = profile.customCalorieTarget
+            // 手动目标低于安全下限也要用户确认过才生效
+            if kcal < floor { kcal = floor; capped = true }
+        }
         let delta = kcal - baseline
         var weeks: Double?
         if !atGoal, abs(gap) > 0.05, (gap > 0 && delta < -50) || (gap < 0 && delta > 50) {
@@ -148,10 +160,13 @@ enum CalorieCalculator {
     static func explanation(for profile: UserProfile) -> String {
         let p = targetPlan(for: profile)
         let base = "日常消耗 \(Int(p.baseline)) 千卡"
-        if p.custom { return "已手动设置每日摄入 \(Int(p.calories)) 千卡（\(base)）。" }
+        if p.custom {
+            let note = p.capped ? "；低于安全下限，已按 \(Int(p.calories)) 千卡封顶" : ""
+            return "已手动设置每日摄入 \(Int(profile.customCalorieTarget)) 千卡（\(base)\(note)）。"
+        }
         if p.atGoal { return "已达到目标体重，按保持体重计算：\(base)。" }
         var text: String
-        let rate = FitnessGoal.rateLabel(profile.weeklyRateKg)
+        let rate = FitnessGoal.rateLabel(profile.goal.clampedRate(profile.weeklyRateKg))
         switch p.requested {
         case ..<0:
             text = "\(base) − 缺口 \(Int(-p.requested)) 千卡（每周减 \(rate)）"
@@ -167,8 +182,13 @@ enum CalorieCalculator {
         return text + "。"
     }
 
-    /// 根据目标给出每日摄入与三大营养素建议
-    static func targets(for profile: UserProfile) -> MacroTargets {
+    /// 某一天的饮食目标：按饮食模式（5:2 轻断食日、碳循环、生酮…）计算；普通限能量时与 standardTargets 相同
+    static func targets(for profile: UserProfile, on date: Date = .now, training: Bool? = nil) -> MacroTargets {
+        DietPlanner.day(for: profile, on: date, training: training).targets
+    }
+
+    /// 普通限能量（原有逻辑）：根据目标给出每日摄入与三大营养素建议
+    static func standardTargets(for profile: UserProfile) -> MacroTargets {
         let body = profile.body
         let kcal = targetPlan(for: profile).calories
         let proteinPerKg: Double
