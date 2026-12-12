@@ -10,8 +10,11 @@ struct BarPathRecording {
     var fps: Double
     var pixelsPerMetre: Double
     var analysis: BarPathMetrics.Result
+    var exerciseName: String
 
-    init(videoURL: URL, points: [BarPathPoint], videoSize: CGSize, fps: Double, pixelsPerMetre: Double) {
+    init(videoURL: URL, points: [BarPathPoint], videoSize: CGSize, fps: Double, pixelsPerMetre: Double,
+         exerciseName: String = "") {
+        self.exerciseName = exerciseName
         self.videoURL = videoURL
         self.points = points
         self.videoSize = videoSize
@@ -23,7 +26,7 @@ struct BarPathRecording {
     init(session: BarPathSession) {
         self.init(videoURL: session.videoURL, points: session.points,
                   videoSize: CGSize(width: session.videoWidth, height: session.videoHeight),
-                  fps: session.fps, pixelsPerMetre: session.pixelsPerMetre)
+                  fps: session.fps, pixelsPerMetre: session.pixelsPerMetre, exerciseName: session.exerciseName)
     }
 }
 
@@ -79,6 +82,8 @@ struct BarPathResultView: View {
     var onSave: (() -> Void)?
 
     @State private var playback: BarPathPlayback?
+    @State private var pose: BarPathPose.Result?
+    @State private var analyzingPose = false
     private var analysis: BarPathMetrics.Result { recording.analysis }
     private var format: BarPathFormat { BarPathFormat(calibrated: analysis.calibrated) }
     private var videoExists: Bool { FileManager.default.fileExists(atPath: recording.videoURL.path) }
@@ -86,6 +91,7 @@ struct BarPathResultView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                LiftSummaryCard(summary: liftSummary, analyzingPose: analyzingPose)
                 videoSection
                 summaryCard
                 if !analysis.reps.isEmpty { repsCard }
@@ -103,6 +109,15 @@ struct BarPathResultView: View {
         }
         .task {
             if playback == nil, videoExists { playback = BarPathPlayback(url: recording.videoURL) }
+        }
+        .task {
+            // 深蹲 / 硬拉：识别每次最低点的人体姿态，估计躯干前倾并判断朝向
+            guard pose == nil, videoExists, BarPathPose.applies(to: recording.exerciseName), !analysis.reps.isEmpty else { return }
+            analyzingPose = true
+            let bottoms = analysis.reps.map { (rep: $0.index, t: $0.concentricStart) }
+            let url = recording.videoURL
+            pose = await Task.detached(priority: .utility) { await BarPathPose.analyze(url: url, bottoms: bottoms) }.value
+            analyzingPose = false
         }
         .onDisappear { playback?.stop(); playback = nil }
     }
@@ -132,12 +147,26 @@ struct BarPathResultView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
+    // MARK: 总结
+
+    private var liftSummary: LiftSummary {
+        LiftPathReport.summarize(exerciseName: recording.exerciseName, source: .video, metres: analysis.calibrated,
+                                 directionKnown: pose?.forwardSign != nil,
+                                 reps: analysis.liftMetrics(forwardSign: pose?.forwardSign,
+                                                            torsoAngles: pose?.torsoAngles ?? [:]))
+    }
+
+    /// 已知朝向时让「向前」为正
+    private func forwardDeviation(_ rep: BarPathMetrics.Rep) -> Double {
+        (pose?.forwardSign ?? 1) * rep.horizontal.maxDeviation
+    }
+
     // MARK: 摘要
 
     private var summaryCard: some View {
         Card {
             HStack {
-                Text("概览").font(.headline)
+                Text("数据").font(.headline)
                 Spacer()
                 if let pattern = analysis.pattern { Text(pattern.rawValue).font(.caption).foregroundStyle(.secondary) }
             }
@@ -172,6 +201,8 @@ struct BarPathResultView: View {
         }
     }
 
+    private func summaryDrift(_ rep: BarPathMetrics.Rep) -> Bool { liftSummary.driftReps.contains(rep.index) }
+
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(spacing: 2) {
             Text(value).font(.subheadline.monospacedDigit().bold()).lineLimit(1).minimumScaleFactor(0.7)
@@ -188,7 +219,8 @@ struct BarPathResultView: View {
             Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("次").gridColumnAlignment(.leading)
-                    Text("行程"); Text("均速"); Text("峰速"); Text("用时"); Text("水平")
+                    Text("行程"); Text("均速"); Text("峰速"); Text(pose?.forwardSign != nil ? "前后" : "偏移"); Text("晃动")
+                    if pose?.torsoAngles.isEmpty == false { Text("前倾") }
                 }
                 .font(.caption2).foregroundStyle(.secondary)
                 ForEach(analysis.reps) { rep in
@@ -200,8 +232,12 @@ struct BarPathResultView: View {
                         Text(format.length(rep.rom))
                         Text(format.velocity(rep.meanVelocity))
                         Text(format.velocity(rep.peakVelocity))
-                        Text(String(format: "%.2f s", rep.duration))
-                        Text(format.length(rep.horizontalDeviation))
+                        Text((forwardDeviation(rep) < 0 ? "-" : "+") + format.length(abs(forwardDeviation(rep))))
+                            .foregroundStyle(summaryDrift(rep) ? .orange : .primary)
+                        Text(format.length(rep.horizontal.rms))
+                        if let angles = pose?.torsoAngles, !angles.isEmpty {
+                            Text(angles[rep.index].map { String(format: "%.0f°", $0) } ?? "—")
+                        }
                     }
                     .font(.caption.monospacedDigit())
                     .contentShape(Rectangle())
@@ -209,7 +245,7 @@ struct BarPathResultView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            Text("点按某一行可跳到该次动作。水平：该次动作中相对起点的最大水平偏移。")
+            Text("点按某一行可跳到该次动作。偏移：该次动作中相对起始竖线的最大水平偏移（从侧面拍摄时即前后方向\(pose?.forwardSign != nil ? "，正 = 向前" : "，正 = 画面右侧")）；晃动：偏离起始竖线的均方根；前倾：最低点躯干与竖直的夹角（人体姿态估计）。")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
     }

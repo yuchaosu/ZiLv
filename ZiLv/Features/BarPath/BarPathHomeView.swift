@@ -318,7 +318,7 @@ struct BarPathNewView: View {
                     }
                 }.value
                 recording = BarPathRecording(videoURL: url, points: points, videoSize: size,
-                                             fps: fps, pixelsPerMetre: ppm)
+                                             fps: fps, pixelsPerMetre: ppm, exerciseName: exerciseName)
                 showResult = true
             } catch is CancellationError {
             } catch {

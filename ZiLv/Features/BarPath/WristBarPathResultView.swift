@@ -34,6 +34,8 @@ struct WristBarPathResultView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
+                LiftSummaryCard(summary: LiftPathReport.summarize(exerciseName: payload.exerciseName, source: .watch, metres: true,
+                                                                  directionKnown: false, reps: result.liftMetrics))
                 summaryCard
                 pathCard
                 if !result.reps.isEmpty { repsCard }
@@ -59,7 +61,7 @@ struct WristBarPathResultView: View {
     private var summaryCard: some View {
         Card {
             HStack {
-                Text("概览").font(.headline)
+                Text("数据").font(.headline)
                 Spacer()
                 Label("Apple Watch", systemImage: "applewatch").font(.caption).foregroundStyle(.secondary)
             }
@@ -184,7 +186,7 @@ struct WristBarPathResultView: View {
             Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("次").gridColumnAlignment(.leading)
-                    Text("行程"); Text("均速"); Text("峰速"); Text("前后"); Text("侧向")
+                    Text("行程"); Text("均速"); Text("峰速"); Text("前后"); Text("侧向"); Text("晃动")
                 }
                 .font(.caption2).foregroundStyle(.secondary)
                 ForEach(result.reps) { rep in
@@ -198,6 +200,7 @@ struct WristBarPathResultView: View {
                         Text(String(format: "%.2f", rep.peakVelocity))
                         Text(signedCm(rep.forwardMax))
                         Text(signedCm(rep.sideMax))
+                        Text(String(format: "%.1f", rep.horizontal.rms * 100))
                     }
                     .font(.caption.monospacedDigit())
                     .opacity(selectedRep == nil || selectedRep == rep.index ? 1 : 0.4)
@@ -206,7 +209,7 @@ struct WristBarPathResultView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            Text("行程 cm，速度 m/s。前后 / 侧向：该次动作中相对开始位置的最大水平偏移（cm）。")
+            Text("行程 cm，速度 m/s。前后 / 侧向：该次动作中相对开始位置的最大水平偏移（cm）；晃动：前后方向偏离起始竖线的均方根（cm）。")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
     }

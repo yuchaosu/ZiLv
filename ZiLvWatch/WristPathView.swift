@@ -115,6 +115,10 @@ struct WristPathView: View {
                 row("平均行程", String(format: "%.0f cm", (r.meanROM ?? 0) * 100))
                 row("前后偏移", String(format: "≤ %.1f cm", r.maxForward * 100))
                 row("侧向偏移", String(format: "≤ %.1f cm", r.maxSide * 100))
+                if let st = LiftPathReport.summarize(exerciseName: exerciseName, source: .watch, metres: true,
+                                                     directionKnown: false, reps: r.liftMetrics).stability {
+                    row("水平稳定度", st.rawValue)
+                }
             }
             if sent {
                 Label("已发送到 iPhone，可在「杠铃轨迹」中查看轨迹图", systemImage: "iphone")

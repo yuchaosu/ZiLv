@@ -97,6 +97,8 @@ enum WristBarPath {
         /// 向心结束时相对开始位置的水平主方向 / 侧向位移（米）
         var forwardNet: Double
         var sideNet: Double
+        /// 主方向（前后）上的水平稳定度指标
+        var horizontal = LiftHorizontal()
 
         var duration: Double { concentricEnd - concentricStart }
         /// 水平合偏移（米）
@@ -155,6 +157,12 @@ enum WristBarPath {
         var maxSide: Double { reps.map { abs($0.sideMax) }.max() ?? 0 }
 
         func rep(at t: Double) -> Rep? { reps.first { t >= $0.start && t <= $0.concentricEnd } }
+
+        /// 生成总结用的指标（水平主方向的正负未知）
+        var liftMetrics: [LiftRepMetrics] {
+            reps.map { LiftRepMetrics(index: $0.index, rom: $0.rom, meanVelocity: $0.meanVelocity,
+                                      peakVelocity: $0.peakVelocity, horizontal: $0.horizontal) }
+        }
         func path(of rep: Rep) -> [PathPoint] { path.filter { $0.t >= rep.start && $0.t <= rep.concentricEnd } }
     }
 
@@ -226,6 +234,7 @@ enum WristBarPath {
 
         // 切分每次动作
         var reps: [Rep] = []
+        var windows: [ClosedRange<Int>] = []
         var prevEnd = 0
         for (lo, hi) in risingMoves(pos[2], minRise: c.minROM) {
             guard let peak = (lo...hi).max(by: { vel[2][$0] < vel[2][$1] }) else { continue }
@@ -248,6 +257,7 @@ enum WristBarPath {
                             peakVelocity: vel[2][peak],
                             forwardMax: extreme(fwd), sideMax: extreme(side),
                             forwardNet: fwd[ce] - fwd[start], sideNet: side[ce] - side[start]))
+            windows.append(window)
             prevEnd = ce
         }
 
@@ -260,6 +270,10 @@ enum WristBarPath {
         if reps.map(\.sideMax).reduce(0, +) < 0 {
             side = side.map { -$0 }
             for i in reps.indices { reps[i].sideMax *= -1; reps[i].sideNet *= -1 }
+        }
+
+        for (i, w) in zip(reps.indices, windows) {
+            reps[i].horizontal = LiftHorizontal.compute(h: Array(fwd[w]), z: Array(pos[2][w]))
         }
 
         let step = max(1, Int((fs / c.outputRate).rounded()))

@@ -49,6 +49,8 @@ enum BarPathMetrics {
         var peakVelocity: Double
         /// 本次动作内相对起点的最大水平偏移
         var horizontalDeviation: Double
+        /// 水平稳定度指标（画面水平方向，向右为正；从侧面拍摄时即前后方向）
+        var horizontal = LiftHorizontal()
         var duration: Double { concentricEnd - concentricStart }
     }
 
@@ -82,6 +84,20 @@ enum BarPathMetrics {
         }
 
         func rep(at t: Double) -> Rep? { reps.first { t >= $0.start && t <= $0.end } }
+
+        /// 生成总结用的指标。
+        /// - Parameters:
+        ///   - forwardSign: 画面中「向前」对应的 x 方向（+1 向右，-1 向左，nil = 未知）
+        ///   - torsoAngles: 各次动作最低点的躯干前倾角（度）
+        func liftMetrics(forwardSign: Double? = nil, torsoAngles: [Int: Double] = [:]) -> [LiftRepMetrics] {
+            reps.map { r in
+                LiftRepMetrics(index: r.index, rom: r.rom,
+                               meanVelocity: calibrated ? r.meanVelocity : nil,
+                               peakVelocity: calibrated ? r.peakVelocity : nil,
+                               horizontal: (forwardSign ?? 1) < 0 ? r.horizontal.flipped() : r.horizontal,
+                               torsoAngle: torsoAngles[r.index])
+            }
+        }
     }
 
     // MARK: - 入口
@@ -154,7 +170,9 @@ enum BarPathMetrics {
             result.reps.append(Rep(index: result.reps.count + 1, start: start, end: end,
                                    concentricStart: t[cs], concentricEnd: t[ce], rom: s.amp,
                                    meanVelocity: (ys[ce] - ys[cs]) / (t[ce] - t[cs]),
-                                   peakVelocity: peak, horizontalDeviation: drift))
+                                   peakVelocity: peak, horizontalDeviation: drift,
+                                   horizontal: LiftHorizontal.compute(h: Array(xs[spanStart...spanEnd]),
+                                                                      z: Array(ys[spanStart...spanEnd]))))
         }
     }
 
