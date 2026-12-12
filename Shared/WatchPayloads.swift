@@ -222,7 +222,8 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var unilateral: Bool? = nil
 
     var doneSets: [WatchSetDTO] { sets.filter(\.done) }
-    var volume: Double { sets.reduce(0) { $0 + $1.volume } }
+    /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
+    var volume: Double { sets.reduce(0) { $0 + $1.volume * ((unilateral ?? false) && !$1.isUnilateral ? 2 : 1) } }
 }
 
 /// 手表 → iPhone：一次结束的训练

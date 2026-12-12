@@ -107,7 +107,8 @@ struct SessionExercise: Codable, Identifiable, Hashable {
     }
 
     var doneSets: [WorkoutSet] { sets.filter(\.done) }
-    var volume: Double { sets.reduce(0) { $0 + $1.volume } }
+    /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
+    var volume: Double { sets.reduce(0) { $0 + $1.volume * (isUnilateral && !$1.isUnilateral ? 2 : 1) } }
     /// 左右差距（没有单侧组为 nil）
     var sideBalance: SideBalance? { SideBalance.of(sets, timed: recordType == .time) }
 

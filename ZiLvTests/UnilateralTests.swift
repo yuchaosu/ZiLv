@@ -83,6 +83,23 @@ final class UnilateralTests: XCTestCase {
         XCTAssertEqual(session.totalVolume, 360 + 400)
     }
 
+    /// 单侧动作只记了一行（没分左右）的组：容量按两侧算 ×2；分了左右的组照常两侧相加，不重复乘
+    func testUnsplitUnilateralSetCountsTwice() {
+        let ex = ExerciseLibrary.named("保加利亚分腿蹲")!
+        let e = SessionExercise(exercise: ex, sets: [WorkoutSet(weight: 20, reps: 10, done: true), sided(20, 10, 8)])
+        XCTAssertTrue(e.isUnilateral)
+        XCTAssertEqual(e.volume, 20 * 10 * 2 + (200 + 160))
+        // 双侧动作不受影响
+        let squat = SessionExercise(exercise: ExerciseLibrary.named("深蹲")!, sets: [WorkoutSet(weight: 100, reps: 5, done: true)])
+        XCTAssertEqual(squat.volume, 500)
+        // 手表发来的：标了单侧但没有右侧数据
+        var w = WatchFinishedExercise(name: "保加利亚分腿蹲", recordType: .weightReps, restSeconds: 90, sets: [WatchSetDTO(weight: 20, reps: 10, done: true)])
+        w.unilateral = true
+        XCTAssertEqual(w.volume, 400)
+        w.unilateral = nil
+        XCTAssertEqual(w.volume, 200)
+    }
+
     func testCaloriesUseLongerTimeForUnilateralSets() {
         let ex = ExerciseLibrary.named("保加利亚分腿蹲")!
         var uni = SessionExercise(exercise: ex, sets: [sided(20, 10, 10), sided(20, 10, 10)])
