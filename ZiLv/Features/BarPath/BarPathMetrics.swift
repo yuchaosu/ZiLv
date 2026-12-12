@@ -89,13 +89,21 @@ enum BarPathMetrics {
         /// - Parameters:
         ///   - forwardSign: 画面中「向前」对应的 x 方向（+1 向右，-1 向左，nil = 未知）
         ///   - torsoAngles: 各次动作最低点的躯干前倾角（度）
-        func liftMetrics(forwardSign: Double? = nil, torsoAngles: [Int: Double] = [:]) -> [LiftRepMetrics] {
-            reps.map { r in
-                LiftRepMetrics(index: r.index, rom: r.rom,
-                               meanVelocity: calibrated ? r.meanVelocity : nil,
-                               peakVelocity: calibrated ? r.peakVelocity : nil,
-                               horizontal: (forwardSign ?? 1) < 0 ? r.horizontal.flipped() : r.horizontal,
-                               torsoAngle: torsoAngles[r.index])
+        ///   - body: 各次动作相对脚掌中部的杠铃 / 重心位置（人体姿态估计）
+        func liftMetrics(forwardSign: Double? = nil, torsoAngles: [Int: Double] = [:],
+                         body: [Int: BodyRepMetrics] = [:]) -> [LiftRepMetrics] {
+            let devs = LiftHorizontal.pathDeviations(reps.map { r in
+                samples.filter { $0.t >= r.start && $0.t <= r.end }.map(\.x)
+            })
+            return reps.enumerated().map { i, r in
+                let b = body[r.index]
+                return LiftRepMetrics(index: r.index, rom: r.rom,
+                                      meanVelocity: calibrated ? r.meanVelocity : nil,
+                                      peakVelocity: calibrated ? r.peakVelocity : nil,
+                                      horizontal: (forwardSign ?? 1) < 0 ? r.horizontal.flipped() : r.horizontal,
+                                      torsoAngle: torsoAngles[r.index], pathDeviation: devs?[i],
+                                      barToMidfoot: b?.barToMidfoot, barToMidfootMax: b?.barToMidfootMax,
+                                      comToMidfoot: b?.comToMidfoot, comToMidfootMax: b?.comToMidfootMax)
             }
         }
     }

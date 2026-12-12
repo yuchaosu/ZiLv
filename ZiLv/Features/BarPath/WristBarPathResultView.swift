@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import Charts
 
 /// 一条杠铃轨迹记录的详情：视频分析或手表腕部轨迹
@@ -13,8 +14,41 @@ struct BarPathSessionDetailView: View {
                 ContentUnavailableView("数据已损坏", systemImage: "exclamationmark.triangle")
             }
         } else {
-            BarPathResultView(recording: BarPathRecording(session: session), title: session.exerciseName)
+            BarPathVideoDetailView(session: session)
         }
+    }
+}
+
+/// 视频分析记录：结果页里补做的姿态识别和手工调整写回记录
+private struct BarPathVideoDetailView: View {
+    let session: BarPathSession
+    @Query private var profiles: [UserProfile]
+    @State private var recording: BarPathRecording
+
+    init(session: BarPathSession) {
+        self.session = session
+        _recording = State(initialValue: BarPathRecording(session: session))
+    }
+
+    var body: some View {
+        BarPathResultView(recording: $recording, title: session.exerciseName)
+            .task {
+                // 旧记录没有保存体重：用个人资料里的体重
+                if let p = profiles.first {
+                    recording.female = p.sex == .female
+                    if session.bodyWeightKg <= 0 {
+                        recording.bodyWeightKg = p.weightKg
+                        session.bodyWeightKg = p.weightKg
+                    }
+                }
+            }
+            .onChange(of: recording.adjustments) { _, a in
+                session.adjustmentsData = BarPathAdjustments.encode(a)
+                session.updateSummary()
+            }
+            .onChange(of: recording.poses.count) { _, _ in
+                session.poseData = PoseFrame.encode(recording.poses)
+            }
     }
 }
 
@@ -34,13 +68,12 @@ struct WristBarPathResultView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                LiftSummaryCard(summary: LiftPathReport.summarize(exerciseName: payload.exerciseName, source: .watch, metres: true,
-                                                                  directionKnown: false, reps: result.liftMetrics))
+                LiftSummaryCard(summary: summary)
                 summaryCard
                 pathCard
                 if !result.reps.isEmpty { repsCard }
                 velocityCard
-                Label("测量的是戴表手腕的运动，不是杠铃中心；由加速度二次积分得到，数值为估计值。竖直行程和速度较可靠，水平偏移只供参考。",
+                Label("测量的是戴表手腕的运动，不是杠铃中心；由加速度二次积分得到，数值为估计值。竖直行程和速度较可靠；水平方向只比较相对的晃动和每次是否一致，前后偏移的厘米数误差很大（低置信度）。",
                       systemImage: "applewatch")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,6 +83,11 @@ struct WristBarPathResultView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle(payload.exerciseName)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var summary: LiftSummary {
+        LiftPathReport.summarize(exerciseName: payload.exerciseName, source: .watch, metres: true,
+                                 directionKnown: false, reps: result.liftMetrics)
     }
 
     private func cm(_ m: Double) -> String { String(format: "%.1f cm", m * 100) }
@@ -71,13 +109,13 @@ struct WristBarPathResultView: View {
                 stat("速度损失", BarPathFormat.percent(result.velocityLoss))
                 stat("平均速度", mps(result.meanVelocity))
                 stat("最快一次", mps(result.bestVelocity))
-                stat("最大前后偏移", result.reps.isEmpty ? "—" : cm(result.maxForward))
+                stat("轨迹一致性", summary.consistency?.consistencyText ?? "—")
             }
             if result.reps.isEmpty {
                 Text("没有识别到完整的动作次数（竖直行程至少 10 cm）。请把表戴在握杠的手腕上，开始和结束时保持静止。")
                     .font(.caption).foregroundStyle(.secondary)
             } else if result.stillCount < result.reps.count {
-                Label("动作之间几乎没有停顿，积分误差会累积，水平偏移可能不准。每次在顶端稍停一下效果更好。",
+                Label("动作之间几乎没有停顿，积分误差会累积，水平数据更不可靠。每次在顶端稍停一下效果更好。",
                       systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
@@ -186,7 +224,7 @@ struct WristBarPathResultView: View {
             Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {
                     Text("次").gridColumnAlignment(.leading)
-                    Text("行程"); Text("均速"); Text("峰速"); Text("前后"); Text("侧向"); Text("晃动")
+                    Text("行程"); Text("均速"); Text("峰速"); Text("晃动"); Text("偏离均值")
                 }
                 .font(.caption2).foregroundStyle(.secondary)
                 ForEach(result.reps) { rep in
@@ -198,9 +236,8 @@ struct WristBarPathResultView: View {
                         Text(String(format: "%.1f", rep.rom * 100))
                         Text(String(format: "%.2f", rep.meanVelocity))
                         Text(String(format: "%.2f", rep.peakVelocity))
-                        Text(signedCm(rep.forwardMax))
-                        Text(signedCm(rep.sideMax))
                         Text(String(format: "%.1f", rep.horizontal.rms * 100))
+                        Text(deviations[rep.index].map { String(format: "%.1f", $0 * 100) } ?? "—")
                     }
                     .font(.caption.monospacedDigit())
                     .opacity(selectedRep == nil || selectedRep == rep.index ? 1 : 0.4)
@@ -209,9 +246,28 @@ struct WristBarPathResultView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            Text("行程 cm，速度 m/s。前后 / 侧向：该次动作中相对开始位置的最大水平偏移（cm）；晃动：前后方向偏离起始竖线的均方根（cm）。")
+            Text("行程 cm，速度 m/s。晃动：水平主方向偏离起始竖线的均方根（cm）；偏离均值：该次轨迹与整组平均轨迹的差别（cm），越小说明每次走的路线越一致。")
                 .font(.caption2).foregroundStyle(.tertiary)
+            DisclosureGroup("前后 / 侧向偏移估计（低置信度）") {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(result.reps) { rep in
+                        Text("第 \(rep.index) 次：主方向 \(signedCm(rep.forwardMax)) cm，侧向 \(signedCm(rep.sideMax)) cm")
+                            .font(.caption.monospacedDigit())
+                    }
+                    Text("由加速度二次积分得到，误差与数值同一量级，正负也不代表前或后，不作为结论。")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.caption)
         }
+    }
+
+    /// 各次轨迹相对整组平均轨迹的偏离（米）
+    private var deviations: [Int: Double] {
+        var out: [Int: Double] = [:]
+        for m in result.liftMetrics { out[m.index] = m.pathDeviation }
+        return out
     }
 
     // MARK: 速度曲线

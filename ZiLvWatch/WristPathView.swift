@@ -113,12 +113,11 @@ struct WristPathView: View {
                 row("最快一次", String(format: "%.2f m/s", r.bestVelocity ?? 0))
                 if let loss = r.velocityLoss { row("速度损失", String(format: "%.0f%%", loss)) }
                 row("平均行程", String(format: "%.0f cm", (r.meanROM ?? 0) * 100))
-                row("前后偏移", String(format: "≤ %.1f cm", r.maxForward * 100))
-                row("侧向偏移", String(format: "≤ %.1f cm", r.maxSide * 100))
-                if let st = LiftPathReport.summarize(exerciseName: exerciseName, source: .watch, metres: true,
-                                                     directionKnown: false, reps: r.liftMetrics).stability {
-                    row("水平稳定度", st.rawValue)
-                }
+                // 手表积分得到的水平位移误差与信号同一量级，只显示相对指标（晃动、一致性），不显示前后偏移厘米数
+                let summary = LiftPathReport.summarize(exerciseName: exerciseName, source: .watch, metres: true,
+                                                       directionKnown: false, reps: r.liftMetrics)
+                if let st = summary.stability { row("水平晃动", st.rawValue) }
+                if let c = summary.consistency { row("轨迹一致性", c.consistencyText) }
             }
             if sent {
                 Label("已发送到 iPhone，可在「杠铃轨迹」中查看轨迹图", systemImage: "iphone")

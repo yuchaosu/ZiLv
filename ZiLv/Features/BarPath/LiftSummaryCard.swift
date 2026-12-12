@@ -5,18 +5,20 @@ struct LiftSummaryCard: View {
     let summary: LiftSummary
     /// 姿态分析进行中
     var analyzingPose = false
+    /// 姿态分析的进度 0–1（nil = 不显示数字）
+    var poseProgress: Double?
 
     var body: some View {
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text("总结").font(.headline)
                 Spacer()
-                if let s = summary.stability {
-                    Text("水平 " + s.rawValue)
+                if let badge = summary.badge {
+                    Text(badge.text)
                         .font(.caption.bold())
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(color(s))
-                        .background(color(s).opacity(0.15), in: Capsule())
+                        .foregroundStyle(color(badge.rating))
+                        .background(color(badge.rating).opacity(0.15), in: Capsule())
                 }
             }
             Text(summary.headline).font(.subheadline.bold().monospacedDigit())
@@ -43,7 +45,8 @@ struct LiftSummaryCard: View {
             if analyzingPose {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("正在识别人体姿态，估计躯干前倾…").font(.caption2).foregroundStyle(.secondary)
+                    Text("正在识别人体姿态，估计重心、脚掌位置和躯干前倾…" + (poseProgress.map { " \(Int($0 * 100))%" } ?? ""))
+                        .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }

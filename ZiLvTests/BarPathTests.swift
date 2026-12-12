@@ -179,7 +179,10 @@ final class BarPathTests: XCTestCase {
         let c0 = CGPoint(x: truth[0].x, y: 0.25 + 0.7 * (truth[0].y - 0.1))
         let w = 2 * plateRadius / display.width, h = 2 * plateRadius / display.height
         let points = try await BarPathTracker.track(url: url, initialBox: CGRect(x: c0.x - w / 2, y: c0.y - h / 2,
-                                                                                 width: w, height: h)) { _ in }
+                                                                                 width: w, height: h),
+                                                     exerciseName: "深蹲") { _ in }.points
+        // 画面里没有人：不应出现姿态回退点
+        XCTAssertFalse(points.contains { $0.isPoseFallback })
         XCTAssertEqual(points.count, truth.count, accuracy: 2)
 
         var errors: [Double] = []

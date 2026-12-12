@@ -2,15 +2,19 @@ import Foundation
 import SwiftData
 
 /// 轨迹中的一个点：视频时间（秒）、归一化坐标（相对正向显示的画面，左上角为原点，y 向下）、跟踪置信度 0–1
-/// 编码为紧凑的 JSON 数组 `[t, x, y, c]`
-struct BarPathPoint: Codable, Hashable {
+/// 编码为紧凑的 JSON 数组 `[t, x, y, c]`；来自姿态回退的点多一个元素 `[t, x, y, c, 1]`（旧数据兼容）
+struct BarPathPoint: Codable, Hashable, Sendable {
     var t: Double
     var x: Double
     var y: Double
     var c: Double
+    /// 位置来源：0 = 杠铃片跟踪，1 = 跟丢时用人体姿态估计（回退）
+    var s: Int = 0
 
-    init(t: Double, x: Double, y: Double, c: Double = 1) {
-        self.t = t; self.x = x; self.y = y; self.c = c
+    var isPoseFallback: Bool { s == 1 }
+
+    init(t: Double, x: Double, y: Double, c: Double = 1, s: Int = 0) {
+        self.t = t; self.x = x; self.y = y; self.c = c; self.s = s
     }
 
     init(from decoder: Decoder) throws {
@@ -19,12 +23,14 @@ struct BarPathPoint: Codable, Hashable {
         x = try box.decode(Double.self)
         y = try box.decode(Double.self)
         c = try box.decode(Double.self)
+        s = box.isAtEnd ? 0 : try box.decode(Int.self)
     }
 
     func encode(to encoder: Encoder) throws {
         var box = encoder.unkeyedContainer()
         // 保留 5 位小数（1080p 下约 0.01 像素），减小存储体积
         for v in [t, x, y, c] { try box.encode((v * 100_000).rounded() / 100_000) }
+        if s != 0 { try box.encode(s) }
     }
 
     static func encode(_ points: [BarPathPoint]) -> Data {
@@ -68,6 +74,12 @@ final class BarPathSession {
     var wristData: Data = Data()
     /// 手表传来的记录 uid，用于去重
     var sourceUID: String = ""
+    /// 逐帧人体姿态 `[PoseFrame]` 的 JSON（约 15 Hz；空 = 还没识别，打开结果页时补做）
+    var poseData: Data = Data()
+    /// 手工调整（杠铃位置、重心）`BarPathAdjustments` 的 JSON；空 = 未调整
+    var adjustmentsData: Data = Data()
+    /// 分析时的体重（kg），用于人 + 杠铃系统重心；0 = 未记录，用个人资料里的体重
+    var bodyWeightKg: Double = 0
 
     init(date: Date = .now, exerciseName: String, weightKg: Double, videoFilename: String,
          fps: Double, videoWidth: Double, videoHeight: Double, plateDiameterCm: Double,
@@ -104,7 +116,12 @@ final class BarPathSession {
     var isWrist: Bool { source == "watch" }
     var wristPayload: WatchBarPathPayload? { isWrist ? WatchCoding.decode(WatchBarPathPayload.self, from: wristData) : nil }
 
-    var points: [BarPathPoint] { BarPathPoint.decode(pointsData) }
+    /// 原始跟踪轨迹（未调整）
+    var rawPoints: [BarPathPoint] { BarPathPoint.decode(pointsData) }
+    /// 应用手工调整后的轨迹
+    var points: [BarPathPoint] { adjustments.apply(to: rawPoints) }
+    var adjustments: BarPathAdjustments { BarPathAdjustments.decode(adjustmentsData) }
+    var poses: [PoseFrame] { PoseFrame.decode(poseData) }
     /// 手表数据本身就是米，视为已标定
     var isCalibrated: Bool { pixelsPerMetre > 0 || isWrist }
     var videoURL: URL { BarPathStorage.url(for: videoFilename) }

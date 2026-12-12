@@ -84,6 +84,73 @@ final class LiftPathReportTests: XCTestCase {
         XCTAssertTrue(w!.text.contains("前倾"))
         XCTAssertTrue(w!.text.contains("9.0 cm"))
         XCTAssertTrue(s.suggestions.contains { $0.contains("脚掌中部") })
+        // 没有姿态（脚的位置）时退回以起始位置为参考，并说明
+        XCTAssertTrue(w!.text.contains("未识别到脚的位置"))
+    }
+
+    func rep(_ i: Int, bar: Double, barMax: Double, com: Double?, dev: Double = 0.01) -> LiftRepMetrics {
+        var r = rep(i, dev: dev)
+        r.barToMidfoot = bar; r.barToMidfootMax = barMax
+        r.comToMidfoot = com; r.comToMidfootMax = com
+        return r
+    }
+
+    func testMidfootReferenceForSquat() {
+        // 相对起点几乎不动（dev 1 cm），但相对脚掌中部前移 8 cm：应按脚掌中部判断
+        let s = summarize([rep(1, bar: 0.01, barMax: 0.02, com: 0.01), rep(2, bar: 0.06, barMax: 0.08, com: 0.07),
+                           rep(3, bar: -0.01, barMax: -0.02, com: -0.07)])
+        XCTAssertEqual(s.driftReps, [2])
+        let bar = s.lines.first { $0.text.contains("偏离脚掌中部竖线") }
+        XCTAssertEqual(bar?.level, .warning)
+        XCTAssertTrue(bar!.text.contains("第 2 次"))
+        XCTAssertTrue(bar!.text.contains("前方 8.0 cm"))
+        let fwd = s.lines.first { $0.text.contains("重心前移") }
+        XCTAssertTrue(fwd!.text.contains("第 2 次"))
+        XCTAssertTrue(fwd!.text.contains("7.0 cm"))
+        XCTAssertTrue(s.lines.contains { $0.text.contains("第 3 次最低点重心后移") })
+        XCTAssertFalse(s.lines.contains { $0.text.contains("未识别到脚的位置") })
+
+        let good = summarize([rep(1, bar: 0.01, barMax: 0.02, com: 0.01), rep(2, bar: 0.0, barMax: 0.03, com: -0.02)], name: "硬拉")
+        XCTAssertTrue(good.driftReps.isEmpty)
+        XCTAssertTrue(good.lines.contains { $0.level == .good && $0.text.contains("脚掌中部竖线 ±5.0 cm") })
+        XCTAssertTrue(good.lines.contains { $0.level == .good && $0.text.contains("最低点重心") })
+    }
+
+    func testBenchAndPressHaveNoDriftWarnings() {
+        // 卧推 J 形：水平移动 12 cm 很正常
+        var reps = (1...4).map { rep($0, dev: 0.12, rms: 0.06) }
+        for i in reps.indices { reps[i].pathDeviation = 0.008 }
+        let s = summarize(reps, name: "卧推")
+        XCTAssertNil(s.stability)
+        XCTAssertEqual(s.consistency, .stable)
+        XCTAssertEqual(s.badge?.text, "轨迹 一致")
+        XCTAssertTrue(s.driftReps.isEmpty)
+        XCTAssertFalse(s.lines.contains { $0.level == .warning })
+        XCTAssertFalse(s.lines.contains { $0.text.contains("偏离起始竖线") || $0.text.contains("向前") })
+        XCTAssertTrue(s.lines.contains { $0.text.contains("J 形") })
+        XCTAssertTrue(s.headline.contains("轨迹一致"))
+
+        // 推举：某一次路线明显不同
+        var press = (1...4).map { rep($0, dev: 0.08) }
+        for i in press.indices { press[i].pathDeviation = i == 2 ? 0.05 : 0.01 }
+        let p = summarize(press, name: "推举")
+        XCTAssertTrue(p.lines.contains { $0.level == .warning && $0.text.contains("第 3 次和其他几次走的路线明显不同") })
+        XCTAssertTrue(p.lines.contains { $0.text.contains("绕过头部") })
+        XCTAssertTrue(p.driftReps.isEmpty)
+    }
+
+    func testPathDeviations() {
+        let a = (0...20).map { Double($0) / 20 * 0.1 }
+        for d in LiftHorizontal.pathDeviations([a, a, a])! { XCTAssertEqual(d, 0, accuracy: 1e-12) }
+        XCTAssertNil(LiftHorizontal.pathDeviations([a]))
+        // 起点不同但形状相同：一致
+        XCTAssertEqual(LiftHorizontal.pathDeviations([a, a.map { $0 + 0.3 }])![1], 0, accuracy: 1e-12)
+        // 不同采样数也能比较；一次路线整体多偏 6 cm 的线性漂移
+        let b = (0...40).map { Double($0) / 40 * 0.16 }
+        let d = LiftHorizontal.pathDeviations([a, a, b])!
+        // 三次里两次相同：不同的那次偏离是另外两次的 2 倍
+        XCTAssertEqual(d[2], 2 * d[0], accuracy: 1e-12)
+        XCTAssertGreaterThan(d[2], 0.01)
     }
 
     func testDirectionUnknownDoesNotClaimForward() {
@@ -96,7 +163,7 @@ final class LiftPathReportTests: XCTestCase {
     func testStabilityRatingThresholds() {
         XCTAssertEqual(summarize([rep(1, rms: 0.015), rep(2, rms: 0.019)]).stability, .stable)
         XCTAssertEqual(summarize([rep(1, rms: 0.03), rep(2, rms: 0.035)]).stability, .fair)
-        let shaky = summarize([rep(1, rms: 0.05), rep(2, rms: 0.06)], name: "卧推")
+        let shaky = summarize([rep(1, rms: 0.05), rep(2, rms: 0.06)], name: "硬拉")
         XCTAssertEqual(shaky.stability, .shaky)
         XCTAssertTrue(shaky.suggestions.contains { $0.contains("晃动") })
         // 未标定：按行程比例（行程 500 px，均方根 15 px = 3% → 稳）
@@ -145,6 +212,11 @@ final class LiftPathReportTests: XCTestCase {
         XCTAssertTrue(s.headline.hasPrefix("2 次"))
         XCTAssertTrue(s.lines.contains { $0.text.contains("手腕") })
         XCTAssertFalse(s.lines.contains { $0.text.contains("躯干") })
+        // 手表不给前后偏移的结论，只有相对指标
+        XCTAssertTrue(s.driftReps.isEmpty)
+        XCTAssertFalse(s.lines.contains { $0.text.contains("偏离起始竖线超过") || $0.text.contains("向前") || $0.text.contains("脚掌中部") })
+        XCTAssertNotNil(s.consistency)
+        XCTAssertTrue(s.lines.contains { $0.text.contains("每次轨迹的路线") })
         // 合成数据前后 6 cm 的 sin² 鼓包：均方根 = 6 × √(3/8) ≈ 3.7 cm
         for rep in r.reps { XCTAssertEqual(rep.horizontal.rms, 0.06 * (3.0 / 8).squareRoot(), accuracy: 0.006) }
         XCTAssertNotEqual(s.stability, .stable)

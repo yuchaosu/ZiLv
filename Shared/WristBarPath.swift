@@ -158,10 +158,13 @@ enum WristBarPath {
 
         func rep(at t: Double) -> Rep? { reps.first { t >= $0.start && t <= $0.concentricEnd } }
 
-        /// 生成总结用的指标（水平主方向的正负未知）
+        /// 生成总结用的指标（水平主方向的正负未知，只用相对指标：晃动和次与次之间的一致性）
         var liftMetrics: [LiftRepMetrics] {
-            reps.map { LiftRepMetrics(index: $0.index, rom: $0.rom, meanVelocity: $0.meanVelocity,
-                                      peakVelocity: $0.peakVelocity, horizontal: $0.horizontal) }
+            let devs = LiftHorizontal.pathDeviations(reps.map { path(of: $0).map(\.forward) })
+            return reps.enumerated().map { i, r in
+                LiftRepMetrics(index: r.index, rom: r.rom, meanVelocity: r.meanVelocity,
+                               peakVelocity: r.peakVelocity, horizontal: r.horizontal, pathDeviation: devs?[i])
+            }
         }
         func path(of rep: Rep) -> [PathPoint] { path.filter { $0.t >= rep.start && $0.t <= rep.concentricEnd } }
     }
