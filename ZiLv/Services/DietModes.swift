@@ -523,7 +523,9 @@ enum DietSafety {
         if mode != .vlcd {
             let floor = CalorieCalculator.sexFloor(sex)
             let n = lowIntakeDays(foods, floor: floor, now: now)
-            if n >= 7 {
+            // 5:2 / 隔日断食本来就有计划内的轻断食日（两周 4–7 天），门槛相应提高
+            let limit = (mode == .fiveTwo || mode == .alternateDay) ? 10 : 7
+            if n >= limit {
                 out.append("最近两周有 \(n) 天摄入低于 \(Int(floor)) 千卡。长期吃得过少会掉肌肉、更容易反弹，建议回到目标附近。")
             }
         }

@@ -177,6 +177,12 @@ struct MainTabView: View {
 /// 调试：启动参数 `-debugDietMode tre|52|keto|vlcd|carbcycle|plate211|replace` 直接设置饮食模式，便于截图
 enum DietDebug {
     static func apply(_ p: UserProfile) {
+        // `-debugQuiz YES`：预先填好推荐问卷（作息规律、每周练 3 次），直接看推荐结果
+        if UserDefaults.standard.bool(forKey: "debugQuiz") {
+            var q = DietQuiz()
+            q.scheduleRegularity = 2; q.strengthPerWeek = 3; q.kgToLose = 6; q.weeks = 12
+            p.dietQuizData = q.encoded()
+        }
         guard let m = UserDefaults.standard.string(forKey: "debugDietMode") else { return }
         p.goal = .loseFat
         if p.weightKg <= p.targetWeightKg { p.targetWeightKg = p.weightKg - 6 }

@@ -303,6 +303,9 @@ final class DietModeTests: XCTestCase {
         XCTAssertEqual(DietSafety.lowIntakeDays(foods, floor: 1200, now: now), 10)
         XCTAssertFalse(DietSafety.warnings(mode: .standard, sex: .female, weights: [], foods: foods, now: now).isEmpty)
         XCTAssertTrue(DietSafety.warnings(mode: .vlcd, sex: .female, weights: [], foods: foods, now: now).isEmpty, "液断本身低于下限，不重复提醒")
+        let seven = Array(foods.prefix(7))
+        XCTAssertFalse(DietSafety.warnings(mode: .standard, sex: .female, weights: [], foods: seven, now: now).isEmpty)
+        XCTAssertTrue(DietSafety.warnings(mode: .alternateDay, sex: .female, weights: [], foods: seven, now: now).isEmpty, "隔日断食计划内的轻断食日不算")
     }
 
     // MARK: 推荐
