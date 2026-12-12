@@ -57,7 +57,7 @@ enum LiveActivityManager {
         var line2 = "\(done) 组"
         if exercises.indices.contains(c), exercises[c].sets.indices.contains(cs), done < total {
             let e = exercises[c]
-            line1 = "\(e.name) · 第 \(cs + 1)/\(e.sets.count) 组"
+            line1 = "\(e.displayName) · 第 \(cs + 1)/\(e.sets.count) 组"
             line2 = e.summary(e.sets[cs]) + " · 共完成 \(done)/\(total) 组"
         }
         return .init(kind: "strength", line1: line1, line2: line2, restEnd: restEnd, startedAt: startedAt,

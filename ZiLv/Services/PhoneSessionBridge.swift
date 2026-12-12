@@ -25,8 +25,16 @@ final class PhoneSessionBridge {
             WatchFinishedExercise(id: e.id, name: e.name, recordType: WatchRecordType(rawValue: e.recordType.rawValue) ?? .weightReps,
                                   restSeconds: e.restSeconds, sets: e.sets.map(WatchPayloadMapper.dto),
                                   scheme: e.scheme == .straight ? nil : e.scheme,
-                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.isUnilateral ? true : nil)
+                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.isUnilateral ? true : nil,
+                                  variant: e.effectiveVariant, variantOptions: variantOptions(e.name))
         }
+    }
+
+    /// 发给手表的可选变体（内置动作；自建动作按数据库里的）
+    @ObservationIgnored static var customVariants: [String: [String]] = [:]
+    static func variantOptions(_ name: String) -> [String]? {
+        let list = customVariants[name] ?? ExerciseLibrary.named(name)?.variants ?? []
+        return list.isEmpty ? nil : list
     }
 
     /// 手表发来的整份训练 → iPhone 的动作列表（尽量保留原动作的 MET、肌群、备注）
@@ -49,6 +57,7 @@ final class PhoneSessionBridge {
             if let u = w.distanceUnit { base.distanceUnitRaw = u.rawValue }
             base.sets = w.sets.map(WatchPayloadMapper.workoutSet)
             if let u = w.unilateral { base.unilateralRaw = u }
+            base.variant = w.variant
             return base
         }
     }
@@ -106,10 +115,12 @@ final class PhoneSessionBridge {
         case .replaceExercise(let i, let pe, _):
             guard ex.indices.contains(i), let e = ExerciseLibrary.named(pe.name) else { return }
             let remaining = max(1, ex[i].sets.filter { !$0.done }.count)
-            let new = SessionExercise(exercise: e, sets: (0..<remaining).map { _ in WorkoutSet() })
+            var picked = e
+            picked.pickedVariant = pe.variant
+            let new = SessionExercise(exercise: picked, sets: (0..<remaining).map { _ in WorkoutSet() })
             if ex[i].sets.contains(where: \.done) { ex[i].sets = ex[i].sets.filter(\.done); ex.insert(new, at: i + 1) } else { ex[i] = new }
         case .addExercise(let pe, _):
-            if let e = ExerciseLibrary.named(pe.name) { ex.append(SessionExercise(exercise: e)) }
+            if var e = ExerciseLibrary.named(pe.name) { e.pickedVariant = pe.variant; ex.append(SessionExercise(exercise: e)) }
         case .removeExercise(let i):
             if ex.indices.contains(i), ex.count > 1 { ex.remove(at: i) }
         case .removeSet(let e, let i):

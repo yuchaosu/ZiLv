@@ -16,6 +16,12 @@ final class CustomExercise {
     var bodyPartRaw: String = BodyPart.fullBody.rawValue
     var equipmentRaw: String = Equipment.none.rawValue
     var recordTypeRaw: String = RecordType.weightReps.rawValue
+    /// 变体（宽握、窄握、V把…），训练时在动作内部选择。新增字段都有默认值，旧数据轻量迁移
+    var variantsRaw: [String] = []
+    /// 别名（同一动作的其他叫法，用于搜索）
+    var aliasesRaw: [String] = []
+    /// 默认是否左右分开记录（nil = 按名字判断）
+    var unilateralDefault: Bool? = nil
 
     init(name: String, category: ExerciseCategory, met: Double, muscles: [Muscle],
          steps: String = "", cautions: String = "", usesDistance: Bool = false) {
@@ -33,8 +39,21 @@ final class CustomExercise {
         get { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
         set { categoryRaw = newValue.rawValue }
     }
+    var variants: [String] {
+        get { variantsRaw }
+        set { variantsRaw = Self.cleaned(newValue) }
+    }
+    var aliases: [String] {
+        get { aliasesRaw }
+        set { aliasesRaw = Self.cleaned(newValue) }
+    }
+    /// 去掉空白和重复，保留顺序
+    static func cleaned(_ list: [String]) -> [String] {
+        var seen = Set<String>()
+        return list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
     var bodyPart: BodyPart {
-        get { BodyPart(rawValue: bodyPartRaw) ?? .fullBody }
+        get { BodyPart.from(bodyPartRaw) }
         set { bodyPartRaw = newValue.rawValue }
     }
     var equipment: Equipment {
@@ -55,7 +74,7 @@ final class CustomExercise {
         switch category {
         case .cardio: hk = .mixedCardio
         case .strength: hk = .traditionalStrengthTraining
-        case .flexibility: hk = .flexibility
+        case .flexibility: hk = bodyPart == .warmup ? .preparationAndRecovery : .flexibility
         case .ball, .daily: hk = .other
         }
         return Exercise(name: name, category: category, met: met, healthType: hk,

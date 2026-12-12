@@ -85,6 +85,8 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }
     }
+    /// 变体（宽握、V把…；nil = 标准 / 没选）。旧数据没有这个键，解码为 nil
+    var variant: String? = nil
     /// 单侧模式（左右分开记录）。旧数据没有 = 看已有的组里有没有单侧组
     var unilateralRaw: Bool? = nil
     var isUnilateral: Bool {
@@ -103,7 +105,27 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         musclesRaw = exercise.muscles.map(\.rawValue)
         self.sets = sets
         restSeconds = exercise.isStrength ? (exercise.equipment == .bodyweight ? 60 : 90) : 30
-        unilateralRaw = exercise.isUnilateral ? true : nil
+        variant = exercise.pickedVariant
+        unilateralRaw = exercise.isUnilateral(variant: exercise.pickedVariant) ? true : nil
+    }
+
+    /// 标准动作名（旧数据里的别名 / 变体全名也归到标准动作，历史连续）
+    var baseName: String { ExerciseLibrary.canonicalName(name) }
+    /// 实际的变体：选过的；没选过看名字本身是不是变体全名（旧数据「宽距卧推」= 卧推 · 宽距）
+    var effectiveVariant: String? { variant ?? ExerciseLibrary.impliedVariant(name) }
+    /// 显示名，如「坐姿划船 · V把」
+    var displayName: String { ExerciseRef.display(baseName, effectiveVariant) }
+
+    /// 换变体：变体名带「单臂 / 单腿…」时自动打开单侧模式（还没做过组时；做过的组不动）
+    mutating func setVariant(_ v: String?) {
+        let old = effectiveVariant
+        variant = v
+        name = baseName
+        guard !sets.contains(where: \.done) else { return }
+        let ex = ExerciseLibrary.named(name)
+        let wasUni = ex?.isUnilateral(variant: old) ?? UnilateralNames.matches(old ?? "")
+        let nowUni = ex?.isUnilateral(variant: v) ?? UnilateralNames.matches(v ?? "")
+        if wasUni != nowUni { isUnilateral = nowUni }
     }
 
     var doneSets: [WorkoutSet] { sets.filter(\.done) }
@@ -187,7 +209,8 @@ final class WorkoutSession {
 
     var displayTitle: String {
         if !title.isEmpty { return title }
-        let parts = exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }
+        let parts = exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }.filter(\.isStrength)
+            + exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }.filter { !$0.isStrength }
         let names = Array(NSOrderedSet(array: parts.map(\.title))) as? [String] ?? []
         return names.isEmpty ? "训练" : names.prefix(3).joined(separator: "+") + "训练"
     }

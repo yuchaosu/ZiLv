@@ -82,14 +82,16 @@ enum PersonalRecords {
                 let rm = TrainingScheme.e1RM(working.flatMap { s in s.sidePairs.map { ($0.weight, $0.reps + (s.rir ?? 0)) } })
                 let vol = working.reduce(0) { $0 + $1.sidePairs.reduce(0) { $0 + $1.weight * Double($1.reps) } }
                 let reps = working.flatMap { $0.sidePairs.map(\.reps) }.max() ?? 0
-                var r = map[e.name] ?? PersonalRecord(name: e.name, maxWeight: 0, maxWeightDate: s.startedAt, best1RM: 0,
+                // 按标准动作归并（别名、变体都算同一个动作，纪录连续）
+                let key = e.baseName
+                var r = map[key] ?? PersonalRecord(name: key, maxWeight: 0, maxWeightDate: s.startedAt, best1RM: 0,
                                                       best1RMDate: s.startedAt, bestVolume: 0, bestVolumeDate: s.startedAt,
                                                       maxReps: 0, maxRepsDate: s.startedAt)
                 if w > r.maxWeight { r.maxWeight = w; r.maxWeightDate = s.startedAt }
                 if rm > r.best1RM { r.best1RM = rm; r.best1RMDate = s.startedAt }
                 if vol > r.bestVolume { r.bestVolume = vol; r.bestVolumeDate = s.startedAt }
                 if reps > r.maxReps { r.maxReps = reps; r.maxRepsDate = s.startedAt }
-                map[e.name] = r
+                map[key] = r
             }
         }
         return map.values.sorted { max($0.maxWeightDate, $0.best1RMDate) > max($1.maxWeightDate, $1.best1RMDate) }

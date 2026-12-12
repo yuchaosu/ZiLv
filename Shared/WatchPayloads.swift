@@ -113,6 +113,13 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var prescription: String
     /// 单侧动作：每组左右分开记录（旧版本没有 = 否）
     var unilateral: Bool? = nil
+    /// 变体（宽握、V把…；旧版本没有 = 标准）
+    var variant: String? = nil
+    /// 这个动作可选的变体（手表上换变体用；旧版本没有 = 不能换）
+    var variantOptions: [String]? = nil
+
+    /// 显示名，如「坐姿划船 · V把」
+    var displayName: String { WatchVariant.display(name, variant) }
 
     /// 自动记组的运动类别
     var resolvedAutoSetMotion: AutoSetMotion {
@@ -220,8 +227,14 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var distanceUnit: DistanceUnit? = nil
     /// 单侧动作（左右分开记录）；旧版本没有 = 按计划 / 已有的组判断
     var unilateral: Bool? = nil
+    /// 变体（旧版本没有 = 标准）
+    var variant: String? = nil
+    /// 可选的变体（手表上换变体用；旧版本没有 = 不能换）
+    var variantOptions: [String]? = nil
 
     var doneSets: [WatchSetDTO] { sets.filter(\.done) }
+    /// 显示名，如「坐姿划船 · V把」
+    var displayName: String { WatchVariant.display(name, variant) }
     /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
     var volume: Double { sets.reduce(0) { $0 + $1.volume * ((unilateral ?? false) && !$1.isUnilateral ? 2 : 1) } }
 }
@@ -247,6 +260,14 @@ struct WatchFinishedSession: Codable, Identifiable, Sendable {
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }
     /// 总容量（kg），热身组不计
     var totalVolume: Double { exercises.reduce(0) { $0 + $1.volume } }
+}
+
+/// 变体显示（iPhone、手表共用）
+enum WatchVariant {
+    static func display(_ name: String, _ variant: String?) -> String {
+        guard let v = variant, !v.isEmpty else { return name }
+        return name + " · " + v
+    }
 }
 
 /// 编解码（WatchConnectivity 的字典里只放 Data）
@@ -403,7 +424,8 @@ enum TrainingEdits {
         if newSets.count > remaining { newSets = Array(newSets.prefix(remaining)) }
         while newSets.count < remaining { var s = newSets.last ?? WatchSetDTO(); s.id = UUID(); s.done = false; newSets.append(s) }
         let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets,
-                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit, unilateral: pe.unilateral)
+                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit, unilateral: pe.unilateral,
+                                        variant: pe.variant, variantOptions: pe.variantOptions)
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)

@@ -35,7 +35,9 @@ enum WatchPayloadMapper {
             scheme: pe.scheme == .straight ? nil : pe.scheme,
             healthActivityRaw: ex.healthType.rawValue,
             prescription: pe.prescription,
-            unilateral: (pe.unilateralRaw ?? ex.isUnilateral) ? true : nil)
+            unilateral: (pe.unilateralRaw ?? ex.isUnilateral(variant: pe.effectiveVariant)) ? true : nil,
+            variant: pe.effectiveVariant,
+            variantOptions: ex.variants.isEmpty ? nil : ex.variants)
         // 手表自动记组：按动作库的部位 / 器械判断手腕会不会动
         w.autoSetMotion = AutoSetMotion.classify(name: ex.name, recordType: w.recordType,
                                                  bodyPart: ex.bodyPart.rawValue, equipment: ex.equipment.rawValue)
@@ -100,6 +102,7 @@ enum WatchPayloadMapper {
             guard let ex = ExerciseLibrary.named(fe.name) else { return nil }
             var se = SessionExercise(exercise: ex, sets: fe.sets.map(workoutSet))
             se.restSeconds = fe.restSeconds
+            se.variant = fe.variant ?? ExerciseLibrary.impliedVariant(fe.name)
             // 旧版手表没有单侧信息：按组里实际记录的左右数据判断，不按动作库默认（避免旧数据被当成单侧）
             se.unilateralRaw = fe.unilateral ?? fe.sets.contains(where: \.isUnilateral)
             return se

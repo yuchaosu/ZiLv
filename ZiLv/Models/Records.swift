@@ -358,10 +358,19 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var schemeRaw: String? = nil
     /// 单侧模式覆盖（nil = 按动作库默认）
     var unilateralRaw: Bool? = nil
+    /// 变体（nil = 标准；旧数据没有这个键）
+    var variant: String? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
+    /// 实际的变体：选过的；没选过看名字本身是不是变体全名
+    var effectiveVariant: String? { variant ?? ExerciseLibrary.impliedVariant(name) }
+    /// 显示名，如「坐姿划船 · V把」
+    var displayName: String { ExerciseRef.display(ExerciseLibrary.canonicalName(name), effectiveVariant) }
     /// 是否左右分开记录
-    var isUnilateral: Bool { unilateralRaw ?? ExerciseLibrary.named(name)?.isUnilateral ?? UnilateralNames.matches(name) }
+    var isUnilateral: Bool {
+        unilateralRaw ?? ExerciseLibrary.named(name)?.isUnilateral(variant: effectiveVariant)
+            ?? UnilateralNames.matches(name + (variant ?? ""))
+    }
     var scheme: TrainingScheme {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }

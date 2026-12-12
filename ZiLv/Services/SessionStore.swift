@@ -6,6 +6,23 @@ struct ExerciseHistoryItem: Identifiable {
     let session: WorkoutSession
     let exercise: SessionExercise
     var date: Date { session.startedAt }
+    /// 这次用的变体（nil = 标准）
+    var variant: String? { exercise.effectiveVariant }
+}
+
+/// 历史按变体筛选
+enum VariantFilter: Hashable {
+    /// 全部（默认，历史连续）
+    case all
+    /// 只看某个变体；.only(nil) = 只看标准（没选变体）
+    case only(String?)
+
+    func includes(_ v: String?) -> Bool {
+        switch self {
+        case .all: return true
+        case .only(let x): return x == v
+        }
+    }
 }
 
 struct FinishSummary {
@@ -21,25 +38,44 @@ struct FinishSummary {
 
 @MainActor
 enum SessionStore {
-    /// 某个动作的历史（新 → 旧），不含进行中的会话
-    static func history(of name: String, in sessions: [WorkoutSession], excluding uid: String? = nil) -> [ExerciseHistoryItem] {
-        sessions
+    /// 某个动作的历史（新 → 旧），不含进行中的会话。按标准动作归并：别名、变体全名记录的也算同一个动作；
+    /// variant 指定时只要这个变体
+    static func history(of name: String, in sessions: [WorkoutSession], excluding uid: String? = nil,
+                        variant: VariantFilter = .all) -> [ExerciseHistoryItem] {
+        let base = ExerciseLibrary.canonicalName(name)
+        return sessions
             .filter { !$0.isActive && $0.uid != uid }
             .sorted { $0.startedAt > $1.startedAt }
             .compactMap { s in
-                s.exercises.first { $0.name == name && !$0.doneSets.isEmpty }.map { ExerciseHistoryItem(session: s, exercise: $0) }
+                s.exercises.first { ($0.name == name || $0.baseName == base) && !$0.doneSets.isEmpty && variant.includes($0.effectiveVariant) }
+                    .map { ExerciseHistoryItem(session: s, exercise: $0) }
             }
     }
 
-    /// 上次做这个动作时第 i 组的成绩（用于"上次"提示和一键填入）
-    static func previousSet(_ name: String, index: Int, sessions: [WorkoutSession], excluding uid: String) -> WorkoutSet? {
-        guard let last = history(of: name, in: sessions, excluding: uid).first else { return nil }
+    /// 上次做这个动作时第 i 组的成绩（用于"上次"提示和一键填入）。优先用同一变体的上次，没有再用任何一次
+    static func previousSet(_ name: String, variant: String? = nil, index: Int, sessions: [WorkoutSession], excluding uid: String) -> WorkoutSet? {
+        let last = history(of: name, in: sessions, excluding: uid, variant: .only(variant)).first
+            ?? history(of: name, in: sessions, excluding: uid).first
+        guard let last else { return nil }
         let sets = last.exercise.doneSets
         return index < sets.count ? sets[index] : sets.last
     }
 
-    static func best1RM(_ name: String, sessions: [WorkoutSession], excluding uid: String) -> Double {
-        history(of: name, in: sessions, excluding: uid).map(\.exercise.best1RM).max() ?? 0
+    static func best1RM(_ name: String, sessions: [WorkoutSession], excluding uid: String, variant: VariantFilter = .all) -> Double {
+        history(of: name, in: sessions, excluding: uid, variant: variant).map(\.exercise.best1RM).max() ?? 0
+    }
+
+    /// 各变体的最佳估算 1RM（key nil = 标准），按变体在历史里出现的先后
+    static func bestByVariant(_ items: [ExerciseHistoryItem]) -> [(variant: String?, best1RM: Double, maxWeight: Double, count: Int)] {
+        var order: [String?] = []
+        var best: [String?: (Double, Double, Int)] = [:]
+        for h in items.reversed() {
+            let v = h.variant
+            if best[v] == nil { order.append(v) }
+            let cur = best[v] ?? (0, 0, 0)
+            best[v] = (max(cur.0, h.exercise.best1RM), max(cur.1, h.exercise.maxWeight), cur.2 + 1)
+        }
+        return order.map { (variant: $0, best1RM: best[$0]!.0, maxWeight: best[$0]!.1, count: best[$0]!.2) }
     }
 
     static func summary(_ s: WorkoutSession, profile: UserProfile, sessions: [WorkoutSession]) -> FinishSummary {
@@ -54,7 +90,7 @@ enum SessionStore {
             let prev = best1RM(e.name, sessions: sessions, excluding: s.uid)
             return e.best1RM > 0 && prev > 0 && e.best1RM > prev
         }
-        .map(\.name)
+        .map(\.displayName)
         return FinishSummary(minutes: minutes, sets: s.doneSetCount, volume: s.totalVolume, calories: kcal, prs: prs)
     }
 

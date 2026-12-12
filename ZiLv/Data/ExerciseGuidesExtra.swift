@@ -11,18 +11,24 @@ struct GuideVariant {
     var equipment: String? = nil
     /// 额外的注意事项
     var cautions: [String] = []
+    /// true：keyPoints 就是完整步骤（动作做法与基础动作不同），只沿用基础动作的注意事项、常见错误和呼吸
+    var replacesSteps = false
 }
 
 extension ExerciseGuides {
-    /// 内置表 → 补充动作 → 变式 → 别名对应的标准动作
-    static func lookup(_ name: String) -> ExerciseGuide? {
-        if let g = table[name] ?? extraTable[name] { return g }
-        if let v = variants[name], let b = table[v.base] ?? extraTable[v.base] {
-            return ExerciseGuide(summary: v.summary, steps: v.keyPoints + b.steps, cautions: v.cautions + b.cautions,
-                                 mistakes: b.mistakes, breathing: b.breathing, equipment: v.equipment ?? b.equipment)
+    /// 内置表 → 补充动作 → 变式 → 别名 / 变体全名对应的标准动作
+    static func lookup(_ name: String) -> ExerciseGuide? { lookup(name, depth: 0) }
+
+    private static func lookup(_ name: String, depth: Int) -> ExerciseGuide? {
+        guard depth < 4 else { return nil }
+        if let g = table[name] ?? extraTable[name] ?? generatedGuides[name] { return g }
+        if let v = variants[name] ?? generatedVariants[name], let b = lookup(v.base, depth: depth + 1) {
+            return ExerciseGuide(summary: v.summary, steps: v.replacesSteps ? v.keyPoints : v.keyPoints + b.steps,
+                                 cautions: v.cautions + b.cautions, mistakes: b.mistakes, breathing: b.breathing,
+                                 equipment: v.equipment ?? b.equipment)
         }
         let canonical = ExerciseLibrary.canonicalName(name)
-        return canonical != name ? lookup(canonical) : nil
+        return canonical != name ? lookup(canonical, depth: depth + 1) : nil
     }
 
     // MARK: - 补充动作（完整指导）
