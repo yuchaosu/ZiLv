@@ -65,7 +65,7 @@ struct RestTimerView: View {
         guard let t = store.training, t.exercises.indices.contains(t.current),
               t.exercises[t.current].sets.indices.contains(t.currentSet) else { return nil }
         let e = t.exercises[t.current]
-        return "下一组：\(e.name) " + e.sets[t.currentSet].summary(e.recordType)
+        return "下一组：\(e.displayName) " + e.sets[t.currentSet].summary(e.recordType)
     }
 }
 

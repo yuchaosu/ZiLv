@@ -185,7 +185,7 @@ private struct SetEntryPage: View {
             .frame(height: 40)
         }
         .padding(.horizontal, 2)
-        .navigationTitle(ex.name)
+        .navigationTitle(ex.displayName)
         .heartRateToolbar(store.displayHeartRate)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if focus == nil { focus = .primary } }
@@ -369,7 +369,7 @@ private struct ExerciseListPage: View {
                         } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(e.name).font(.headline).lineLimit(1)
+                                    Text(e.displayName).font(.headline).lineLimit(1)
                                     Text("\(e.doneSets.count)/\(e.sets.count) 组")
                                         .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                                 }
@@ -440,11 +440,48 @@ private struct ControlsPage: View {
                     Text("未连接\"健康\"，只记录组数")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
+                variantSection
                 autoSetSection
             }
             }
             .navigationTitle(store.training?.title ?? "训练")
             .heartRateToolbar(store.displayHeartRate)
+        }
+    }
+
+    /// 当前动作的变体（宽握、V把…）
+    @ViewBuilder private var variantSection: some View {
+        if let t = store.training, t.exercises.indices.contains(t.current) {
+            let ex = t.exercises[t.current]
+            let options = ex.variantOptions ?? (t.plan.indices.contains(t.current) ? t.plan[t.current].variantOptions : nil) ?? []
+            if !options.isEmpty {
+                NavigationLink {
+                    List {
+                        variantRow(nil, current: ex.variant)
+                        ForEach(options, id: \.self) { variantRow($0, current: ex.variant) }
+                    }
+                    .navigationTitle("变体")
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("变体").font(.footnote.bold())
+                        Text(ex.variant ?? "标准").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func variantRow(_ v: String?, current: String?) -> some View {
+        Button {
+            if let t = store.training { store.setVariant(v, exercise: t.current) }
+        } label: {
+            HStack {
+                Text(v ?? "标准")
+                Spacer()
+                if v == current { Image(systemName: "checkmark").foregroundStyle(Color.brand) }
+            }
         }
     }
 

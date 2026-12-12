@@ -157,7 +157,8 @@ final class WatchStore {
         let exercises = day.exercises.map {
             WatchFinishedExercise(name: $0.name, recordType: $0.recordType, restSeconds: $0.restSeconds,
                                   sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
-                                  durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit)
+                                  durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit,
+                                  variant: $0.variant, variantOptions: $0.variantOptions)
         }
         var list = exercises
         if plan?.deload == true {
@@ -265,6 +266,14 @@ final class WatchStore {
         scheduleSave()
         publishLive()
         refreshAutoSet()
+    }
+
+    /// 换当前动作的变体（nil = 标准）
+    func setVariant(_ v: String?, exercise e: Int) {
+        update { t in
+            guard t.exercises.indices.contains(e) else { return }
+            t.exercises[e].variant = v
+        }
     }
 
     func select(exercise: Int, set: Int? = nil) {

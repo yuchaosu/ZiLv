@@ -124,7 +124,7 @@ struct DayDetailView: View {
             Section("动作") {
                 ForEach(day.exercises) { e in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(e.name).font(.headline)
+                        Text(e.displayName).font(.headline)
                         Text(e.prescription).font(.footnote).foregroundStyle(.secondary)
                         if let last = lastText(e) {
                             Text("上次 " + last).font(.footnote).foregroundStyle(Color.brand)
