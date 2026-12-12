@@ -57,7 +57,10 @@ private struct SetEntryPage: View {
         var range: ClosedRange<Double>
         var binding: Binding<Double>
         var format: (Double) -> String
+        /// 点单位切换（计时 / 距离）
+        var cycleUnit: (() -> Void)? = nil
     }
+    @State private var showTimer = false
 
     var body: some View {
         NavigationStack {
@@ -89,6 +92,22 @@ private struct SetEntryPage: View {
                     .font(.system(size: 13, weight: .medium))
                     .monospacedDigit()
                 Spacer(minLength: 0)
+                if ex.recordType == .time || ex.recordType == .distanceTime {
+                    Button { showTimer = true } label: {
+                        Image(systemName: "stopwatch").font(.system(size: 15)).foregroundStyle(Color.brand)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("计时")
+                }
+            }
+            .sheet(isPresented: $showTimer) {
+                let plan = t.plan.indices.contains(t.current) ? t.plan[t.current] : nil
+                WatchSetTimerView(title: ex.name, target: set.seconds > 0 ? set.seconds : Double(plan?.seconds ?? 0),
+                                  unit: ex.resolvedDuration(plan: plan)) { seconds in
+                    let (e, i) = (t.current, t.currentSet)
+                    store.update { $0.exercises[e].sets[i].seconds = seconds }
+                    if store.training?.exercises[e].sets[i].done == false { store.toggleCurrentSet() }
+                }
             }
             setDots(ex, current: t.currentSet)
             Text(hint(t))
@@ -170,9 +189,21 @@ private struct SetEntryPage: View {
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .foregroundStyle(done ? Color.brand : .primary)
-            Text(v.unit)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+            if let cycle = v.cycleUnit {
+                Button(action: cycle) {
+                    HStack(spacing: 1) {
+                        Text(v.unit)
+                        Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 8))
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.brand)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(v.unit)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 5)
@@ -229,9 +260,28 @@ private struct SetEntryPage: View {
         }
         let reps = Binding<Double>(get: { Double(store.training?.exercises[e].sets[i].reps ?? 0) },
                                    set: { v in store.update { $0.exercises[e].sets[i].reps = Int(v.rounded()) } })
-        let minutes = Binding<Double>(get: { (store.training?.exercises[e].sets[i].seconds ?? 0) / 60 },
-                                      set: { v in store.update { $0.exercises[e].sets[i].seconds = v.rounded() * 60 } })
+        let plan = t.plan.indices.contains(e) ? t.plan[e] : nil
+        let dur = t.exercises[e].resolvedDuration(plan: plan)
+        let dist = t.exercises[e].resolvedDistance(plan: plan)
+        let duration = Binding<Double>(get: { dur.value(fromSeconds: store.training?.exercises[e].sets[i].seconds ?? 0) },
+                                       set: { v in store.update { $0.exercises[e].sets[i].seconds = dur.toSeconds(v) } })
+        let distance = Binding<Double>(get: { dist.value(fromKm: store.training?.exercises[e].sets[i].distanceKm ?? 0) },
+                                       set: { v in store.update { $0.exercises[e].sets[i].distanceKm = dist.toKm(v) } })
         let int: (Double) -> String = { String(Int($0.rounded())) }
+        let durFormat: (Double) -> String = dur == .second ? int : { $0.trimmedNumber }
+        let name = t.exercises[e].name
+        let cycleDur = {
+            let all = DurationUnit.allCases
+            let next = all[(all.firstIndex(of: dur)! + 1) % all.count]
+            TimingUnitPrefs.setDuration(next, for: name)
+            store.update { $0.exercises[e].durationUnit = next }
+        }
+        let cycleDist = {
+            let all = DistanceUnit.allCases
+            let next = all[(all.firstIndex(of: dist)! + 1) % all.count]
+            TimingUnitPrefs.setDistance(next, for: name)
+            store.update { $0.exercises[e].distanceUnit = next }
+        }
         switch type {
         case .weightReps:
             return [Value(unit: unit.symbol, step: unit.fineStep, buttonStep: unit.coarseStep(kgStep: weightStep),
@@ -240,11 +290,14 @@ private struct SetEntryPage: View {
         case .reps:
             return [Value(unit: "次", step: 1, range: 0...200, binding: reps, format: int)]
         case .time:
-            return [Value(unit: "秒", step: 5, range: 0...3600, binding: bind(\.seconds), format: int)]
+            return [Value(unit: dur.symbol, step: dur.step, range: 0...dur.maxValue, binding: duration, format: durFormat,
+                          cycleUnit: cycleDur)]
         case .distanceTime:
-            return [Value(unit: "分钟", step: 1, range: 0...300, binding: minutes, format: int),
-                    Value(unit: "km（可选）", step: 0.1, range: 0...100, binding: bind(\.distanceKm),
-                          format: { String(format: "%.1f", $0) })]
+            return [Value(unit: dur.symbol, step: dur.step, range: 0...dur.maxValue, binding: duration, format: durFormat,
+                          cycleUnit: cycleDur),
+                    Value(unit: dist.symbol + "（可选）", step: dist.step, range: 0...dist.maxValue, binding: distance,
+                          format: { dist == .meter ? String(Int($0.rounded())) : String(format: "%.1f", $0) },
+                          cycleUnit: cycleDist)]
         }
     }
 }

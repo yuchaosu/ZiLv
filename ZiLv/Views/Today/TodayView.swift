@@ -12,6 +12,7 @@ struct TodayView: View {
     @State private var date = Date.now
     /// 首页圆环是否把运动消耗加回饮食预算（记住用户选择）
     @AppStorage("ring_counts_exercise") private var countsExercise = true
+    @AppStorage(ActivityEnergy.enabledKey) private var countsEveryday = true
 
     private var dayFoods: [FoodEntry] { foods.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
     private var dayWorkouts: [WorkoutRecord] { workouts.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
@@ -21,7 +22,14 @@ struct TodayView: View {
         let intake = dayFoods.reduce(Nutrition()) {
             $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat)
         }
-        let burned = dayWorkouts.reduce(0) { $0 + $1.calories }
+        let workoutBurn = dayWorkouts.reduce(0) { $0 + $1.calories }
+        let isToday = Calendar.current.isDateInToday(date)
+        let activity = ActivityEnergy.split(isToday ? health.todayEnergySamples : [],
+                                            workouts: dayWorkouts.map(ActivityEnergy.interval(of:)))
+        // countsEveryday 只为让开关变化时刷新；实际判断在 todayBonus 里
+        let everydayBonus = countsEveryday && isToday
+            ? ActivityEnergy.todayBonus(profile: profile, workouts: dayWorkouts, samples: health.todayEnergySamples) : 0
+        let burned = workoutBurn + everydayBonus
         let budget = targets.calories + (countsExercise ? burned : 0)
         let remaining = budget - intake.calories
 
@@ -52,11 +60,14 @@ struct TodayView: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 stat("饮食目标", targets.calories, "target", .secondary)
                                 stat("已摄入", intake.calories, "fork.knife", .brand)
-                                stat(countsExercise ? "运动消耗" : "运动消耗（未计入）", burned, "flame", BudgetRing.exerciseColor)
+                                stat(countsExercise ? "运动消耗" : "运动消耗（未计入）", workoutBurn, "flame", BudgetRing.exerciseColor)
+                                if everydayBonus >= 1 {
+                                    stat(countsExercise ? "日常活动加成" : "日常活动（未计入）", everydayBonus, "figure.walk", BudgetRing.exerciseColor)
+                                }
                             }
                         }
                         Text(countsExercise
-                             ? "预算 = 饮食目标 + 运动消耗，运动多消耗的可以多吃。"
+                             ? (everydayBonus >= 1 ? "预算 = 饮食目标 + 运动消耗 + 日常活动加成，多动的可以多吃。" : "预算 = 饮食目标 + 运动消耗，运动多消耗的可以多吃。")
                              : "预算只按饮食目标，运动消耗不加回来，直接变成额外的热量缺口。")
                             .font(.caption2).foregroundStyle(.secondary)
                         Divider()
@@ -77,13 +88,14 @@ struct TodayView: View {
                                 }
                                 Spacer()
                                 VStack(alignment: .leading) {
-                                    Text("\(Int(health.activeEnergy))").font(.title2.bold().monospacedDigit())
+                                    Text("\(Int(max(health.activeEnergy, activity.total)))").font(.title2.bold().monospacedDigit())
                                     Text("活动能量（千卡）").font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                             }
-                            Text("活动能量包含本 App 写入的运动及 Apple Watch 等设备记录，仅供参考，不计入上方预算以免重复。")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            ActivityBreakdownRows(breakdown: activity, bonus: everydayBonus, counted: countsExercise,
+                                                  allowance: max(0, profile.activity.factor - 1) * CalorieCalculator.bmr(profile.body))
+                                .padding(.top, 2)
                         }
                     }
 
@@ -172,6 +184,44 @@ struct TodayView: View {
                 Text(title).font(.caption).foregroundStyle(.secondary)
                 Text("\(Int(value)) 千卡").font(.subheadline.monospacedDigit())
             }
+        }
+    }
+}
+
+/// 「健康」活动能量的来源拆分：本 App 的训练、其他设备的训练（都已作为运动计入）和日常活动
+struct ActivityBreakdownRows: View {
+    let breakdown: ActivityEnergy.Breakdown
+    let bonus: Double
+    let counted: Bool
+    /// 活动系数已包含的日常活动量（千卡）
+    let allowance: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row("本 App 记录的训练", breakdown.thisApp, "已在运动消耗中")
+            row("其他设备记录的训练", breakdown.duringWorkouts, "已作为运动计入")
+            row("日常活动（步行等）", breakdown.everyday, nil)
+            Text(note).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var note: String {
+        if !ActivityEnergy.enabled { return "日常活动不计入预算，可在「我的 → Apple 健康」中打开。" }
+        if ActivityEnergy.suppressedByCalibration { return "已按实测体重变化校准每日消耗，日常活动已经包含在内，不再额外计入。" }
+        if bonus >= 1 {
+            return counted
+                ? "你设定的活动量已包含约 \(Int(allowance)) 千卡日常活动，超出的 \(Int(bonus)) 千卡已计入预算。训练的部分不重复计算。"
+                : "超出设定活动量的 \(Int(bonus)) 千卡日常活动，在「计入运动」时会加进预算。"
+        }
+        return "你设定的活动量已包含约 \(Int(allowance)) 千卡日常活动，超出的部分会计入预算。训练的部分不重复计算。"
+    }
+
+    private func row(_ title: String, _ kcal: Double, _ tag: String?) -> some View {
+        HStack {
+            Text(title).font(.caption)
+            if let tag { Text(tag).font(.caption2).foregroundStyle(.tertiary) }
+            Spacer()
+            Text("\(Int(kcal.rounded())) 千卡").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 }

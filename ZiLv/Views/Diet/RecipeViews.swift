@@ -24,15 +24,16 @@ struct RecipeListView: View {
                 if !list.isEmpty {
                     Section("我的菜谱") {
                         ForEach(list) { r in
+                            // 点菜谱直接进入「这次做饭」：各食材克重带出上次的，按这次实际用量改
                             NavigationLink {
-                                RecipeDetailView(recipe: r, meal: meal, date: date) { dismiss() }
+                                BatchEditorView(mode: .newBatch(r), meal: meal, date: date) { dismiss() }
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.name)
                                     Text(r.ingredients.map(\.displayName).joined(separator: "、"))
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    if let b = r.sortedBatches.first, b.portionsLeft > 0 {
-                                        Text("上一锅还剩 \(b.portionsLeft.cleanString) 份")
+                                    if let b = r.sortedBatches.first, b.gramsLeft >= 1 {
+                                        Text("上一锅还剩 \(Int(b.gramsLeft)) 克")
                                             .font(.caption2).foregroundStyle(Color.brand)
                                     }
                                 }
@@ -67,7 +68,7 @@ struct RecipeDetailView: View {
                     Label("新做一锅（带出上次的食材）", systemImage: "frying.pan")
                 }
             } footer: {
-                Text("每次做饭的克数可能不同：新做一锅时调整克数即可，菜谱会更新为这次的用量，之前的每一锅都保留。")
+                Text("每次做饭的克数可能不同：新做一锅时调整克数即可，菜谱会更新为这次的用量，之前的每一锅都保留。整锅按熟重计，每顿记吃了多少克。")
             }
 
             Section("做过的每一锅") {
@@ -109,13 +110,13 @@ struct BatchRow: View {
             HStack {
                 Text(batch.cookedAt.formatted(.dateTime.month().day().hour().minute().locale(.zhCN)))
                 Spacer()
-                Text("每份 \(Int(batch.perServing.calories)) 千卡").monospacedDigit()
+                Text("每 100 克 \(Int(batch.per100g.calories)) 千卡").monospacedDigit()
             }
             .foregroundStyle(.primary)
             HStack {
-                Text("共 \(batch.servings.cleanString) 份 · 已吃 \(batch.portionsEaten.cleanString) 份")
-                if batch.portionsLeft > 0 {
-                    Text("剩 \(batch.portionsLeft.cleanString) 份").foregroundStyle(Color.brand)
+                Text("整锅 \(Int(batch.weight)) 克\(batch.isWeighed ? "" : "（按生重估）") · 已吃 \(Int(batch.gramsEaten)) 克")
+                if batch.gramsLeft >= 1 {
+                    Text("剩 \(Int(batch.gramsLeft)) 克").foregroundStyle(Color.brand)
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -142,45 +143,84 @@ struct BatchEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var ingredients: [Ingredient] = []
-    @State private var servings: Double = 2
     @State private var cookedWeight: Double = 0
-    @State private var eatNow: Double = 1
+    /// 这顿吃多少克，0 = 只保存不记录
+    @State private var eatNow: Double = 0
     @State private var loaded = false
+    @State private var eatingLeftover: RecipeBatch?
 
     private var isEdit: Bool { if case .editBatch = mode { return true } else { return false } }
 
+    /// 整锅重量：称了熟重用熟重，没称按生食材合计
+    private var weight: Double { cookedWeight > 0 ? cookedWeight : max(ingredients.totalGrams, 1) }
+
     var body: some View {
         let total = ingredients.totalNutrition
+        let per100 = 100 / weight
+        ScrollViewReader { proxy in
         Form {
             if case .newRecipe = mode {
                 Section { TextField("菜名（如：番茄牛腩）", text: $name) }
             }
-            IngredientListEditor(ingredients: $ingredients, title: "整锅食材")
+            if case .newBatch(let r) = mode {
+                Section {
+                    if let last = r.sortedBatches.first, last.gramsLeft >= 1 {
+                        Button { eatingLeftover = last } label: {
+                            Label("吃上一锅剩下的（还剩 \(Int(last.gramsLeft)) 克）", systemImage: "takeoutbag.and.cup.and.straw")
+                        }
+                    }
+                    NavigationLink {
+                        RecipeDetailView(recipe: r, meal: meal, date: date, onDone: onDone)
+                    } label: {
+                        Label("做过的每一锅（\(r.batches.count)）", systemImage: "clock.arrow.circlepath")
+                    }
+                } footer: {
+                    Text("下面是这次做饭的食材，克重带出上次的用量；按这次实际用量改，保存后菜谱更新为这次的用量。")
+                }
+            }
+            IngredientListEditor(ingredients: $ingredients, title: isEdit ? "这一锅的食材" : "这次做饭的食材")
             Section {
-                Stepper("整锅 \(servings.cleanString) 份", value: $servings, in: 1...30, step: 1)
-                LabeledContent("熟重（可选，克）") {
-                    TextField("没称可不填", value: Binding(get: { cookedWeight > 0 ? cookedWeight : nil },
-                                                       set: { cookedWeight = $0 ?? 0 }), format: .number)
+                LabeledContent("整锅熟重（克）") {
+                    TextField("\(Int(ingredients.totalGrams))", value: Binding(get: { cookedWeight > 0 ? cookedWeight : nil },
+                                                                           set: { cookedWeight = $0 ?? 0 }), format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
             } footer: {
-                Text("称了熟重之后，吃的时候可以按克记录，比按\"份\"更准。")
+                Text(cookedWeight > 0 ? "整锅按 \(Int(cookedWeight)) 克计，每顿按吃的克数记录。"
+                     : "没称时按生食材合计 \(Int(ingredients.totalGrams)) 克估算。做好后连锅称一下（减去锅重）更准：炖煮会损失水分，米饭面条会吸水。")
             }
+            .id("weight")
             Section("营养") {
                 LabeledContent("整锅", value: "\(Int(total.calories)) 千卡")
-                LabeledContent("每份", value: "\(Int(total.calories / max(servings, 1))) 千卡")
-                NutritionLine(n: total.scaled(1 / max(servings, 1)))
+                LabeledContent("每 100 克", value: "\(Int(total.calories * per100)) 千卡")
+                NutritionLine(n: total.scaled(per100))
+            }
+            Section("每 100 克营养素") {
+                GlycemicRows(ingredients: ingredients.map { $0.scaled(per100) })
+                MicroNutrientRows(micros: ingredients.totalMicros.scaled(per100))
             }
             if !isEdit {
                 Section {
-                    Stepper(eatNow == 0 ? "这次先不吃（只保存）" : "这顿吃 \(eatNow.cleanString) 份", value: $eatNow, in: 0...servings, step: 0.5)
+                    GramsInput(title: "这顿吃", grams: $eatNow, placeholder: "不吃就留空（只保存）", whole: weight)
                     if eatNow > 0 {
+                        LabeledContent("这顿热量", value: "\(Int(total.calories * eatNow / weight)) 千卡")
                         Picker("餐次", selection: $meal) {
                             ForEach(MealType.allCases) { Text($0.title).tag($0) }
                         }
                     }
                 }
             }
+        }
+        #if DEBUG
+        .onAppear {
+            // 截图：`-debugScrollTo weight` 滚到整锅熟重，`-debugEatGrams 350` 预填这顿吃的克数
+            if UserDefaults.standard.string(forKey: "debugScrollTo") == "weight" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { proxy.scrollTo("weight", anchor: .top) }
+            }
+            let g = UserDefaults.standard.double(forKey: "debugEatGrams")
+            if g > 0 { eatNow = g }
+        }
+        #endif
         }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -189,6 +229,10 @@ struct BatchEditorView: View {
                 .disabled(ingredients.isEmpty || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty))
         }
         .onAppear(perform: load)
+        .sheet(item: $eatingLeftover) { b in
+            EatFromBatchView(batch: b, meal: meal, date: date) { onDone() }
+                .presentationDetents([.medium, .large])
+        }
     }
 
     private var isNew: Bool { if case .newRecipe = mode { return true } else { return false } }
@@ -209,10 +253,8 @@ struct BatchEditorView: View {
         case .newBatch(let r):
             // 食材种类与上次一致，克数沿用上次作为起点，按这次实际情况修改
             ingredients = r.ingredients.map { var i = $0; i.id = UUID(); return i }
-            servings = r.servings
         case .editBatch(let b):
             ingredients = b.ingredients
-            servings = b.servings
             cookedWeight = b.cookedWeight
         }
     }
@@ -221,15 +263,11 @@ struct BatchEditorView: View {
         switch mode {
         case .editBatch(let b):
             b.ingredients = ingredients
-            b.servings = servings
-            b.cookedWeight = cookedWeight
-            // 同步更新已经从这一锅记下的饮食
-            for e in b.entries {
-                e.ingredients = ingredients.map { $0.scaled(e.portion / max(servings, 0.5)) }
-            }
+            // 同步更新已经从这一锅记下的饮食（吃的克数不变，按新的整锅重新换算）
+            b.setWeight(cooked: cookedWeight)
             if let r = b.recipe, r.sortedBatches.first === b {
                 r.ingredients = ingredients
-                r.servings = servings
+                r.servings = b.weight
             }
             dismiss()
             return
@@ -238,24 +276,24 @@ struct BatchEditorView: View {
             if case .newBatch(let r) = mode {
                 recipe = r
                 r.ingredients = ingredients
-                r.servings = servings
+                r.servings = weight
                 r.updatedAt = .now
             } else {
-                recipe = Recipe(name: name.trimmingCharacters(in: .whitespaces), ingredients: ingredients, servings: servings)
+                recipe = Recipe(name: name.trimmingCharacters(in: .whitespaces), ingredients: ingredients, servings: weight)
                 context.insert(recipe)
             }
-            let batch = RecipeBatch(ingredients: ingredients, servings: servings, cookedWeight: cookedWeight, cookedAt: date)
+            let batch = RecipeBatch(ingredients: ingredients, cookedWeight: cookedWeight, cookedAt: date)
             context.insert(batch)
             batch.recipe = recipe
             if eatNow > 0 {
-                RecipeLogger.eat(batch: batch, portions: eatNow, meal: meal, date: date, context: context, health: health)
+                RecipeLogger.eat(batch: batch, grams: eatNow, meal: meal, date: date, context: context, health: health)
             }
             onDone()
         }
     }
 }
 
-/// 从已有的一锅里吃一部分（一锅可以分多顿）
+/// 从已有的一锅里吃一部分（一锅可以分多顿），按克记录
 struct EatFromBatchView: View {
     let batch: RecipeBatch
     @State var meal: MealType
@@ -264,35 +302,19 @@ struct EatFromBatchView: View {
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
-    @State private var byWeight = false
-    @State private var portions: Double = 1
-    @State private var grams: Double = 300
-
-    private var portion: Double {
-        byWeight && batch.cookedWeight > 0 ? grams / batch.cookedWeight * batch.servings : portions
-    }
+    @State private var grams: Double = 0
 
     var body: some View {
-        let n = batch.total.scaled(portion / max(batch.servings, 0.5))
+        let n = batch.total.scaled(grams / batch.weight)
         NavigationStack {
             Form {
                 Section {
                     BatchRow(batch: batch)
                 }
                 Section {
-                    if batch.cookedWeight > 0 {
-                        Picker("按", selection: $byWeight) {
-                            Text("份").tag(false)
-                            Text("克（熟重）").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    if byWeight {
-                        Stepper(value: $grams, in: 10...5000, step: 10) {
-                            LabeledContent("吃了", value: "\(Int(grams)) g（≈\(portion.cleanStringOne) 份）")
-                        }
-                    } else {
-                        Stepper("吃了 \(portions.cleanString) 份", value: $portions, in: 0.5...max(batch.servings, 0.5), step: 0.5)
+                    GramsInput(title: "吃了", grams: $grams, placeholder: "称一下盛出来的克数", whole: batch.weight)
+                    if batch.gramsLeft >= 1 {
+                        Button("剩下的 \(Int(batch.gramsLeft)) 克全吃了") { grams = batch.gramsLeft.rounded() }
                     }
                     Picker("餐次", selection: $meal) {
                         ForEach(MealType.allCases) { Text($0.title).tag($0) }
@@ -301,8 +323,8 @@ struct EatFromBatchView: View {
                 Section {
                     LabeledContent("热量", value: "\(Int(n.calories)) 千卡")
                     NutritionLine(n: n)
-                    if portion > batch.portionsLeft + 0.01 {
-                        Text("超过这一锅剩余的 \(batch.portionsLeft.cleanString) 份").font(.caption).foregroundStyle(.orange)
+                    if grams > batch.gramsLeft + 1 {
+                        Text("超过这一锅剩余的 \(Int(batch.gramsLeft)) 克").font(.caption).foregroundStyle(.orange)
                     }
                 }
             }
@@ -312,28 +334,55 @@ struct EatFromBatchView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("记录") {
-                        RecipeLogger.eat(batch: batch, portions: portion, meal: meal, date: date, context: context, health: health)
+                        RecipeLogger.eat(batch: batch, grams: grams, meal: meal, date: date, context: context, health: health)
                         dismiss()
                         onDone()
                     }
+                    .disabled(grams <= 0)
                 }
             }
-            .onAppear { portions = min(1, max(batch.portionsLeft, 0.5)) }
+            #if DEBUG
+            .onAppear { let g = UserDefaults.standard.double(forKey: "debugEatGrams"); if g > 0 { grams = g } }
+            #endif
+        }
+    }
+}
+
+/// 克数输入：直接输入，或 ±10 克微调；可显示占整锅的比例
+struct GramsInput: View {
+    let title: String
+    @Binding var grams: Double
+    var placeholder = ""
+    /// 整锅克数（显示"约占整锅 x%"）
+    var whole: Double = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                TextField(placeholder, value: Binding(get: { grams > 0 ? grams : nil }, set: { grams = max(0, $0 ?? 0) }),
+                          format: .number.precision(.fractionLength(0...1)))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                Text("克").foregroundStyle(.secondary)
+                Stepper("", value: $grams, in: 0...100_000, step: 10).labelsHidden()
+            }
+            if whole > 0, grams > 0 {
+                Text("约占整锅 \(Int((grams / whole * 100).rounded()))%").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }
 
 @MainActor
 enum RecipeLogger {
-    static func eat(batch: RecipeBatch, portions: Double, meal: MealType, date: Date,
+    static func eat(batch: RecipeBatch, grams: Double, meal: MealType, date: Date,
                     context: ModelContext, health: HealthKitManager) {
-        let k = portions / max(batch.servings, 0.5)
+        let k = grams / batch.weight
         let eaten = batch.ingredients.map { $0.scaled(k) }
         let name = batch.recipe?.name ?? "自制菜"
-        let entry = FoodEntry(date: date, meal: meal, name: name, ingredients: eaten, source: .recipe,
-                              note: "\(portions.cleanString) / \(batch.servings.cleanString) 份")
-        if batch.cookedWeight > 0 { entry.grams = batch.cookedWeight * k }
-        entry.portion = portions
+        let entry = FoodEntry(date: date, meal: meal, name: name, ingredients: eaten, source: .recipe, note: "")
+        entry.grams = grams
+        entry.portion = grams
         RecordStore.addFood(entry, context: context, health: health)
         entry.batch = batch
     }

@@ -152,6 +152,21 @@ struct FoodThumbnail: View {
 struct ImageCreditsView: View {
     var body: some View {
         List {
+            Section("营养数据") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("《中国食物成分表标准版（第 6 版）》").font(.subheadline)
+                    Text("杨月欣主编，北京大学医学出版社。膳食纤维、胆固醇、维生素 A / C / E、钙、钾、钠、镁、铁、锌，以及食物血糖生成指数（GI）。电子化数据由 GitHub 项目 Sanotsu/china-food-composition-data 整理（增强版 fixed_en）。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Link("github.com/Sanotsu/china-food-composition-data", destination: URL(string: "https://github.com/Sanotsu/china-food-composition-data")!)
+                        .font(.caption2)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("USDA FoodData Central（SR Legacy）").font(.subheadline)
+                    Text("美国农业部，公有领域。糖、饱和脂肪、维生素 D、维生素 B12、叶酸，以及中国成分表中没有的食材和营养素。中式菜肴按常见做法的食材比例推算。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Link("fdc.nal.usda.gov", destination: URL(string: "https://fdc.nal.usda.gov")!).font(.caption2)
+                }
+            }
             Section {
                 Text("内置食物配图来自 Wikimedia Commons，均为公有领域或 CC 许可（CC0 / CC BY / CC BY-SA），已裁剪缩放。快餐菜品的官网图片只在使用时从官网加载并缓存在本机，不随 App 分发，版权归各餐厅所有。")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -173,6 +188,6 @@ struct ImageCreditsView: View {
                 }
             }
         }
-        .navigationTitle("图片来源与许可")
+        .navigationTitle("数据与图片来源")
     }
 }

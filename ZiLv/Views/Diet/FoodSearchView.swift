@@ -38,6 +38,10 @@ struct FoodAmountView: View {
                     LabeledContent("热量", value: "\(Int(ingredient.nutrition.calories)) 千卡")
                     NutritionLine(n: ingredient.nutrition)
                 }
+                Section("营养素") {
+                    GlycemicRows(ingredients: [ingredient])
+                    MicroNutrientRows(micros: ingredient.micros, only: Micro.highlights)
+                }
             }
             .navigationTitle(ingredient.name)
             .navigationBarTitleDisplayMode(.inline)

@@ -38,6 +38,9 @@ struct DietView: View {
                         ProgressView(value: min(total.calories, target), total: max(target, 1)).tint(.brand)
                         NutritionLine(n: total)
                     }
+                    if !dayFoods.isEmpty {
+                        DayMicroCard(entries: dayFoods, profile: profile)
+                    }
                 }
                 ForEach(MealType.allCases) { m in
                     let items = dayFoods.filter { $0.meal == m }
@@ -136,7 +139,6 @@ struct FoodEntryRow: View {
 
 struct FoodEntryEditView: View {
     @Bindable var entry: FoodEntry
-    @State private var ingredients: [Ingredient] = []
 
     var body: some View {
         Form {
@@ -146,20 +148,46 @@ struct FoodEntryEditView: View {
                     ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
                 DatePicker("时间", selection: $entry.date)
-                if let b = entry.batch, let r = b.recipe {
-                    LabeledContent("来自", value: "\(r.name) · \(b.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))那锅")
-                }
             }
-            if entry.ingredientsData != nil {
-                IngredientListEditor(ingredients: $ingredients, title: "吃的食材")
-                    .onChange(of: ingredients) { _, new in entry.ingredients = new }
-            } else {
-                Section {
+            Section {
+                if let b = entry.batch {
+                    GramsInput(title: "吃了", grams: Binding(get: { entry.portion }, set: { setPortion(max($0, 1), batch: b) }),
+                               whole: b.weight)
+                } else {
                     Stepper(value: Binding(get: { entry.grams }, set: { scale(to: $0) }), in: 1...5000, step: 10) {
-                        LabeledContent("重量", value: "\(Int(entry.grams)) g")
+                        LabeledContent("份量", value: "\(Int(entry.grams)) g")
+                    }
+                }
+            } header: {
+                Text("份量")
+            } footer: {
+                Text("改份量会按比例换算热量和营养素。")
+            }
+            if let b = entry.batch, let r = b.recipe {
+                Section {
+                    NavigationLink {
+                        BatchEditorView(mode: .editBatch(b), meal: entry.meal, date: entry.date) {}
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(r.name) · 这一锅的食材")
+                            Text(b.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
                     }
                 } footer: {
-                    Text("调整重量会按比例换算热量和营养素。")
+                    Text("\(b.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))做的那一锅；改食材会同步到从这一锅记下的每一顿。")
+                }
+            } else if entry.ingredientsData != nil, !entry.ingredients.isEmpty {
+                Section {
+                    NavigationLink {
+                        EntryIngredientsView(entry: entry)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("食材成分")
+                            Text(entry.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
                 }
             }
             Section("营养") {
@@ -168,19 +196,36 @@ struct FoodEntryEditView: View {
                 LabeledContent("碳水", value: String(format: "%.1f g", entry.carbs))
                 LabeledContent("脂肪", value: String(format: "%.1f g", entry.fat))
             }
+            Section("营养素") {
+                GlycemicRows(ingredients: entry.analysisIngredients)
+                MicroNutrientRows(micros: entry.micros)
+            }
             if !entry.note.isEmpty {
                 Section("备注") { Text(entry.note).font(.footnote) }
             }
         }
         .navigationTitle("编辑")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { ingredients = entry.ingredients }
+    }
+
+    /// 从一锅里吃的克数：按这一锅的食材重新换算
+    private func setPortion(_ g: Double, batch b: RecipeBatch) {
+        entry.portion = g
+        entry.grams = g
+        entry.ingredients = b.ingredients.map { $0.scaled(g / b.weight) }
     }
 
     private func scale(to grams: Double) {
         guard entry.grams > 0 else { entry.grams = grams; return }
         let k = grams / entry.grams
-        entry.grams = grams
-        entry.calories *= k; entry.protein *= k; entry.carbs *= k; entry.fat *= k
+        let list = entry.ingredients
+        if !list.isEmpty {
+            // 有食材明细：每样食材按比例换算，营养素也跟着变
+            entry.ingredients = list.map { var i = $0; i.amount = i.amount * k; return i }
+            entry.grams = grams
+        } else {
+            entry.grams = grams
+            entry.calories *= k; entry.protein *= k; entry.carbs *= k; entry.fat *= k
+        }
     }
 }

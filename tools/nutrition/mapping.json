@@ -1,0 +1,6949 @@
+{
+ "米饭|熟": {
+  "usda": [
+   {
+    "fdc_id": 169757,
+    "description": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012401x",
+    "foodName": "米饭（蒸，代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "米饭|生米": {
+  "usda": [
+   {
+    "fdc_id": 169756,
+    "description": "Rice, white, long-grain, regular, raw, unenriched",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012001x",
+    "foodName": "稻米（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "糙米|熟": {
+  "usda": [
+   {
+    "fdc_id": 169704,
+    "description": "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "糙米|生米": {
+  "usda": [
+   {
+    "fdc_id": 169703,
+    "description": "Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012216",
+    "foodName": "糙米",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "小米|煮粥": {
+  "usda": [
+   {
+    "fdc_id": 168871,
+    "description": "Millet, cooked",
+    "weight": 0.39
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.61
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "015103",
+    "foodName": "小米粥",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "熟小米 39% + 水（稀释到粥的能量）",
+  "sources": "usda+cfct"
+ },
+ "小米|生米": {
+  "usda": [
+   {
+    "fdc_id": 169702,
+    "description": "Millet, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "015101",
+    "foodName": "小米",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "大米粥|熟": {
+  "usda": [
+   {
+    "fdc_id": 169757,
+    "description": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "weight": 0.355
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.645
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012404",
+    "foodName": "粳米粥",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "米饭 35.5% + 水",
+  "sources": "usda+cfct"
+ },
+ "面条|煮熟": {
+  "usda": [
+   {
+    "fdc_id": 172014,
+    "description": "Pasta, cooked, unenriched, with added salt",
+    "weight": 0.7,
+    "nutrient_subs": {
+     "1106": {
+      "fdc_id": 168928,
+      "description": "Pasta, cooked, unenriched, without added salt"
+     }
+    }
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.3
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011317",
+    "foodName": "面条（富强粉，煮）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 无中式挂面，用未强化意面（熟，加盐）70% + 水，使能量接近煮挂面",
+  "sources": "usda+cfct"
+ },
+ "面条|干面": {
+  "usda": [
+   {
+    "fdc_id": 168927,
+    "description": "Pasta, dry, unenriched",
+    "weight": 0.996
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011302",
+    "foodName": "挂面（标准粉）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 未强化干意面 + 盐 0.4%（挂面含盐）",
+  "sources": "usda+cfct"
+ },
+ "燕麦片|干": {
+  "usda": [
+   {
+    "fdc_id": 173904,
+    "description": "Cereals, oats, regular and quick, not fortified, dry",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "019012",
+    "foodName": "燕麦",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "燕麦片|煮熟": {
+  "usda": [
+   {
+    "fdc_id": 173905,
+    "description": "Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "馒头|蒸": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.61
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.386
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011404x",
+    "foodName": "馒头（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "面粉 61% + 盐/碱 0.4% + 水（发酵蒸制）",
+  "sources": "usda+cfct"
+ },
+ "花卷|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.57
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.412
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011401",
+    "foodName": "花卷",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "面粉 57% + 油 0.5% + 葱 1% + 盐 0.3% + 水",
+  "sources": "usda+cfct"
+ },
+ "肉包子|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.37
+   },
+   {
+    "fdc_id": 167902,
+    "description": "Pork, fresh, ground, raw",
+    "weight": 0.28,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "1109": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "2000": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 169979,
+    "description": "Cabbage, chinese (pe-tsai), raw",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.218
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.37,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "081101x",
+    "foodName": "猪肉（代表值，fat30g）",
+    "weight": 0.28,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "045101x",
+    "foodName": "大白菜（代表值）",
+    "weight": 0.08,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.015,
+    "pairs_usda_index": 5
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.006,
+    "pairs_usda_index": 6
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "皮（面粉 37% + 水）+ 馅（肥瘦猪肉末 28%、白菜 8%、葱姜、酱油 1.5%、盐 0.6%、油 1.5%）",
+  "sources": "usda+cfct"
+ },
+ "菜包子|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.4
+   },
+   {
+    "fdc_id": 170390,
+    "description": "Cabbage, chinese (pak-choi), raw",
+    "weight": 0.25
+   },
+   {
+    "fdc_id": 169242,
+    "description": "Mushrooms, shiitake, raw",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.035
+   },
+   {
+    "fdc_id": 171016,
+    "description": "Oil, sesame, salad or cooking",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.254
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.4,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "045120",
+    "foodName": "小白菜［青菜］",
+    "weight": 0.25,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "051019",
+    "foodName": "香菇（鲜）［香蕈，冬菇］",
+    "weight": 0.05,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.035,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "192017",
+    "foodName": "芝麻油［香油］",
+    "weight": 0.005,
+    "pairs_usda_index": 4
+   }
+  ],
+  "note": "面粉 40% + 青菜 25% + 香菇 5% + 油 4% + 盐 0.6% + 水",
+  "sources": "usda+cfct"
+ },
+ "牛肉拉面|": {
+  "usda": [
+   {
+    "fdc_id": 168928,
+    "description": "Pasta, cooked, unenriched, without added salt",
+    "weight": 0.45
+   },
+   {
+    "fdc_id": 169442,
+    "description": "Beef, shank crosscuts, separable lean only, trimmed to 1/4\" fat, choice, cooked, simmered",
+    "weight": 0.05,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 173998,
+      "description": "Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0\" fat, all grades, raw"
+     },
+     "1109": {
+      "fdc_id": 173998,
+      "description": "Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0\" fat, all grades, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.467
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.015,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "按整碗（面+汤）：熟面 45%（未强化意面代）+ 炖牛腱 5% + 辣油 1.5% + 葱 1% + 盐 0.8% + 汤水",
+  "sources": "usda+cfct"
+ },
+ "饺子|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.33
+   },
+   {
+    "fdc_id": 167902,
+    "description": "Pork, fresh, ground, raw",
+    "weight": 0.36,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "1109": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "2000": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 169979,
+    "description": "Cabbage, chinese (pe-tsai), raw",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.185
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.33,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "081101x",
+    "foodName": "猪肉（代表值，fat30g）",
+    "weight": 0.36,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "045101x",
+    "foodName": "大白菜（代表值）",
+    "weight": 0.07,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.02,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 6
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.005,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "猪肉白菜馅：面粉 33% + 肥瘦猪肉末 36% + 白菜 7% + 油 2% + 酱油 1.5% + 盐 0.5% + 葱姜 + 水",
+  "sources": "usda+cfct"
+ },
+ "饺子|煎": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.36
+   },
+   {
+    "fdc_id": 167902,
+    "description": "Pork, fresh, ground, raw",
+    "weight": 0.38,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "1109": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "2000": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 169979,
+    "description": "Cabbage, chinese (pe-tsai), raw",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.095
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.36,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "081101x",
+    "foodName": "猪肉（代表值，fat30g）",
+    "weight": 0.38,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "045101x",
+    "foodName": "大白菜（代表值）",
+    "weight": 0.07,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.06,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 6
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.005,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "同水煮饺子配方，含水较少 + 煎油 4%（共 6% 油）",
+  "sources": "usda+cfct"
+ },
+ "馄饨|": {
+  "usda": [
+   {
+    "fdc_id": 172802,
+    "description": "Wonton wrappers (includes egg roll wrappers)",
+    "weight": 0.45
+   },
+   {
+    "fdc_id": 167902,
+    "description": "Pork, fresh, ground, raw",
+    "weight": 0.2,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "1109": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "2000": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 168458,
+    "description": "Seaweed, laver, raw",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.315
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081101x",
+    "foodName": "猪肉（代表值，fat30g）",
+    "weight": 0.2,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.005,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 6
+   }
+  ],
+  "note": "馄饨皮 45% + 猪肉末 20% + 紫菜/葱 + 酱油 1% + 盐 0.5% + 少量汤",
+  "sources": "usda+cfct"
+ },
+ "油条|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.62
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.17
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.012
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.198
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011409",
+    "foodName": "油条",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "面粉 62% + 吸油 17% + 盐 1.2% + 水",
+  "sources": "usda+cfct"
+ },
+ "煎饼果子|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.38
+   },
+   {
+    "fdc_id": 173423,
+    "description": "Egg, whole, cooked, fried",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 172886,
+    "description": "Sauce, hoisin, ready-to-serve",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.347
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.38,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.07,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.02,
+    "pairs_usda_index": 4
+   }
+  ],
+  "note": "面糊+薄脆（面粉 38%）+ 煎蛋 15% + 油 7% + 甜面酱 3%（海鲜酱代）+ 葱 2% + 水",
+  "sources": "usda+cfct"
+ },
+ "全麦面包|": {
+  "usda": [
+   {
+    "fdc_id": 172688,
+    "description": "Bread, whole-wheat, commercially prepared",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "吐司|": {
+  "usda": [
+   {
+    "fdc_id": 174924,
+    "description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "美国商业白面包（强化面粉）",
+  "sources": "usda"
+ },
+ "玉米|生": {
+  "usda": [
+   {
+    "fdc_id": 169998,
+    "description": "Corn, sweet, yellow, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "013101",
+    "foodName": "玉米（鲜）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "玉米|煮熟": {
+  "usda": [
+   {
+    "fdc_id": 169999,
+    "description": "Corn, sweet, yellow, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "红薯|生": {
+  "usda": [
+   {
+    "fdc_id": 168482,
+    "description": "Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "021205",
+    "foodName": "甘薯（红心）［山芋、红薯］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "红薯|蒸/烤": {
+  "usda": [
+   {
+    "fdc_id": 168483,
+    "description": "Sweet potato, cooked, baked in skin, flesh, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "紫薯|生": {
+  "usda": [
+   {
+    "fdc_id": 168482,
+    "description": "Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0,
+    "nutrient_override": {
+     "1106": {
+      "fdc_id": 170026,
+      "description": "Potatoes, flesh and skin, raw"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "SR Legacy 无紫薯：用红薯，但维生素 A 改取马铃薯（紫薯几乎不含 β-胡萝卜素）",
+  "sources": "usda"
+ },
+ "紫薯|蒸": {
+  "usda": [
+   {
+    "fdc_id": 168483,
+    "description": "Sweet potato, cooked, baked in skin, flesh, without salt",
+    "weight": 1.0,
+    "nutrient_override": {
+     "1106": {
+      "fdc_id": 170093,
+      "description": "Potatoes, baked, flesh and skin, without salt"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "同上，用烤红薯；维生素 A 改取马铃薯",
+  "sources": "usda"
+ },
+ "土豆|生": {
+  "usda": [
+   {
+    "fdc_id": 170026,
+    "description": "Potatoes, flesh and skin, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "021101",
+    "foodName": "马铃薯［土豆、洋芋］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "土豆|蒸/煮": {
+  "usda": [
+   {
+    "fdc_id": 170440,
+    "description": "Potatoes, boiled, cooked without skin, flesh, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "021106",
+    "foodName": "马铃薯（蒸）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "土豆|炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170440,
+    "description": "Potatoes, boiled, cooked without skin, flesh, without salt",
+    "weight": 0.936
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.055
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.055,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "熟土豆 93.6% + 油 5.5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "山药|生": {
+  "usda": [
+   {
+    "fdc_id": 168432,
+    "description": "Mountain yam, hawaii, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "047104",
+    "foodName": "山药（鲜）［薯蓣，大薯］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 用 Mountain yam (hawaii)",
+  "sources": "usda+cfct"
+ },
+ "山药|蒸": {
+  "usda": [
+   {
+    "fdc_id": 168433,
+    "description": "Mountain yam, hawaii, cooked, steamed, without salt",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 168432,
+      "description": "Mountain yam, hawaii, raw"
+     },
+     "1109": {
+      "fdc_id": 168432,
+      "description": "Mountain yam, hawaii, raw"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "USDA 用 Mountain yam (hawaii), steamed",
+  "sources": "usda"
+ },
+ "蛋炒饭|": {
+  "usda": [
+   {
+    "fdc_id": 169757,
+    "description": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "weight": 0.75
+   },
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.14
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.065
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 170018,
+    "description": "Peas and carrots, frozen, cooked, boiled, drained, without salt",
+    "weight": 0.014
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012401x",
+    "foodName": "米饭（蒸，代表值）",
+    "weight": 0.75,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.14,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.065,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.02,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "米饭 75% + 鸡蛋 14% + 油 6.5% + 葱 2% + 酱油 0.5% + 盐 0.6% + 豌豆胡萝卜（余量）",
+  "sources": "usda+cfct"
+ },
+ "炒面|": {
+  "usda": [
+   {
+    "fdc_id": 168928,
+    "description": "Pasta, cooked, unenriched, without added salt",
+    "weight": 0.62
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 169979,
+    "description": "Cabbage, chinese (pe-tsai), raw",
+    "weight": 0.12
+   },
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 0.06,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   },
+   {
+    "fdc_id": 169137,
+    "description": "Mung beans, mature seeds, sprouted, cooked, boiled, drained, without salt",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.056
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.06,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "045101x",
+    "foodName": "大白菜（代表值）",
+    "weight": 0.12,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "熟面 62%（意面代）+ 油 6% + 白菜 12% + 熟里脊 6% + 豆芽 6% + 酱油 2% + 盐 0.4%",
+  "sources": "usda+cfct"
+ },
+ "米粉|煮熟": {
+  "usda": [
+   {
+    "fdc_id": 168914,
+    "description": "Rice noodles, cooked",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "米粉|干": {
+  "usda": [
+   {
+    "fdc_id": 169742,
+    "description": "Rice noodles, dry",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012406",
+    "foodName": "籼米粉（干，细）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "方便面|": {
+  "usda": [
+   {
+    "fdc_id": 171177,
+    "description": "Soup, ramen noodle, any flavor, dry",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "Soup, ramen noodle, dry（含调料包）",
+  "sources": "usda"
+ },
+ "粽子|": {
+  "usda": [
+   {
+    "fdc_id": 168883,
+    "description": "Rice, white, glutinous, unenriched, uncooked",
+    "weight": 0.48
+   },
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 0.04,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.467
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012301",
+    "foodName": "糯米［江米］",
+    "weight": 0.48,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "081105",
+    "foodName": "猪肉（肋条肉）",
+    "weight": 0.04,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "生糯米 48% + 五花肉 4% + 酱油 1% + 盐 0.3% + 水（蒸煮吸水）",
+  "sources": "usda+cfct"
+ },
+ "肠粉|": {
+  "usda": [
+   {
+    "fdc_id": 168914,
+    "description": "Rice noodles, cooked",
+    "weight": 0.75
+   },
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 0.04,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169249,
+    "description": "Lettuce, green leaf, raw",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.075
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.015,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "045333",
+    "foodName": "生菜［叶用莴苣］",
+    "weight": 0.02,
+    "pairs_usda_index": 6
+   }
+  ],
+  "note": "米浆皮（熟米粉代）75% + 蛋 5% + 肉 4% + 油 1.5% + 甜酱油（酱油 4% + 糖 1%）",
+  "sources": "usda+cfct"
+ },
+ "面粉|": {
+  "usda": [
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 用未强化面粉（中国面粉不强化）",
+  "sources": "usda+cfct"
+ },
+ "淀粉|": {
+  "usda": [
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|水煮": {
+  "usda": [
+   {
+    "fdc_id": 173424,
+    "description": "Egg, whole, cooked, hard-boiled",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111204",
+    "foodName": "鸡蛋（煮）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|生": {
+  "usda": [
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|煎（含油）": {
+  "usda": [
+   {
+    "fdc_id": 173423,
+    "description": "Egg, whole, cooked, fried",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111206",
+    "foodName": "荷包蛋（油煎）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.925
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.065
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.005
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.925,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.065,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.005,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "生蛋 92.5% + 油 6.5% + 盐 0.5% + 葱",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|蒸蛋羹": {
+  "usda": [
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.43
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 171016,
+    "description": "Oil, sesame, salad or cooking",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.002
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.553
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.43,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192017",
+    "foodName": "芝麻油［香油］",
+    "weight": 0.005,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "鸡蛋 43% + 水 + 酱油 1% + 香油 0.5% + 盐 0.2%",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋|茶叶蛋/卤蛋": {
+  "usda": [
+   {
+    "fdc_id": 173424,
+    "description": "Egg, whole, cooked, hard-boiled",
+    "weight": 0.98
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111204",
+    "foodName": "鸡蛋（煮）",
+    "weight": 0.98,
+    "pairs_usda_index": 0
+   }
+  ],
+  "note": "煮蛋 98% + 卤汁渗入（酱油 1.5% + 盐 0.5%）",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋白|生": {
+  "usda": [
+   {
+    "fdc_id": 172183,
+    "description": "Egg, white, raw, fresh",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111105",
+    "foodName": "鸡蛋白",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡蛋白|熟": {
+  "usda": [
+   {
+    "fdc_id": 172183,
+    "description": "Egg, white, raw, fresh",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111105",
+    "foodName": "鸡蛋白",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "两库均无熟蛋白条目，沿用生蛋白",
+  "sources": "usda+cfct"
+ },
+ "鹌鹑蛋|水煮": {
+  "usda": [
+   {
+    "fdc_id": 172191,
+    "description": "Egg, quail, whole, fresh, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "114101",
+    "foodName": "鹌鹑蛋",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "两库均只有生鹌鹑蛋，水煮营养基本不变",
+  "sources": "usda+cfct"
+ },
+ "鸡胸肉|生": {
+  "usda": [
+   {
+    "fdc_id": 171077,
+    "description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "091112",
+    "foodName": "鸡胸脯肉",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡胸肉|水煮/蒸": {
+  "usda": [
+   {
+    "fdc_id": 171478,
+    "description": "Chicken, broilers or fryers, breast, meat only, cooked, stewed",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "Chicken breast meat only, stewed",
+  "sources": "usda"
+ },
+ "鸡胸肉|煎（含油）": {
+  "usda": [
+   {
+    "fdc_id": 171477,
+    "description": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+    "weight": 0.961
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.035
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.035,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "烤鸡胸 96.1% + 油 3.5% + 盐 0.4%",
+  "sources": "usda+cfct"
+ },
+ "鸡腿|去皮·生": {
+  "usda": [
+   {
+    "fdc_id": 173619,
+    "description": "Chicken, broilers or fryers, leg, meat only, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鸡腿|带皮·生": {
+  "usda": [
+   {
+    "fdc_id": 172385,
+    "description": "Chicken, broilers or fryers, thigh, meat and skin, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "USDA 用鸡腿上部（thigh）带皮；CFCT「鸡腿」脂肪仅 7.2 g，带皮与否不明，不配对",
+  "sources": "usda"
+ },
+ "鸡腿|去皮·熟": {
+  "usda": [
+   {
+    "fdc_id": 172380,
+    "description": "Chicken, broilers or fryers, leg, meat only, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鸡腿|带皮·熟": {
+  "usda": [
+   {
+    "fdc_id": 173625,
+    "description": "Chicken, broilers or fryers, thigh, meat and skin, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鸡腿|炸": {
+  "usda": [
+   {
+    "fdc_id": 172386,
+    "description": "Chicken, broilers or fryers, thigh, meat and skin, cooked, fried, batter",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "thigh, meat and skin, fried, batter",
+  "sources": "usda"
+ },
+ "鸡翅|带皮·生": {
+  "usda": [
+   {
+    "fdc_id": 172390,
+    "description": "Chicken, broilers or fryers, wing, meat and skin, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "091114",
+    "foodName": "鸡翅",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "鸡翅|烤/卤": {
+  "usda": [
+   {
+    "fdc_id": 173630,
+    "description": "Chicken, broilers or fryers, wing, meat and skin, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鸡翅|炸": {
+  "usda": [
+   {
+    "fdc_id": 173628,
+    "description": "Chicken, broilers or fryers, wing, meat and skin, cooked, fried, batter",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鸭肉|带皮·生": {
+  "usda": [
+   {
+    "fdc_id": 172408,
+    "description": "Duck, domesticated, meat and skin, raw",
+    "weight": 0.4
+   },
+   {
+    "fdc_id": 172410,
+    "description": "Duck, domesticated, meat only, raw",
+    "weight": 0.6
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "092101x",
+    "foodName": "鸭（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 整鸭带皮过肥（404 kcal）：带皮 40% + 去皮 60% 拟合鸭腿",
+  "sources": "usda+cfct"
+ },
+ "鸭肉|去皮·熟": {
+  "usda": [
+   {
+    "fdc_id": 172411,
+    "description": "Duck, domesticated, meat only, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉（瘦）|生": {
+  "usda": [
+   {
+    "fdc_id": 173998,
+    "description": "Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0\" fat, all grades, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "082108x",
+    "foodName": "牛肉（代表值，瘦，fat3g）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA eye of round, lean",
+  "sources": "usda+cfct"
+ },
+ "牛肉（瘦）|熟（炖/卤）": {
+  "usda": [
+   {
+    "fdc_id": 170633,
+    "description": "Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0\" fat, all grades, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "USDA eye of round, lean, roasted（未计卤汁盐分）",
+  "sources": "usda"
+ },
+ "牛排|生": {
+  "usda": [
+   {
+    "fdc_id": 170839,
+    "description": "Beef, rib eye steak/roast, boneless, lip-on, separable lean only, trimmed to 1/8\" fat, all grades, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛排|煎熟": {
+  "usda": [
+   {
+    "fdc_id": 171209,
+    "description": "Beef, rib eye steak, boneless, lip-on, separable lean only, trimmed to 1/8\" fat, all grades, cooked, grilled",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "肥牛|": {
+  "usda": [
+   {
+    "fdc_id": 172162,
+    "description": "Beef, plate steak, boneless, outside skirt, separable lean and fat, trimmed to 0\" fat, choice, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "USDA 用 outside skirt（lean+fat, raw）",
+  "sources": "usda"
+ },
+ "猪里脊|生": {
+  "usda": [
+   {
+    "fdc_id": 168312,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081110",
+    "foodName": "猪肉（瘦）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "猪里脊|熟": {
+  "usda": [
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "猪肉（肥瘦）|生": {
+  "usda": [
+   {
+    "fdc_id": 167902,
+    "description": "Pork, fresh, ground, raw",
+    "weight": 0.5,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "1109": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     },
+     "2000": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 0.5,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081101x",
+    "foodName": "猪肉（代表值，fat30g）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 肉末 50% + 五花 50%，拟合中国肥瘦猪肉",
+  "sources": "usda+cfct"
+ },
+ "猪肉（肥瘦）|熟": {
+  "usda": [
+   {
+    "fdc_id": 168373,
+    "description": "Pork, ground, 72% lean / 28% fat, cooked, pan-broiled",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "ground pork 72/28, pan-broiled",
+  "sources": "usda"
+ },
+ "五花肉|生": {
+  "usda": [
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081105",
+    "foodName": "猪肉（肋条肉）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "五花肉|熟": {
+  "usda": [
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "SR Legacy 无熟五花，沿用生",
+  "sources": "usda"
+ },
+ "排骨|生（去骨计）": {
+  "usda": [
+   {
+    "fdc_id": 167853,
+    "description": "Pork, fresh, spareribs, separable lean and fat, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081131",
+    "foodName": "猪小排（杜长大猪）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "排骨|熟（去骨计）": {
+  "usda": [
+   {
+    "fdc_id": 167854,
+    "description": "Pork, fresh, spareribs, separable lean and fat, cooked, braised",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "羊肉|生": {
+  "usda": [
+   {
+    "fdc_id": 174313,
+    "description": "Lamb, leg, whole (shank and sirloin), separable lean only, trimmed to 1/4\" fat, choice, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "083108",
+    "foodName": "羊肉（fat4g）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "羊肉|熟": {
+  "usda": [
+   {
+    "fdc_id": 174314,
+    "description": "Lamb, leg, whole (shank and sirloin), separable lean only, trimmed to 1/4\" fat, choice, cooked, roasted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "CFCT「羊肉（熟）」为调味熟制品（Na 408），不配对",
+  "sources": "usda"
+ },
+ "火腿肠|": {
+  "usda": [
+   {
+    "fdc_id": 174587,
+    "description": "Luncheon sausage, pork and beef",
+    "weight": 0.65
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.13
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.22
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081409",
+    "foodName": "火腿肠",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "中式淀粉型火腿肠：猪牛肉肠 65% + 淀粉 13% + 水",
+  "sources": "usda+cfct"
+ },
+ "培根|": {
+  "usda": [
+   {
+    "fdc_id": 168277,
+    "description": "Pork, cured, bacon, unprepared",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "三文鱼|生": {
+  "usda": [
+   {
+    "fdc_id": 175167,
+    "description": "Fish, salmon, Atlantic, farmed, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "121228",
+    "foodName": "鲑鱼［大马哈鱼、三文鱼］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "三文鱼|熟": {
+  "usda": [
+   {
+    "fdc_id": 175168,
+    "description": "Fish, salmon, Atlantic, farmed, cooked, dry heat",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "鱼肉|生": {
+  "usda": [
+   {
+    "fdc_id": 171952,
+    "description": "Fish, carp, raw",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 175176,
+    "description": "Fish, tilapia, raw",
+    "weight": 0.5
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "121102",
+    "foodName": "草鱼",
+    "weight": 0.5,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "121112",
+    "foodName": "罗非鱼",
+    "weight": 0.5,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "鲤鱼 50% + 罗非鱼 50%（CFCT：草鱼 + 罗非鱼）",
+  "sources": "usda+cfct"
+ },
+ "鱼肉|清蒸": {
+  "usda": [
+   {
+    "fdc_id": 174185,
+    "description": "Fish, carp, cooked, dry heat",
+    "weight": 0.4,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     },
+     "1109": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 175177,
+    "description": "Fish, tilapia, cooked, dry heat",
+    "weight": 0.57
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.015
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.015,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "熟鱼（鲤 40% + 罗非 57%）+ 蒸鱼豉油 1.5% + 葱",
+  "sources": "usda+cfct"
+ },
+ "鱼肉|煎/炸": {
+  "usda": [
+   {
+    "fdc_id": 174185,
+    "description": "Fish, carp, cooked, dry heat",
+    "weight": 0.35,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     },
+     "1109": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 175177,
+    "description": "Fish, tilapia, cooked, dry heat",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 169761,
+    "description": "Wheat flour, white, all-purpose, unenriched",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.034
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.07,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "011201x",
+    "foodName": "小麦粉（代表值）",
+    "weight": 0.04,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "熟鱼 85% + 吸油 7% + 面粉挂糊 4% + 盐 0.6%",
+  "sources": "usda+cfct"
+ },
+ "虾|生": {
+  "usda": [
+   {
+    "fdc_id": 175179,
+    "description": "Crustaceans, shrimp, raw",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "2000": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1106": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1114": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1109": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1178": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1190": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     },
+     "1162": {
+      "fdc_id": 174210,
+      "description": "Crustaceans, shrimp, mixed species, raw (may contain additives to retain moisture)"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "122106",
+    "foodName": "对虾",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "虾|熟": {
+  "usda": [
+   {
+    "fdc_id": 175180,
+    "description": "Crustaceans, shrimp, cooked",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "2000": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1106": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1114": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1109": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1178": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1190": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     },
+     "1162": {
+      "fdc_id": 171971,
+      "description": "Crustaceans, shrimp, mixed species, cooked, moist heat (may contain additives to retain moisture)"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "金枪鱼罐头|": {
+  "usda": [
+   {
+    "fdc_id": 173709,
+    "description": "Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "121405",
+    "foodName": "金枪鱼（盐水浸）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "水浸金枪鱼罐头（含盐）",
+  "sources": "usda+cfct"
+ },
+ "豆腐|生": {
+  "usda": [
+   {
+    "fdc_id": 174290,
+    "description": "Tofu, extra firm, prepared with nigari",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031306",
+    "foodName": "豆腐（北豆腐）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA extra firm, nigari",
+  "sources": "usda+cfct"
+ },
+ "豆腐|煎（含油）": {
+  "usda": [
+   {
+    "fdc_id": 174290,
+    "description": "Tofu, extra firm, prepared with nigari",
+    "weight": 0.88
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031306",
+    "foodName": "豆腐（北豆腐）",
+    "weight": 0.88,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.1,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "北豆腐 88% + 油 10% + 盐 0.5% + 酱油 1.5%",
+  "sources": "usda+cfct"
+ },
+ "嫩豆腐|": {
+  "usda": [
+   {
+    "fdc_id": 172449,
+    "description": "Tofu, soft, prepared with calcium sulfate and magnesium chloride (nigari)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031304",
+    "foodName": "豆腐（内酯）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "豆浆|": {
+  "usda": [
+   {
+    "fdc_id": 174270,
+    "description": "Soybeans, mature seeds, raw",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.93
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031405",
+    "foodName": "豆浆",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "黄豆 7% + 水（约 1:13）",
+  "sources": "usda+cfct"
+ },
+ "腐竹|": {
+  "usda": [
+   {
+    "fdc_id": 172450,
+    "description": "Tofu, dried-frozen (koyadofu)",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1109": {
+      "fdc_id": 172448,
+      "description": "Tofu, firm, prepared with calcium sulfate and magnesium chloride (nigari)"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031507",
+    "foodName": "腐竹",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 无腐竹，用冻豆腐（koyadofu），宏量相近",
+  "sources": "usda+cfct"
+ },
+ "毛豆|生": {
+  "usda": [
+   {
+    "fdc_id": 169282,
+    "description": "Soybeans, green, raw",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "2000": {
+      "fdc_id": 168410,
+      "description": "Edamame, frozen, unprepared"
+     },
+     "1109": {
+      "fdc_id": 168410,
+      "description": "Edamame, frozen, unprepared"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "042109",
+    "foodName": "毛豆（鲜）［青豆，菜用大豆］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "毛豆|煮熟": {
+  "usda": [
+   {
+    "fdc_id": 169283,
+    "description": "Soybeans, green, cooked, boiled, drained, without salt",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "2000": {
+      "fdc_id": 168411,
+      "description": "Edamame, frozen, prepared"
+     },
+     "1109": {
+      "fdc_id": 168411,
+      "description": "Edamame, frozen, prepared"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛奶|": {
+  "usda": [
+   {
+    "fdc_id": 171265,
+    "description": "Milk, whole, 3.25% milkfat, with added vitamin D",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "101101x",
+    "foodName": "纯牛奶（代表值，全脂）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 为美国维 D 强化全脂奶",
+  "sources": "usda+cfct"
+ },
+ "脱脂牛奶|": {
+  "usda": [
+   {
+    "fdc_id": 171269,
+    "description": "Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "101161x",
+    "foodName": "纯牛奶（代表值，脱脂）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "酸奶|": {
+  "usda": [
+   {
+    "fdc_id": 171284,
+    "description": "Yogurt, plain, whole milk",
+    "weight": 0.93
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.01
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "103001x",
+    "foodName": "酸奶（代表值，全脂）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "原味全脂酸奶 93% + 糖 6%",
+  "sources": "usda+cfct"
+ },
+ "希腊酸奶|": {
+  "usda": [
+   {
+    "fdc_id": 171304,
+    "description": "Yogurt, Greek, plain, whole milk",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "奶酪|": {
+  "usda": [
+   {
+    "fdc_id": 173414,
+    "description": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "104001",
+    "foodName": "奶酪［干酪］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 用切达",
+  "sources": "usda+cfct"
+ },
+ "蛋白粉|": {
+  "usda": [
+   {
+    "fdc_id": 173180,
+    "description": "Beverages, Protein powder whey based",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "西兰花|生": {
+  "usda": [
+   {
+    "fdc_id": 170379,
+    "description": "Broccoli, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045217",
+    "foodName": "西兰花［绿菜花］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "西兰花|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169967,
+    "description": "Broccoli, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "西兰花|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169967,
+    "description": "Broccoli, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "菠菜|生": {
+  "usda": [
+   {
+    "fdc_id": 168462,
+    "description": "Spinach, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045301",
+    "foodName": "菠菜（鲜）［赤根菜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "菠菜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 168463,
+    "description": "Spinach, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "菠菜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 168463,
+    "description": "Spinach, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "生菜|生": {
+  "usda": [
+   {
+    "fdc_id": 169249,
+    "description": "Lettuce, green leaf, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045333",
+    "foodName": "生菜［叶用莴苣］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "生菜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169249,
+    "description": "Lettuce, green leaf, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "SR Legacy 无该蔬菜水煮条目，沿用生",
+  "sources": "usda"
+ },
+ "生菜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169249,
+    "description": "Lettuce, green leaf, raw",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%（无水煮条目，用生）",
+  "sources": "usda+cfct"
+ },
+ "白菜|生": {
+  "usda": [
+   {
+    "fdc_id": 169979,
+    "description": "Cabbage, chinese (pe-tsai), raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045101x",
+    "foodName": "大白菜（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "白菜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169980,
+    "description": "Cabbage, chinese (pe-tsai), cooked, boiled, drained, without salt",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "2000": {
+      "fdc_id": 169979,
+      "description": "Cabbage, chinese (pe-tsai), raw"
+     },
+     "1109": {
+      "fdc_id": 169979,
+      "description": "Cabbage, chinese (pe-tsai), raw"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "白菜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169980,
+    "description": "Cabbage, chinese (pe-tsai), cooked, boiled, drained, without salt",
+    "weight": 0.941,
+    "nutrient_subs": {
+     "2000": {
+      "fdc_id": 169979,
+      "description": "Cabbage, chinese (pe-tsai), raw"
+     },
+     "1109": {
+      "fdc_id": 169979,
+      "description": "Cabbage, chinese (pe-tsai), raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "青菜|生": {
+  "usda": [
+   {
+    "fdc_id": 170390,
+    "description": "Cabbage, chinese (pak-choi), raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045120",
+    "foodName": "小白菜［青菜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "青菜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 170391,
+    "description": "Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "青菜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170391,
+    "description": "Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "黄瓜|生": {
+  "usda": [
+   {
+    "fdc_id": 168409,
+    "description": "Cucumber, with peel, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043208",
+    "foodName": "黄瓜（鲜）［胡瓜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "黄瓜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 168409,
+    "description": "Cucumber, with peel, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "SR Legacy 无该蔬菜水煮条目，沿用生",
+  "sources": "usda"
+ },
+ "黄瓜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 168409,
+    "description": "Cucumber, with peel, raw",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%（无水煮条目，用生）",
+  "sources": "usda+cfct"
+ },
+ "番茄|生": {
+  "usda": [
+   {
+    "fdc_id": 170457,
+    "description": "Tomatoes, red, ripe, raw, year round average",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043119",
+    "foodName": "番茄［西红柿］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "番茄|水煮": {
+  "usda": [
+   {
+    "fdc_id": 170050,
+    "description": "Tomatoes, red, ripe, cooked",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "番茄|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170050,
+    "description": "Tomatoes, red, ripe, cooked",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "胡萝卜|生": {
+  "usda": [
+   {
+    "fdc_id": 170393,
+    "description": "Carrots, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "041201",
+    "foodName": "胡萝卜（红）［金笋，丁香萝卜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "胡萝卜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 170394,
+    "description": "Carrots, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "胡萝卜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170394,
+    "description": "Carrots, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "青椒|生": {
+  "usda": [
+   {
+    "fdc_id": 170427,
+    "description": "Peppers, sweet, green, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043124",
+    "foodName": "甜椒［灯笼椒、柿子椒］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "青椒|水煮": {
+  "usda": [
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "青椒|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "茄子|生": {
+  "usda": [
+   {
+    "fdc_id": 169228,
+    "description": "Eggplant, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043101x",
+    "foodName": "茄子（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "茄子|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169229,
+    "description": "Eggplant, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "茄子|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169229,
+    "description": "Eggplant, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "蘑菇|生": {
+  "usda": [
+   {
+    "fdc_id": 169251,
+    "description": "Mushrooms, white, raw",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 169242,
+    "description": "Mushrooms, shiitake, raw",
+    "weight": 0.5
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "051011",
+    "foodName": "蘑菇（鲜蘑）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "白蘑菇 50% + 香菇 50%（香菇熟态用无油 stir-fried 条目）",
+  "sources": "usda+cfct"
+ },
+ "蘑菇|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169252,
+    "description": "Mushrooms, white, cooked, boiled, drained, without salt",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 168435,
+    "description": "Mushrooms, shiitake, stir-fried",
+    "weight": 0.5
+   }
+  ],
+  "cfct": [],
+  "note": "白蘑菇 50% + 香菇 50%（香菇熟态用无油 stir-fried 条目）",
+  "sources": "usda"
+ },
+ "蘑菇|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169252,
+    "description": "Mushrooms, white, cooked, boiled, drained, without salt",
+    "weight": 0.4705
+   },
+   {
+    "fdc_id": 168435,
+    "description": "Mushrooms, shiitake, stir-fried",
+    "weight": 0.4705
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "白蘑菇 50% + 香菇 50%（香菇熟态用无油 stir-fried 条目）；清炒 = 熟 94.1% + 油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "芹菜|生": {
+  "usda": [
+   {
+    "fdc_id": 169988,
+    "description": "Celery, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045312",
+    "foodName": "芹菜茎",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "芹菜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169989,
+    "description": "Celery, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "芹菜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169989,
+    "description": "Celery, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "洋葱|生": {
+  "usda": [
+   {
+    "fdc_id": 170000,
+    "description": "Onions, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "044301",
+    "foodName": "洋葱（鲜）［葱头］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "洋葱|水煮": {
+  "usda": [
+   {
+    "fdc_id": 170001,
+    "description": "Onions, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "洋葱|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 170001,
+    "description": "Onions, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "南瓜|生": {
+  "usda": [
+   {
+    "fdc_id": 168448,
+    "description": "Pumpkin, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043213",
+    "foodName": "南瓜（鲜）［倭瓜，番瓜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "南瓜|水煮": {
+  "usda": [
+   {
+    "fdc_id": 168449,
+    "description": "Pumpkin, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "南瓜|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 168449,
+    "description": "Pumpkin, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "豆芽|生": {
+  "usda": [
+   {
+    "fdc_id": 169957,
+    "description": "Mung beans, mature seeds, sprouted, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "042206",
+    "foodName": "绿豆芽",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "豆芽|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169137,
+    "description": "Mung beans, mature seeds, sprouted, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "豆芽|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169137,
+    "description": "Mung beans, mature seeds, sprouted, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "四季豆|生": {
+  "usda": [
+   {
+    "fdc_id": 169961,
+    "description": "Beans, snap, green, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "042110",
+    "foodName": "四季豆（菜豆）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "四季豆|水煮": {
+  "usda": [
+   {
+    "fdc_id": 169141,
+    "description": "Beans, snap, green, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "四季豆|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 169141,
+    "description": "Beans, snap, green, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "莲藕|生": {
+  "usda": [
+   {
+    "fdc_id": 169250,
+    "description": "Lotus root, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "046010",
+    "foodName": "藕［莲藕］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "莲藕|水煮": {
+  "usda": [
+   {
+    "fdc_id": 168430,
+    "description": "Lotus root, cooked, boiled, drained, without salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "莲藕|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 168430,
+    "description": "Lotus root, cooked, boiled, drained, without salt",
+    "weight": 0.941
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "家常清炒：熟蔬菜 94.1% + 大豆油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "海带|生": {
+  "usda": [
+   {
+    "fdc_id": 168457,
+    "description": "Seaweed, kelp, raw",
+    "weight": 0.4
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.6
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "052002",
+    "foodName": "海带（鲜）［江白菜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA kelp raw 43 kcal，按泡发/鲜海带含水折算：kelp 40% + 水",
+  "sources": "usda+cfct"
+ },
+ "海带|水煮": {
+  "usda": [
+   {
+    "fdc_id": 168457,
+    "description": "Seaweed, kelp, raw",
+    "weight": 0.4
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.6
+   }
+  ],
+  "cfct": [],
+  "note": "USDA kelp raw 43 kcal，按泡发/鲜海带含水折算：kelp 40% + 水",
+  "sources": "usda"
+ },
+ "海带|清炒（含油）": {
+  "usda": [
+   {
+    "fdc_id": 168457,
+    "description": "Seaweed, kelp, raw",
+    "weight": 0.3764
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.5646
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.009
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.05,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "USDA kelp raw 43 kcal，按泡发/鲜海带含水折算：kelp 40% + 水；清炒 = 熟 94.1% + 油 5% + 盐 0.9%",
+  "sources": "usda+cfct"
+ },
+ "大蒜|": {
+  "usda": [
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "生姜|": {
+  "usda": [
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "葱|": {
+  "usda": [
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "苹果|": {
+  "usda": [
+   {
+    "fdc_id": 171688,
+    "description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "061101x",
+    "foodName": "苹果（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "香蕉|": {
+  "usda": [
+   {
+    "fdc_id": 173944,
+    "description": "Bananas, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "065033",
+    "foodName": "香蕉［甘蕉］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "橙子|": {
+  "usda": [
+   {
+    "fdc_id": 169097,
+    "description": "Oranges, raw, all commercial varieties",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "064101",
+    "foodName": "橙",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "葡萄|": {
+  "usda": [
+   {
+    "fdc_id": 174683,
+    "description": "Grapes, red or green (European type, such as Thompson seedless), raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "063101x",
+    "foodName": "葡萄（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "西瓜|": {
+  "usda": [
+   {
+    "fdc_id": 167765,
+    "description": "Watermelon, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "066201x",
+    "foodName": "西瓜（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "草莓|": {
+  "usda": [
+   {
+    "fdc_id": 167762,
+    "description": "Strawberries, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "063910",
+    "foodName": "草莓［洋莓，凤阳草莓］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "猕猴桃|": {
+  "usda": [
+   {
+    "fdc_id": 168153,
+    "description": "Kiwifruit, green, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "063909",
+    "foodName": "中华猕猴桃［毛叶猕猴桃］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "梨|": {
+  "usda": [
+   {
+    "fdc_id": 168177,
+    "description": "Pears, asian, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "061201x",
+    "foodName": "梨（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 用 Asian pear",
+  "sources": "usda+cfct"
+ },
+ "芒果|": {
+  "usda": [
+   {
+    "fdc_id": 169910,
+    "description": "Mangos, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "065026",
+    "foodName": "芒果（大头）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "蓝莓|": {
+  "usda": [
+   {
+    "fdc_id": 171711,
+    "description": "Blueberries, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "柚子|": {
+  "usda": [
+   {
+    "fdc_id": 167754,
+    "description": "Pummelo, raw",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1190": {
+      "fdc_id": 173033,
+      "description": "Grapefruit, raw, pink and red and white, all areas"
+     },
+     "2000": {
+      "fdc_id": 173033,
+      "description": "Grapefruit, raw, pink and red and white, all areas"
+     },
+     "1109": {
+      "fdc_id": 173033,
+      "description": "Grapefruit, raw, pink and red and white, all areas"
+     },
+     "1258": {
+      "fdc_id": 173033,
+      "description": "Grapefruit, raw, pink and red and white, all areas"
+     }
+    }
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "064301",
+    "foodName": "柚［文旦］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "牛油果|": {
+  "usda": [
+   {
+    "fdc_id": 171705,
+    "description": "Avocados, raw, all commercial varieties",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "061227",
+    "foodName": "鳄梨",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "桃子|": {
+  "usda": [
+   {
+    "fdc_id": 169928,
+    "description": "Peaches, yellow, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "062101x",
+    "foodName": "桃（代表值）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "火龙果|": {
+  "usda": [
+   {
+    "fdc_id": 167750,
+    "description": "Prickly pears, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "065023",
+    "foodName": "火龙果［仙蜜果、红龙果］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "USDA 无火龙果，用同为仙人掌科的 prickly pear",
+  "sources": "usda+cfct"
+ },
+ "西红柿炒鸡蛋|": {
+  "usda": [
+   {
+    "fdc_id": 170050,
+    "description": "Tomatoes, red, ripe, cooked",
+    "weight": 0.65
+   },
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.25
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.045
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.027
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.25,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.045,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   }
+  ],
+  "note": "番茄 65% + 鸡蛋 25% + 油 4.5% + 糖 1% + 盐 0.8% + 葱",
+  "sources": "usda+cfct"
+ },
+ "宫保鸡丁|": {
+  "usda": [
+   {
+    "fdc_id": 171477,
+    "description": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+    "weight": 0.48
+   },
+   {
+    "fdc_id": 173806,
+    "description": "Peanuts, all types, dry-roasted, without salt",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.12
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.025
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 172237,
+    "description": "Vinegar, distilled",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 169070,
+    "description": "Alcoholic beverage, wine, cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.126
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.07,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.12,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.005,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.015,
+    "pairs_usda_index": 8
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.01,
+    "pairs_usda_index": 10
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.005,
+    "pairs_usda_index": 11
+   }
+  ],
+  "note": "熟鸡胸 48% + 花生 8% + 油 7% + 葱段 12% + 干辣椒 + 糖 2.5% + 酱油 3% + 醋 2% + 淀粉 1.5% + 盐 0.4% + 料酒",
+  "sources": "usda+cfct"
+ },
+ "鱼香肉丝|": {
+  "usda": [
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 0.32,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   },
+   {
+    "fdc_id": 170394,
+    "description": "Carrots, cooked, boiled, drained, without salt",
+    "weight": 0.12
+   },
+   {
+    "fdc_id": 169237,
+    "description": "Jew's ear, (pepeao), raw",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 169211,
+    "description": "Bamboo shoots, cooked, boiled, drained, without salt",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 172442,
+    "description": "Miso",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 172237,
+    "description": "Vinegar, distilled",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.139
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "051014",
+    "foodName": "木耳（水发）［黑木耳，云耳］",
+    "weight": 0.1,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.08,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.003,
+    "pairs_usda_index": 6
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.015,
+    "pairs_usda_index": 10
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.015,
+    "pairs_usda_index": 11
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.01,
+    "pairs_usda_index": 12
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.02,
+    "pairs_usda_index": 13
+   }
+  ],
+  "note": "熟里脊 32% + 胡萝卜 12% + 木耳 10% + 笋 8% + 油 8% + 豆瓣酱（味噌+辣椒代）+ 糖醋各 3% + 酱油 2% + 淀粉 + 葱姜蒜",
+  "sources": "usda+cfct"
+ },
+ "麻婆豆腐|": {
+  "usda": [
+   {
+    "fdc_id": 172448,
+    "description": "Tofu, firm, prepared with calcium sulfate and magnesium chloride (nigari)",
+    "weight": 0.6
+   },
+   {
+    "fdc_id": 167903,
+    "description": "Pork, fresh, ground, cooked",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 172442,
+    "description": "Miso",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.198
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.06,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.005,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.015,
+    "pairs_usda_index": 7
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.008,
+    "pairs_usda_index": 8
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 9
+   }
+  ],
+  "note": "豆腐 60% + 熟肉末 7% + 油 6% + 豆瓣酱（味噌代）2% + 辣椒 + 盐 0.4% + 酱油 1% + 淀粉 1.5% + 汤汁",
+  "sources": "usda+cfct"
+ },
+ "红烧肉|": {
+  "usda": [
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 0.8,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 169070,
+    "description": "Alcoholic beverage, wine, cooking",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.057
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081105",
+    "foodName": "猪肉（肋条肉）",
+    "weight": 0.8,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.01,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 6
+   }
+  ],
+  "note": "五花肉 80% + 冰糖 5% + 酱油 4% + 料酒 2% + 油 1% + 葱姜 + 盐 0.3%",
+  "sources": "usda+cfct"
+ },
+ "糖醋里脊|": {
+  "usda": [
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 0.45,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.12
+   },
+   {
+    "fdc_id": 171287,
+    "description": "Egg, whole, raw, fresh",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 172237,
+    "description": "Vinegar, distilled",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 168556,
+    "description": "Catsup",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.137
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.12,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "111101x",
+    "foodName": "鸡蛋（代表值）",
+    "weight": 0.03,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.08,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "熟里脊 45% + 挂糊淀粉 12% + 蛋 3% + 吸油 8% + 糖 10% + 醋 4% + 番茄酱 4%",
+  "sources": "usda+cfct"
+ },
+ "青椒肉丝|": {
+  "usda": [
+   {
+    "fdc_id": 167904,
+    "description": "Pork, fresh, loin, tenderloin, separable lean and fat, cooked, broiled",
+    "weight": 0.3,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "1109": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     },
+     "2000": {
+      "fdc_id": 168250,
+      "description": "Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted"
+     }
+    }
+   },
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.065
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.006
+   },
+   {
+    "fdc_id": 169070,
+    "description": "Alcoholic beverage, wine, cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.084
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.065,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.01,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.005,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "熟里脊 30% + 青椒 50% + 油 6.5% + 酱油 2% + 淀粉 1% + 盐 0.6%",
+  "sources": "usda+cfct"
+ },
+ "回锅肉|": {
+  "usda": [
+   {
+    "fdc_id": 167812,
+    "description": "Pork, fresh, belly, raw",
+    "weight": 0.45,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 167810,
+      "description": "Pork, fresh, composite of trimmed leg, loin, shoulder, and spareribs, (includes cuts to be cured), separable lean and fat, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 167846,
+    "description": "Pork, fresh, shoulder, whole, separable lean only, cooked, roasted",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 172442,
+    "description": "Miso",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.096
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "081105",
+    "foodName": "猪肉（肋条肉）",
+    "weight": 0.45,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.05,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.04,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.005,
+    "pairs_usda_index": 6
+   }
+  ],
+  "note": "五花 45% + 熟瘦肉 10% + 青椒 20% + 蒜苗/葱 5% + 油 4% + 豆瓣酱（味噌代）3% + 糖 1% + 酱油 1.5%",
+  "sources": "usda+cfct"
+ },
+ "酸辣土豆丝|": {
+  "usda": [
+   {
+    "fdc_id": 170026,
+    "description": "Potatoes, flesh and skin, raw",
+    "weight": 0.82
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.045
+   },
+   {
+    "fdc_id": 172237,
+    "description": "Vinegar, distilled",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 170005,
+    "description": "Onions, spring or scallions (includes tops and bulb), raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.065
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "021101",
+    "foodName": "马铃薯［土豆、洋芋］",
+    "weight": 0.82,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.045,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.004,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "044205",
+    "foodName": "葱（小葱，鲜）",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.008,
+    "pairs_usda_index": 6
+   }
+  ],
+  "note": "土豆丝 82% + 油 4.5% + 醋 4% + 干辣椒 + 盐 0.8% + 葱蒜",
+  "sources": "usda+cfct"
+ },
+ "清炒时蔬|": {
+  "usda": [
+   {
+    "fdc_id": 170391,
+    "description": "Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt",
+    "weight": 0.55
+   },
+   {
+    "fdc_id": 168463,
+    "description": "Spinach, cooked, boiled, drained, without salt",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 169967,
+    "description": "Broccoli, cooked, boiled, drained, without salt",
+    "weight": 0.192
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.01
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.04,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   }
+  ],
+  "note": "青菜 55% + 菠菜 20% + 西兰花 19.2% + 油 4% + 盐 0.8% + 蒜",
+  "sources": "usda+cfct"
+ },
+ "地三鲜|": {
+  "usda": [
+   {
+    "fdc_id": 170026,
+    "description": "Potatoes, flesh and skin, raw",
+    "weight": 0.3
+   },
+   {
+    "fdc_id": 169229,
+    "description": "Eggplant, cooked, boiled, drained, without salt",
+    "weight": 0.35
+   },
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169230,
+    "description": "Garlic, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.045
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "021101",
+    "foodName": "马铃薯［土豆、洋芋］",
+    "weight": 0.3,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.1,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.01,
+    "pairs_usda_index": 6
+   },
+   {
+    "foodCode": "044101",
+    "foodName": "大蒜（白皮，鲜）［蒜头］",
+    "weight": 0.01,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "土豆 30% + 茄子 35% + 青椒 15% + 吸油 10% + 酱油 2% + 糖 + 淀粉 + 盐 0.5%",
+  "sources": "usda+cfct"
+ },
+ "水煮鱼|": {
+  "usda": [
+   {
+    "fdc_id": 174185,
+    "description": "Fish, carp, cooked, dry heat",
+    "weight": 0.18,
+    "nutrient_subs": {
+     "1114": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     },
+     "1109": {
+      "fdc_id": 171952,
+      "description": "Fish, carp, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 175177,
+    "description": "Fish, tilapia, cooked, dry heat",
+    "weight": 0.27
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.055
+   },
+   {
+    "fdc_id": 169137,
+    "description": "Mung beans, mature seeds, sprouted, cooked, boiled, drained, without salt",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 172442,
+    "description": "Miso",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.008
+   },
+   {
+    "fdc_id": 169698,
+    "description": "Cornstarch",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 172183,
+    "description": "Egg, white, raw, fresh",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.227
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.055,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   },
+   {
+    "foodCode": "022103",
+    "foodName": "玉米淀粉",
+    "weight": 0.01,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "熟鱼片 45% + 红油 5.5% + 豆芽 20% + 豆瓣酱（味噌代）2% + 干辣椒 1% + 盐 0.8% + 淀粉蛋清 + 汤",
+  "sources": "usda+cfct"
+ },
+ "红烧排骨|": {
+  "usda": [
+   {
+    "fdc_id": 167854,
+    "description": "Pork, fresh, spareribs, separable lean and fat, cooked, braised",
+    "weight": 0.6
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 169070,
+    "description": "Alcoholic beverage, wine, cooking",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.02
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.003
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.267
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.01,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.02,
+    "pairs_usda_index": 5
+   }
+  ],
+  "note": "熟排骨（去骨计）60% + 糖 4% + 酱油 4% + 料酒 2% + 油 1% + 姜葱 + 汤汁",
+  "sources": "usda+cfct"
+ },
+ "可乐鸡翅|": {
+  "usda": [
+   {
+    "fdc_id": 173631,
+    "description": "Chicken, broilers or fryers, wing, meat and skin, cooked, stewed",
+    "weight": 0.68
+   },
+   {
+    "fdc_id": 174852,
+    "description": "Beverages, carbonated, cola, regular",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 169231,
+    "description": "Ginger root, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.04
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.01,
+    "pairs_usda_index": 4
+   },
+   {
+    "foodCode": "047301",
+    "foodName": "姜（鲜）［黄姜］",
+    "weight": 0.01,
+    "pairs_usda_index": 5
+   }
+  ],
+  "note": "炖鸡翅 68% + 收汁可乐 20% + 糖 3% + 酱油 3% + 油 1% + 姜",
+  "sources": "usda+cfct"
+ },
+ "麻辣烫|": {
+  "usda": [
+   {
+    "fdc_id": 170391,
+    "description": "Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 170440,
+    "description": "Potatoes, boiled, cooked without skin, flesh, without salt",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 174290,
+    "description": "Tofu, extra firm, prepared with nigari",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 169382,
+    "description": "Mushrooms, enoki, raw",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 168457,
+    "description": "Seaweed, kelp, raw",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 170633,
+    "description": "Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0\" fat, all grades, cooked, roasted",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 168914,
+    "description": "Rice noodles, cooked",
+    "weight": 0.12
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 170189,
+    "description": "Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type)",
+    "weight": 0.015
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.385
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "031306",
+    "foodName": "豆腐（北豆腐）",
+    "weight": 0.08,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "051008",
+    "foodName": "金针菇（鲜）［智力菇］",
+    "weight": 0.05,
+    "pairs_usda_index": 3
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.03,
+    "pairs_usda_index": 7
+   }
+  ],
+  "note": "整碗含汤：青菜 15% + 土豆 8% + 豆腐 8% + 金针菇 5% + 海带 4% + 牛肉 4% + 粉 12% + 红油 3% + 麻酱 1.5% + 盐 1% + 汤",
+  "sources": "usda+cfct"
+ },
+ "黄焖鸡米饭|": {
+  "usda": [
+   {
+    "fdc_id": 169757,
+    "description": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 172853,
+    "description": "Chicken, broilers or fryers, dark meat, thigh, meat only, cooked, braised",
+    "weight": 0.22
+   },
+   {
+    "fdc_id": 169242,
+    "description": "Mushrooms, shiitake, raw",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 170428,
+    "description": "Peppers, sweet, green, cooked, boiled, drained, without salt",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 170440,
+    "description": "Potatoes, boiled, cooked without skin, flesh, without salt",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 0.025
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.004
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.066
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "012401x",
+    "foodName": "米饭（蒸，代表值）",
+    "weight": 0.5,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "051019",
+    "foodName": "香菇（鲜）［香蕈，冬菇］",
+    "weight": 0.05,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.03,
+    "pairs_usda_index": 5
+   }
+  ],
+  "note": "米饭 50% + 焖鸡腿肉 22% + 香菇 5% + 青椒 5% + 土豆 5% + 油 3% + 酱油 2.5% + 盐 0.4% + 汤汁",
+  "sources": "usda+cfct"
+ },
+ "蔬菜沙拉|": {
+  "usda": [
+   {
+    "fdc_id": 169249,
+    "description": "Lettuce, green leaf, raw",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 168409,
+    "description": "Cucumber, with peel, raw",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 170457,
+    "description": "Tomatoes, red, ripe, raw, year round average",
+    "weight": 0.2
+   },
+   {
+    "fdc_id": 170393,
+    "description": "Carrots, raw",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 169977,
+    "description": "Cabbage, red, raw",
+    "weight": 0.05
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "045333",
+    "foodName": "生菜［叶用莴苣］",
+    "weight": 0.5,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "043208",
+    "foodName": "黄瓜（鲜）［胡瓜］",
+    "weight": 0.2,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "043119",
+    "foodName": "番茄［西红柿］",
+    "weight": 0.2,
+    "pairs_usda_index": 2
+   },
+   {
+    "foodCode": "041201",
+    "foodName": "胡萝卜（红）［金笋，丁香萝卜］",
+    "weight": 0.05,
+    "pairs_usda_index": 3
+   }
+  ],
+  "note": "生菜 50% + 黄瓜 20% + 番茄 20% + 胡萝卜 5% + 紫甘蓝 5%（不含酱）",
+  "sources": "usda+cfct"
+ },
+ "凯撒沙拉|": {
+  "usda": [
+   {
+    "fdc_id": 169247,
+    "description": "Lettuce, cos or romaine, raw",
+    "weight": 0.6
+   },
+   {
+    "fdc_id": 169055,
+    "description": "Salad dressing, caesar dressing, regular",
+    "weight": 0.18
+   },
+   {
+    "fdc_id": 171247,
+    "description": "Cheese, parmesan, grated",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 172751,
+    "description": "Croutons, plain",
+    "weight": 0.07
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.1
+   }
+  ],
+  "cfct": [],
+  "note": "罗马生菜 60% + 凯撒酱 18% + 帕玛森 5% + 面包丁 7%",
+  "sources": "usda"
+ },
+ "汉堡|": {
+  "usda": [
+   {
+    "fdc_id": 170694,
+    "description": "Fast foods, hamburger; single, regular patty; with condiments",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "Fast foods, hamburger, single regular patty, with condiments",
+  "sources": "usda"
+ },
+ "炸鸡块|": {
+  "usda": [
+   {
+    "fdc_id": 170718,
+    "description": "Fast foods, chicken, breaded and fried, boneless pieces, plain",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "091303",
+    "foodName": "炸鸡块［肯德基］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "薯条|": {
+  "usda": [
+   {
+    "fdc_id": 170698,
+    "description": "Fast foods, potato, french fried in vegetable oil",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "披萨|": {
+  "usda": [
+   {
+    "fdc_id": 173292,
+    "description": "Fast Food, Pizza Chain, 14\" pizza, cheese topping, regular crust",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "寿司|": {
+  "usda": [
+   {
+    "fdc_id": 168932,
+    "description": "Rice, white, short-grain, cooked, unenriched",
+    "weight": 0.82,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 169757,
+      "description": "Rice, white, long-grain, regular, unenriched, cooked without salt"
+     },
+     "1109": {
+      "fdc_id": 169757,
+      "description": "Rice, white, long-grain, regular, unenriched, cooked without salt"
+     },
+     "1106": {
+      "fdc_id": 169757,
+      "description": "Rice, white, long-grain, regular, unenriched, cooked without salt"
+     },
+     "2000": {
+      "fdc_id": 169757,
+      "description": "Rice, white, long-grain, regular, unenriched, cooked without salt"
+     }
+    }
+   },
+   {
+    "fdc_id": 172237,
+    "description": "Vinegar, distilled",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.025
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.005
+   },
+   {
+    "fdc_id": 175167,
+    "description": "Fish, salmon, Atlantic, farmed, raw",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 168458,
+    "description": "Seaweed, laver, raw",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 168409,
+    "description": "Cucumber, with peel, raw",
+    "weight": 0.03
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "121228",
+    "foodName": "鲑鱼［大马哈鱼、三文鱼］",
+    "weight": 0.08,
+    "pairs_usda_index": 4
+   }
+  ],
+  "note": "寿司饭（短粒米饭 82% + 醋 3% + 糖 2.5% + 盐 0.5%）+ 三文鱼 8% + 海苔 1% + 黄瓜",
+  "sources": "usda+cfct"
+ },
+ "烤串|": {
+  "usda": [
+   {
+    "fdc_id": 174373,
+    "description": "Lamb, leg, whole (shank and sirloin), separable lean and fat, trimmed to 1/8\" fat, choice, cooked, roasted",
+    "weight": 0.94,
+    "nutrient_subs": {
+     "1109": {
+      "fdc_id": 174313,
+      "description": "Lamb, leg, whole (shank and sirloin), separable lean only, trimmed to 1/4\" fat, choice, raw"
+     }
+    }
+   },
+   {
+    "fdc_id": 170923,
+    "description": "Spices, cumin seed",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.02
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "083304",
+    "foodName": "羊肉串（烤）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "烤羊腿肉 94% + 孜然 1% + 辣椒面 1% + 盐 1% + 油 1%",
+  "sources": "usda+cfct"
+ },
+ "可乐|": {
+  "usda": [
+   {
+    "fdc_id": 174852,
+    "description": "Beverages, carbonated, cola, regular",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "无糖可乐|": {
+  "usda": [
+   {
+    "fdc_id": 174850,
+    "description": "Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, without caffeine",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "橙汁|": {
+  "usda": [
+   {
+    "fdc_id": 169100,
+    "description": "Orange juice, chilled, includes from concentrate",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "奶茶|": {
+  "usda": [
+   {
+    "fdc_id": 173227,
+    "description": "Beverages, tea, black, brewed, prepared with tap water",
+    "weight": 0.58
+   },
+   {
+    "fdc_id": 171265,
+    "description": "Milk, whole, 3.25% milkfat, with added vitamin D",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 170859,
+    "description": "Cream, fluid, heavy whipping",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 0.08
+   },
+   {
+    "fdc_id": 169717,
+    "description": "Tapioca, pearl, dry",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.11
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "101101x",
+    "foodName": "纯牛奶（代表值，全脂）",
+    "weight": 0.15,
+    "pairs_usda_index": 1
+   }
+  ],
+  "note": "红茶 58% + 全脂奶 15% + 奶油 4%（代奶精）+ 糖 8% + 珍珠（干木薯粉 4%）+ 水",
+  "sources": "usda+cfct"
+ },
+ "美式咖啡|": {
+  "usda": [
+   {
+    "fdc_id": 171890,
+    "description": "Beverages, coffee, brewed, prepared with tap water",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "拿铁|": {
+  "usda": [
+   {
+    "fdc_id": 171265,
+    "description": "Milk, whole, 3.25% milkfat, with added vitamin D",
+    "weight": 0.8
+   },
+   {
+    "fdc_id": 171891,
+    "description": "Beverages, coffee, brewed, espresso, restaurant-prepared",
+    "weight": 0.2
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "101101x",
+    "foodName": "纯牛奶（代表值，全脂）",
+    "weight": 0.8,
+    "pairs_usda_index": 0
+   }
+  ],
+  "note": "全脂奶 80% + 浓缩咖啡 20%",
+  "sources": "usda+cfct"
+ },
+ "啤酒|": {
+  "usda": [
+   {
+    "fdc_id": 168746,
+    "description": "Alcoholic beverage, beer, regular, all",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 168749,
+    "description": "Alcoholic beverage, beer, light",
+    "weight": 0.5
+   }
+  ],
+  "cfct": [],
+  "note": "普通啤酒 50% + 淡啤 50%，拟合中国淡色拉格（约 32 kcal）",
+  "sources": "usda"
+ },
+ "红酒|": {
+  "usda": [
+   {
+    "fdc_id": 173190,
+    "description": "Alcoholic beverage, wine, table, red",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "白酒|": {
+  "usda": [
+   {
+    "fdc_id": 173664,
+    "description": "Alcoholic beverage, distilled, all (gin, rum, vodka, whiskey) 100 proof",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "100 proof（50% vol）蒸馏酒",
+  "sources": "usda"
+ },
+ "薯片|": {
+  "usda": [
+   {
+    "fdc_id": 169677,
+    "description": "Snacks, potato chips, plain, salted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "饼干|": {
+  "usda": [
+   {
+    "fdc_id": 172746,
+    "description": "Crackers, saltines (includes oyster, soda, soup)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "saltine crackers",
+  "sources": "usda"
+ },
+ "黑巧克力|": {
+  "usda": [
+   {
+    "fdc_id": 170273,
+    "description": "Chocolate, dark, 70-85% cacao solids",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蛋糕|": {
+  "usda": [
+   {
+    "fdc_id": 174945,
+    "description": "Cake, yellow, commercially prepared, with vanilla frosting",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "yellow cake with vanilla frosting",
+  "sources": "usda"
+ },
+ "冰淇淋|": {
+  "usda": [
+   {
+    "fdc_id": 167575,
+    "description": "Ice creams, vanilla",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "花生|": {
+  "usda": [
+   {
+    "fdc_id": 174262,
+    "description": "Peanuts, all types, dry-roasted, with salt",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "072005",
+    "foodName": "花生仁（炒）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "炒花生米（加盐），USDA dry-roasted with salt",
+  "sources": "usda+cfct"
+ },
+ "核桃|": {
+  "usda": [
+   {
+    "fdc_id": 170187,
+    "description": "Nuts, walnuts, english",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "071004",
+    "foodName": "核桃（干）［胡桃］",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "杏仁|": {
+  "usda": [
+   {
+    "fdc_id": 170567,
+    "description": "Nuts, almonds",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "071014",
+    "foodName": "杏仁",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "混合坚果|": {
+  "usda": [
+   {
+    "fdc_id": 170585,
+    "description": "Nuts, mixed nuts, dry roasted, with peanuts, without salt added",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蛋白棒|": {
+  "usda": [
+   {
+    "fdc_id": 173158,
+    "description": "Formulated Bar, SOUTH BEACH protein bar",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "食用油|": {
+  "usda": [
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "大豆油",
+  "sources": "usda+cfct"
+ },
+ "黄油|": {
+  "usda": [
+   {
+    "fdc_id": 173410,
+    "description": "Butter, salted",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "白糖|": {
+  "usda": [
+   {
+    "fdc_id": 169655,
+    "description": "Sugars, granulated",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蜂蜜|": {
+  "usda": [
+   {
+    "fdc_id": 169640,
+    "description": "Honey",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "酱油|": {
+  "usda": [
+   {
+    "fdc_id": 174277,
+    "description": "Soy sauce made from soy and wheat (shoyu)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蚝油|": {
+  "usda": [
+   {
+    "fdc_id": 174529,
+    "description": "Sauce, oyster, ready-to-serve",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "料酒|": {
+  "usda": [
+   {
+    "fdc_id": 169070,
+    "description": "Alcoholic beverage, wine, cooking",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "USDA cooking wine（含盐）",
+  "sources": "usda"
+ },
+ "沙拉酱|": {
+  "usda": [
+   {
+    "fdc_id": 171009,
+    "description": "Salad dressing, mayonnaise, regular",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "芝麻酱|": {
+  "usda": [
+   {
+    "fdc_id": 170189,
+    "description": "Seeds, sesame butter, tahini, from roasted and toasted kernels (most common type)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "花生酱|": {
+  "usda": [
+   {
+    "fdc_id": 174266,
+    "description": "Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "番茄酱|": {
+  "usda": [
+   {
+    "fdc_id": 168556,
+    "description": "Catsup",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "豆瓣酱|": {
+  "usda": [
+   {
+    "fdc_id": 172442,
+    "description": "Miso",
+    "weight": 0.8
+   },
+   {
+    "fdc_id": 170932,
+    "description": "Spices, pepper, red or cayenne",
+    "weight": 0.05
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.06
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "043108",
+    "foodName": "辣椒（红，尖，干）",
+    "weight": 0.05,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "192004",
+    "foodName": "豆油",
+    "weight": 0.03,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "SR Legacy 无蚕豆辣酱：味噌 80% + 辣椒粉 5% + 油 3% + 盐 6%",
+  "sources": "usda+cfct"
+ },
+ "盐|": {
+  "usda": [
+   {
+    "fdc_id": 173468,
+    "description": "Salt, table",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "贝果|": {
+  "usda": [
+   {
+    "fdc_id": 174899,
+    "description": "Bagels, plain, enriched, with calcium propionate (includes onion, poppy, sesame)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "英式松饼|": {
+  "usda": [
+   {
+    "fdc_id": 175063,
+    "description": "English muffins, plain, enriched, without calcium propionate(includes sourdough)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "美式松饼|": {
+  "usda": [
+   {
+    "fdc_id": 175009,
+    "description": "Pancakes, plain, prepared from recipe",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 172771,
+      "description": "Pancakes plain, frozen, ready-to-heat (includes buttermilk)"
+     },
+     "2000": {
+      "fdc_id": 172771,
+      "description": "Pancakes plain, frozen, ready-to-heat (includes buttermilk)"
+     },
+     "1109": {
+      "fdc_id": 172771,
+      "description": "Pancakes plain, frozen, ready-to-heat (includes buttermilk)"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "华夫饼|": {
+  "usda": [
+   {
+    "fdc_id": 175039,
+    "description": "Waffles, plain, prepared from recipe",
+    "weight": 1.0,
+    "nutrient_subs": {
+     "1079": {
+      "fdc_id": 175038,
+      "description": "Waffles, plain, frozen, ready-to-heat"
+     },
+     "2000": {
+      "fdc_id": 175038,
+      "description": "Waffles, plain, frozen, ready-to-heat"
+     },
+     "1109": {
+      "fdc_id": 175038,
+      "description": "Waffles, plain, frozen, ready-to-heat"
+     }
+    }
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "甜甜圈|": {
+  "usda": [
+   {
+    "fdc_id": 172758,
+    "description": "Doughnuts, yeast-leavened, glazed, enriched (includes honey buns)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蓝莓玛芬|": {
+  "usda": [
+   {
+    "fdc_id": 172765,
+    "description": "Muffins, blueberry, commercially prepared (Includes mini-muffins)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "即食谷物麦片|": {
+  "usda": [
+   {
+    "fdc_id": 173884,
+    "description": "Cereals ready-to-eat, GENERAL MILLS, CHEERIOS",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "格兰诺拉|": {
+  "usda": [
+   {
+    "fdc_id": 171646,
+    "description": "Cereals ready-to-eat, granola, homemade",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "花生酱果酱三明治|": {
+  "usda": [
+   {
+    "fdc_id": 174924,
+    "description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+    "weight": 0.55
+   },
+   {
+    "fdc_id": 174266,
+    "description": "Peanut butter, smooth style, with salt (Includes foods for USDA's Food Distribution Program)",
+    "weight": 0.25
+   },
+   {
+    "fdc_id": 169641,
+    "description": "Jams and preserves",
+    "weight": 0.2
+   }
+  ],
+  "cfct": [],
+  "note": "白面包 55% + 花生酱 25% + 果酱 20%",
+  "sources": "usda"
+ },
+ "火鸡胸肉片|": {
+  "usda": [
+   {
+    "fdc_id": 172941,
+    "description": "Turkey breast, sliced, prepackaged",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉饼|80/20·生": {
+  "usda": [
+   {
+    "fdc_id": 174036,
+    "description": "Beef, ground, 80% lean meat / 20% fat, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉饼|80/20·熟": {
+  "usda": [
+   {
+    "fdc_id": 171797,
+    "description": "Beef, ground, 80% lean meat / 20% fat, patty, cooked, broiled",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉饼|90/10·生": {
+  "usda": [
+   {
+    "fdc_id": 174030,
+    "description": "Beef, ground, 90% lean meat / 10% fat, raw",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉饼|90/10·熟": {
+  "usda": [
+   {
+    "fdc_id": 174031,
+    "description": "Beef, ground, 90% lean meat / 10% fat, patty, cooked, broiled",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "墨西哥卷饼|": {
+  "usda": [
+   {
+    "fdc_id": 175037,
+    "description": "Tortillas, ready-to-bake or -fry, flour, refrigerated",
+    "weight": 0.3
+   },
+   {
+    "fdc_id": 169757,
+    "description": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 175200,
+    "description": "Beans, pinto, mature seeds, cooked, boiled, without salt",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 171799,
+    "description": "Beef, ground, 80% lean meat / 20% fat, crumbles, cooked, pan-browned",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 173414,
+    "description": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 171257,
+    "description": "Cream, sour, cultured",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 174524,
+    "description": "Sauce, salsa, ready-to-serve",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 169247,
+    "description": "Lettuce, cos or romaine, raw",
+    "weight": 0.05
+   }
+  ],
+  "cfct": [],
+  "note": "面饼 30% + 米饭 15% + 斑豆 15% + 牛肉末 15% + 切达 6% + 酸奶油 4% + 莎莎酱 10% + 生菜 5%",
+  "sources": "usda"
+ },
+ "塔可|": {
+  "usda": [
+   {
+    "fdc_id": 170689,
+    "description": "Fast foods, taco with beef, cheese and lettuce, hard shell",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "面粉玉米饼|": {
+  "usda": [
+   {
+    "fdc_id": 175037,
+    "description": "Tortillas, ready-to-bake or -fry, flour, refrigerated",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "芝士通心粉|": {
+  "usda": [
+   {
+    "fdc_id": 169770,
+    "description": "Macaroni and cheese, box mix with cheese sauce, prepared",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "热狗|": {
+  "usda": [
+   {
+    "fdc_id": 174614,
+    "description": "Frankfurter, beef, heated",
+    "weight": 0.43
+   },
+   {
+    "fdc_id": 172796,
+    "description": "Rolls, hamburger or hotdog, plain",
+    "weight": 0.5
+   },
+   {
+    "fdc_id": 168556,
+    "description": "Catsup",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 172234,
+    "description": "Mustard, prepared, yellow",
+    "weight": 0.03
+   }
+  ],
+  "cfct": [],
+  "note": "牛肉热狗肠 43% + 面包 50% + 番茄酱 4% + 芥末酱 3%",
+  "sources": "usda"
+ },
+ "火鸡三明治|": {
+  "usda": [
+   {
+    "fdc_id": 174924,
+    "description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+    "weight": 0.4
+   },
+   {
+    "fdc_id": 172941,
+    "description": "Turkey breast, sliced, prepackaged",
+    "weight": 0.3
+   },
+   {
+    "fdc_id": 173414,
+    "description": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+    "weight": 0.06
+   },
+   {
+    "fdc_id": 171009,
+    "description": "Salad dressing, mayonnaise, regular",
+    "weight": 0.04
+   },
+   {
+    "fdc_id": 169247,
+    "description": "Lettuce, cos or romaine, raw",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 170457,
+    "description": "Tomatoes, red, ripe, raw, year round average",
+    "weight": 0.1
+   }
+  ],
+  "cfct": [],
+  "note": "白面包 40% + 火鸡片 30% + 切达 6% + 蛋黄酱 4% + 生菜 10% + 番茄 10%",
+  "sources": "usda"
+ },
+ "藜麦|熟": {
+  "usda": [
+   {
+    "fdc_id": 168917,
+    "description": "Quinoa, cooked",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "藜麦|生": {
+  "usda": [
+   {
+    "fdc_id": 168874,
+    "description": "Quinoa, uncooked",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "燕麦奶|": {
+  "usda": [
+   {
+    "fdc_id": 173904,
+    "description": "Cereals, oats, regular and quick, not fortified, dry",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 171411,
+    "description": "Oil, soybean, salad or cooking",
+    "weight": 0.01
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.89
+   }
+  ],
+  "cfct": [],
+  "note": "燕麦 10% + 油 1% + 水；未计商业产品的钙/维 D/B12 强化",
+  "sources": "usda"
+ },
+ "杏仁奶（无糖）|": {
+  "usda": [
+   {
+    "fdc_id": 174832,
+    "description": "Beverages, almond milk, unsweetened, shelf stable",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "切达奶酪|": {
+  "usda": [
+   {
+    "fdc_id": 173414,
+    "description": "Cheese, cheddar (Includes foods for USDA's Food Distribution Program)",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "104005",
+    "foodName": "乳酪（契达干酪，普通）",
+    "weight": 1.0,
+    "pairs_usda_index": null
+   }
+  ],
+  "note": "",
+  "sources": "usda+cfct"
+ },
+ "奶酪棒|": {
+  "usda": [
+   {
+    "fdc_id": 170847,
+    "description": "Cheese, mozzarella, part skim milk",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "牛肉干|": {
+  "usda": [
+   {
+    "fdc_id": 167536,
+    "description": "Snacks, beef jerky, chopped and formed",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "蛋白奶昔（即饮）|": {
+  "usda": [
+   {
+    "fdc_id": 173180,
+    "description": "Beverages, Protein powder whey based",
+    "weight": 0.11
+   },
+   {
+    "fdc_id": 171269,
+    "description": "Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.79
+   }
+  ],
+  "cfct": [],
+  "note": "乳清蛋白粉 11% + 脱脂奶 10% + 水；未计商业产品的维生素矿物质强化",
+  "sources": "usda"
+ },
+ "芝士蛋糕|": {
+  "usda": [
+   {
+    "fdc_id": 172711,
+    "description": "Cake, cheesecake, commercially prepared",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "爆米花|无油": {
+  "usda": [
+   {
+    "fdc_id": 167959,
+    "description": "Snacks, popcorn, air-popped",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "爆米花|黄油微波": {
+  "usda": [
+   {
+    "fdc_id": 173141,
+    "description": "Popcorn, microwave, regular (butter) flavor, made with palm oil",
+    "weight": 1.0
+   }
+  ],
+  "cfct": [],
+  "note": "",
+  "sources": "usda"
+ },
+ "水果冰沙|": {
+  "usda": [
+   {
+    "fdc_id": 173944,
+    "description": "Bananas, raw",
+    "weight": 0.3
+   },
+   {
+    "fdc_id": 167762,
+    "description": "Strawberries, raw",
+    "weight": 0.25
+   },
+   {
+    "fdc_id": 169910,
+    "description": "Mangos, raw",
+    "weight": 0.15
+   },
+   {
+    "fdc_id": 169100,
+    "description": "Orange juice, chilled, includes from concentrate",
+    "weight": 0.3
+   }
+  ],
+  "cfct": [
+   {
+    "foodCode": "065033",
+    "foodName": "香蕉［甘蕉］",
+    "weight": 0.3,
+    "pairs_usda_index": 0
+   },
+   {
+    "foodCode": "063910",
+    "foodName": "草莓［洋莓，凤阳草莓］",
+    "weight": 0.25,
+    "pairs_usda_index": 1
+   },
+   {
+    "foodCode": "065026",
+    "foodName": "芒果（大头）",
+    "weight": 0.15,
+    "pairs_usda_index": 2
+   }
+  ],
+  "note": "香蕉 30% + 草莓 25% + 芒果 15% + 橙汁 30%",
+  "sources": "usda+cfct"
+ },
+ "鸡肉凯撒卷|": {
+  "usda": [
+   {
+    "fdc_id": 175037,
+    "description": "Tortillas, ready-to-bake or -fry, flour, refrigerated",
+    "weight": 0.35
+   },
+   {
+    "fdc_id": 171477,
+    "description": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+    "weight": 0.25
+   },
+   {
+    "fdc_id": 169247,
+    "description": "Lettuce, cos or romaine, raw",
+    "weight": 0.18
+   },
+   {
+    "fdc_id": 169055,
+    "description": "Salad dressing, caesar dressing, regular",
+    "weight": 0.1
+   },
+   {
+    "fdc_id": 171247,
+    "description": "Cheese, parmesan, grated",
+    "weight": 0.03
+   },
+   {
+    "fdc_id": 173647,
+    "description": "Beverages, water, tap, drinking",
+    "weight": 0.09
+   }
+  ],
+  "cfct": [],
+  "note": "面饼 35% + 烤鸡胸 25% + 生菜 18% + 凯撒酱 10% + 帕玛森 3%",
+  "sources": "usda"
+ }
+}

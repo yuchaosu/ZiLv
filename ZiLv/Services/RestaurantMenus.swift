@@ -61,7 +61,10 @@ struct RestaurantItem: Codable, Identifiable, Hashable {
 
     func ingredient(restaurant: RestaurantMenu, servings: Double) -> Ingredient {
         Ingredient(name: "\(restaurant.name) \(name)", variant: "", amount: servings, unit: "份",
-                   unitGrams: gramsPerServing, per100: per100, source: .database)
+                   unitGrams: gramsPerServing, per100: per100, source: .database,
+                   extras: Micros.partial([(.sugar, extras.sugar), (.sodium, extras.sodiumMg),
+                                           (.saturatedFat, extras.saturatedFat), (.cholesterol, extras.cholesterolMg),
+                                           (.fiber, extras.fiber)]))
     }
 }
 

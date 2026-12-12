@@ -22,13 +22,15 @@ final class PhoneSessionBridge {
         list.map { e in
             WatchFinishedExercise(id: e.id, name: e.name, recordType: WatchRecordType(rawValue: e.recordType.rawValue) ?? .weightReps,
                                   restSeconds: e.restSeconds, sets: e.sets.map(WatchPayloadMapper.dto),
-                                  scheme: e.scheme == .straight ? nil : e.scheme)
+                                  scheme: e.scheme == .straight ? nil : e.scheme,
+                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit)
         }
     }
 
     /// 手表发来的整份训练 → iPhone 的动作列表（尽量保留原动作的 MET、肌群、备注）
     static func sessionExercises(_ list: [WatchFinishedExercise], existing: [SessionExercise]) -> [SessionExercise] {
         list.map { w in
+            w.rememberUnits()
             var base: SessionExercise
             if let old = existing.first(where: { $0.id == w.id }) ?? existing.first(where: { $0.name == w.name }) {
                 base = old
@@ -41,6 +43,8 @@ final class PhoneSessionBridge {
             base.name = w.name
             base.restSeconds = w.restSeconds
             base.scheme = w.scheme ?? .straight
+            if let u = w.durationUnit { base.durationUnitRaw = u.rawValue }
+            if let u = w.distanceUnit { base.distanceUnitRaw = u.rawValue }
             base.sets = w.sets.map { d in
                 WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight, reps: d.reps,
                            seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir)

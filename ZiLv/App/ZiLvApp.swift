@@ -29,6 +29,8 @@ struct ZiLvApp: App {
                 // 日期、星期等统一按简体中文格式显示
                 .environment(\.locale, Locale(identifier: "zh_CN"))
                 .task {
+                    // 自制菜谱旧数据按份 → 按克（只执行一次）
+                    RecipeBatch.migrateToGrams(container.mainContext)
                     WatchSync.shared.activate(container: container)
                     PhoneSessionBridge.shared.container = container
                     #if DEBUG
@@ -43,6 +45,10 @@ struct ZiLvApp: App {
         .onChange(of: scenePhase) { _, phase in
             // 回到前台时把最新计划和上次成绩推送到手表
             if phase == .active {
+                // 上次训练结束时 App 被关掉等情况留下的锁屏实时活动
+                let training = ((try? container.mainContext.fetchCount(
+                    FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.endedAt == nil }))) ?? 0) > 0
+                LiveActivityManager.endOrphans(trainingInProgress: training)
                 WatchSync.shared.pushPlan(context: container.mainContext)
                 // 预测会随时间和记录变化：每次回到前台重新排定经期提醒
                 Task {
@@ -192,13 +198,17 @@ private struct DebugScreen: ViewModifier {
                 if let r = recipes.first {
                     NavigationStack { BatchEditorView(mode: .newBatch(r), meal: .dinner, date: .now) {} }
                 }
+            case "eatbatch":
+                if let b = recipes.first?.sortedBatches.first {
+                    EatFromBatchView(batch: b, meal: .dinner, date: .now) {}
+                }
             case "cycle":
                 NavigationStack { CycleHomeView() }
             case "label":
                 CustomFoodFormView(prefill: LabelReading(
                     name: "全麦苏打饼干", brand: "示例",
                     per100: Per100(kcal: 433, protein: 9, carbs: 68, fat: 14), sugar: 6.5, sodiumMg: 720,
-                    servingGrams: 30)) { _ in }
+                    servingGrams: 30, basis: "每份 30克")) { _ in }
             case "restaurant":
                 if let r = RestaurantMenus.all.first(where: { $0.id == (UserDefaults.standard.string(forKey: "debugRestaurant") ?? "popeyes") }) {
                     NavigationStack { RestaurantMenuView(restaurant: r, meal: .lunch, date: .now) {} }

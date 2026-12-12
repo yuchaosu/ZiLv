@@ -29,6 +29,8 @@ enum WatchPayloadMapper {
             restSeconds: strengthLike ? (pe.restSeconds > 0 ? pe.restSeconds : defaultRest) : 0,
             met: pe.met,
             isStrength: ex.isStrength,
+            durationUnit: TimingUnitPrefs.duration(for: ex.name, cardio: ex.category == .cardio || ex.recordType == .distanceTime),
+            distanceUnit: TimingUnitPrefs.distance(for: ex.name),
             weightStep: [.dumbbell, .kettlebell].contains(ex.equipment) ? 1 : 2.5,
             scheme: pe.scheme == .straight ? nil : pe.scheme,
             healthActivityRaw: ex.healthType.rawValue,

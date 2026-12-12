@@ -79,7 +79,8 @@ final class WatchStore {
         let previous = plan?.previousSets ?? [:]
         let exercises = day.exercises.map {
             WatchFinishedExercise(name: $0.name, recordType: $0.recordType, restSeconds: $0.restSeconds,
-                                  sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme)
+                                  sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
+                                  durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit)
         }
         var list = exercises
         if plan?.deload == true {
@@ -481,7 +482,8 @@ final class WatchStore {
         case .addExercise(let pe, let prev):
             update { t in
                 t.exercises.append(WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds,
-                                                         sets: pe.initialSets(previous: prev)))
+                                                         sets: pe.initialSets(previous: prev),
+                                                         durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit))
                 if t.plan.count == t.exercises.count - 1 { t.plan.append(pe) }
                 t.previousSets[pe.name] = prev
             }

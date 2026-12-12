@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "2"
 targets:
   ZiLv:
     type: application
@@ -28,6 +28,8 @@ targets:
     info:
       path: ZiLv/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 紫律
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
@@ -63,6 +65,8 @@ targets:
     info:
       path: ZiLvWatch/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 紫律
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.ycsu.ZiLv
@@ -86,6 +90,8 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 紫律
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -108,6 +114,8 @@ targets:
     info:
       path: WatchWidgets/Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDisplayName: 紫律
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

@@ -187,6 +187,14 @@ struct FoodPickerView: View {
 }
 
 /// 手动新建/编辑自建食物（每 100 g 营养）
+private extension Binding where Value == Double {
+    /// 每 100 g ↔ 显示基准（每份）。负数表示"未知"，原样保留
+    func scaled(_ k: Double) -> Binding<Double> {
+        Binding(get: { wrappedValue < 0 ? wrappedValue : wrappedValue * k },
+                set: { wrappedValue = $0 < 0 ? $0 : $0 / Swift.max(k, 0.0001) })
+    }
+}
+
 struct CustomFoodFormView: View {
     var initialName: String = ""
     var existing: CustomFood?
@@ -206,6 +214,30 @@ struct CustomFoodFormView: View {
     @State private var unit = "份"
     @State private var unitGrams: Double = 100
     @State private var extras = NutrientExtras()
+    /// 营养数值按"每份"录入/显示（和包装标签一致），内部仍存每 100 g
+    @State private var byServing = false
+
+    /// 按每份录入时改份量克数：标签上的数不变（多半是克数识别错了），换算回每 100 g
+    @State private var lastGrams: Double = 100
+    private var gramsBinding: Binding<Double> {
+        Binding(get: { unitGrams }, set: { new in
+            unitGrams = new
+            // 换算系数与显示用同一个下限（factor 里的 max(unitGrams, 1)），清空再填回不会错位
+            let old = max(lastGrams, 1), cur = max(new, 1)
+            // 只在核对识别结果时保持"标签上的数"不变；编辑已有 / 手动建的食物时改份量不动营养数据
+            if byServing, prefill != nil, existing == nil, cur != old {
+                let k = old / cur
+                func r(_ v: inout Double) { if v >= 0 { v *= k } }
+                r(&kcal); r(&protein); r(&carbs); r(&fat); r(&sugar); r(&sodium)
+                r(&extras.saturatedFat); r(&extras.transFat); r(&extras.cholesterolMg); r(&extras.fiber); r(&extras.addedSugar)
+            }
+            lastGrams = new
+        })
+    }
+
+    private var unitName: String { unit.isEmpty ? "份" : unit }
+    private var factor: Double { byServing ? max(unitGrams, 1) / 100 : 1 }
+    private var basisTitle: String { byServing ? "每\(unitName)（\(Int(unitGrams)) g）" : "每 100 g / 100 mL" }
 
     var body: some View {
         NavigationStack {
@@ -216,28 +248,34 @@ struct CustomFoodFormView: View {
                     TextField("状态（可选，如：熟、即食）", text: $variant)
                 }
                 Section {
-                    num("热量（千卡）", $kcal)
-                    num("蛋白质（g）", $protein)
-                    num("碳水（g）", $carbs)
-                    num("脂肪（g）", $fat)
-                    num("糖（g，可选）", $sugar, optional: true)
-                    num("钠（mg，可选）", $sodium, optional: true)
-                } header: { Text("每 100 g / 100 mL") } footer: {
-                    Text("成分表只有千焦时：千卡 = 千焦 ÷ 4.184。")
+                    TextField("单位（如：根、袋、瓶）", text: $unit)
+                    num("1 \(unitName) = 克", gramsBinding)
+                    Picker("营养数值按", selection: $byServing) {
+                        Text("每 100 g").tag(false)
+                        Text("每\(unitName)").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("份量") } footer: {
+                    Text("按包装上标注的基准填写，方便逐行核对；App 会自动换算成每 100 g 保存。")
                 }
                 Section {
-                    num("饱和脂肪（g）", $extras.saturatedFat, optional: true)
-                    num("反式脂肪（g）", $extras.transFat, optional: true)
-                    num("胆固醇（mg）", $extras.cholesterolMg, optional: true)
-                    num("膳食纤维（g）", $extras.fiber, optional: true)
-                    num("添加糖（g）", $extras.addedSugar, optional: true)
-                } header: { Text("更多营养素（每 100 g，可选）") } footer: {
-                    Text("用于美国 FDA %DV 分析；美国标签按每份标注，请先换算或直接拍照识别。")
+                    num("能量（千焦）", Binding(get: { kcal * 4.184 }, set: { kcal = $0 / 4.184 }).scaled(factor))
+                    num("热量（千卡）", $kcal.scaled(factor))
+                    num("蛋白质（g）", $protein.scaled(factor))
+                    num("碳水（g）", $carbs.scaled(factor))
+                    num("脂肪（g）", $fat.scaled(factor))
+                    num("糖（g，可选）", $sugar.scaled(factor), optional: true)
+                    num("钠（mg，可选）", $sodium.scaled(factor), optional: true)
+                } header: { Text(basisTitle) } footer: {
+                    Text("千焦和千卡填一个即可，另一个自动换算（1 千卡 = 4.184 千焦）。")
                 }
-                Section("份量") {
-                    TextField("单位（如：根、袋、瓶）", text: $unit)
-                    num("1 \(unit.isEmpty ? "份" : unit) = 克", $unitGrams)
-                }
+                Section {
+                    num("饱和脂肪（g）", $extras.saturatedFat.scaled(factor), optional: true)
+                    num("反式脂肪（g）", $extras.transFat.scaled(factor), optional: true)
+                    num("胆固醇（mg）", $extras.cholesterolMg.scaled(factor), optional: true)
+                    num("膳食纤维（g）", $extras.fiber.scaled(factor), optional: true)
+                    num("添加糖（g）", $extras.addedSugar.scaled(factor), optional: true)
+                } header: { Text("更多营养素（\(basisTitle)，可选）") }
                 if kcal > 0 {
                     Section("成分分析") {
                         LabelAnalysisView(per100: Per100(kcal: kcal, protein: protein, carbs: carbs, fat: fat),
@@ -269,7 +307,7 @@ struct CustomFoodFormView: View {
             TextField(optional ? "未知" : "0",
                       value: Binding(get: { optional && v.wrappedValue < 0 ? nil : v.wrappedValue },
                                      set: { v.wrappedValue = $0 ?? (optional ? -1 : 0) }),
-                      format: .number)
+                      format: .number.precision(.fractionLength(0...1)))
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
         }
@@ -287,9 +325,12 @@ struct CustomFoodFormView: View {
             sodium = r.sodiumMg ?? -1; sugar = r.sugar ?? -1
             extras = r.extras
             if let s = r.servingGrams { unitGrams = s; unit = "份" }
+            // 标签按每份标注：表单也按每份显示，数字和包装上一致
+            byServing = r.isPerServing
         } else {
             name = initialName
         }
+        lastGrams = unitGrams
     }
 
     private func save() {
@@ -298,7 +339,7 @@ struct CustomFoodFormView: View {
         if let e = existing {
             food = e
             e.name = name; e.brand = brand; e.variant = variant; e.kcal = kcal; e.protein = protein
-            e.carbs = carbs; e.fat = fat; e.sodiumMg = sodium; e.sugar = sugar; e.unit = unit; e.unitGrams = unitGrams
+            e.carbs = carbs; e.fat = fat; e.sodiumMg = sodium; e.sugar = sugar; e.unit = unit; e.unitGrams = max(unitGrams, 1)
             e.saturatedFat = extras.saturatedFat; e.transFat = extras.transFat; e.cholesterolMg = extras.cholesterolMg
             e.fiber = extras.fiber; e.addedSugar = extras.addedSugar
         } else {

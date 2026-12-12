@@ -47,10 +47,21 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
         switch type {
         case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
-        case .time: return "\(Int(seconds))秒"
+        case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime:
             let min = "\(Int((seconds / 60).rounded()))分"
             return distanceKm > 0 ? "\(distanceKm.watchClean)km/" + min : min
+        }
+    }
+
+    /// 按指定单位的简短描述
+    func summary(_ type: WatchRecordType, duration: DurationUnit, distance: DistanceUnit) -> String {
+        switch type {
+        case .time: return duration.text(seconds)
+        case .distanceTime:
+            let t = duration.text(seconds)
+            return distanceKm > 0 ? distance.text(distanceKm) + "/" + t : t
+        default: return summary(type)
         }
     }
 }
@@ -69,6 +80,9 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var restSeconds: Int
     var met: Double
     var isStrength: Bool
+    /// 计时 / 距离的显示单位（iPhone 上为这个动作选的；旧数据为空 = 按默认）
+    var durationUnit: DurationUnit? = nil
+    var distanceUnit: DistanceUnit? = nil
     /// 加减重量的步长（哑铃/壶铃 1kg，其余 2.5kg）
     var weightStep: Double = 2.5
     /// 训练方式（旧数据没有 = 常规组）
@@ -179,6 +193,8 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var restSeconds: Int
     var sets: [WatchSetDTO]
     var scheme: TrainingScheme? = nil
+    var durationUnit: DurationUnit? = nil
+    var distanceUnit: DistanceUnit? = nil
 
     var doneSets: [WatchSetDTO] { sets.filter(\.done) }
     var volume: Double { sets.reduce(0) { $0 + $1.volume } }
@@ -339,7 +355,8 @@ enum TrainingEdits {
         var newSets = pe.initialSets(previous: previous)
         if newSets.count > remaining { newSets = Array(newSets.prefix(remaining)) }
         while newSets.count < remaining { var s = newSets.last ?? WatchSetDTO(); s.id = UUID(); s.done = false; newSets.append(s) }
-        let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets)
+        let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets,
+                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit)
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)

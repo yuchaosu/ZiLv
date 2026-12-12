@@ -9,6 +9,7 @@ struct ProfileView: View {
     @AppStorage(WeightUnit.defaultsKey) private var weightUnitRaw = WeightUnit.kg.rawValue
     @AppStorage(WeightTrend.adaptiveKey) private var adaptiveTDEE = false
     @AppStorage(ProteinPlan.reminderKey) private var proteinReminder = false
+    @AppStorage(ActivityEnergy.enabledKey) private var countsEveryday = true
     @Query(sort: \FoodEntry.date) private var allFoods: [FoodEntry]
     @Query(sort: \WorkoutRecord.date) private var allWorkouts: [WorkoutRecord]
 
@@ -155,6 +156,16 @@ struct ProfileView: View {
                     }
                     .disabled(syncing)
                     if let syncResult { Text(syncResult).font(.footnote).foregroundStyle(.secondary) }
+                    Toggle(isOn: $countsEveryday) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("日常活动计入预算")
+                            Text(adaptiveTDEE
+                                 ? "已按实测体重变化校准每日消耗，日常活动已包含在内，这个开关暂不起作用。"
+                                 : "「健康」活动能量里，本 App 和其他设备记录的训练不重复计算；步行等日常活动超出「日常活动量」所含部分的，计入首页预算。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: countsEveryday) { WatchSync.shared.pushToday() }
                     Button("授权 / 检查\"健康\"权限") { Task { await health.requestAuthorization() } }
                 } header: {
                     Text("Apple 健康")
@@ -209,7 +220,7 @@ struct ProfileView: View {
                 Section {
                     NavigationLink("AI 设置") { AISettingsView() }
                     NavigationLink("备份与导出") { BackupView() }
-                    NavigationLink("图片来源与许可") { ImageCreditsView() }
+                    NavigationLink("数据与图片来源") { ImageCreditsView() }
                 } footer: {
                     Text("数据只保存在本机。")
                 }

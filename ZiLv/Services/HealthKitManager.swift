@@ -25,6 +25,8 @@ final class HealthKitManager {
     // 今日数据（供首页展示）
     var steps: Double = 0
     var activeEnergy: Double = 0
+    /// 今天的活动能量样本（带来源），用于区分本 App 的训练、其他设备的训练和日常活动
+    var todayEnergySamples: [ActivityEnergy.Sample] = []
 
     private static let autoSyncKey = "health_auto_sync"
     var autoSync: Bool {
@@ -55,6 +57,10 @@ final class HealthKitManager {
     }
 
     func requestAuthorization() async {
+        #if DEBUG
+        // 截图 / 界面测试：`-skipHealthAuth YES` 时任何路径都不弹「健康」授权
+        if UserDefaults.standard.bool(forKey: "skipHealthAuth") { return }
+        #endif
         guard isAvailable else { lastError = "此设备不支持\"健康\""; return }
         do {
             try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
@@ -70,6 +76,28 @@ final class HealthKitManager {
         guard isAvailable else { return }
         steps = await sum(stepCount, unit: .count(), on: .now)
         activeEnergy = await sum(energy, unit: .kilocalorie(), on: .now)
+        todayEnergySamples = await energySamples(on: .now)
+        // 日常活动加成会改变今天的预算：同步给手表表盘和锁屏
+        WatchSync.shared.pushToday()
+    }
+
+    /// 某天的活动能量样本；本 App（iPhone、手表）写入的标记出来
+    func energySamples(on day: Date) async -> [ActivityEnergy.Sample] {
+        let predicate = HKQuery.predicateForSamples(withStart: day.startOfDay, end: day.endOfDay)
+        let d = HKSampleQueryDescriptor(predicates: [.quantitySample(type: energy, predicate: predicate)],
+                                        sortDescriptors: [SortDescriptor(\.startDate)])
+        let myBundle = Bundle.main.bundleIdentifier ?? "com.ycsu.ZiLv"
+        let start = day.startOfDay, end = day.endOfDay
+        return ((try? await d.result(for: store)) ?? []).map { s in
+            let bundle = s.sourceRevision.source.bundleIdentifier
+            // 样本可能跨越零点：只取落在当天的部分
+            let a = max(s.startDate, start), b = min(s.endDate, end)
+            let full = s.endDate.timeIntervalSince(s.startDate)
+            let kcal = s.quantity.doubleValue(for: .kilocalorie())
+            let part = full > 0 ? kcal * max(0, b.timeIntervalSince(a)) / full : kcal
+            return ActivityEnergy.Sample(start: a, end: max(a, b), kcal: part,
+                                         fromThisApp: bundle == myBundle || bundle.hasPrefix(myBundle + "."))
+        }
     }
 
     func sum(_ type: HKQuantityType, unit: HKUnit, on day: Date) async -> Double {

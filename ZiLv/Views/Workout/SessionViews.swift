@@ -105,7 +105,8 @@ struct SessionView: View {
                 Button("放弃训练", role: .destructive) {
                     if live.isRecording(session.uid) { live.discard() }
                     PhoneSessionBridge.shared.ended(uid: session.uid)
-                    LiveActivityManager.end()
+                    LiveActivityManager.end(id: session.uid)
+                    RestNotifier.schedule(at: nil)
                     context.delete(session); dismiss()
                 }
             }
@@ -287,7 +288,7 @@ struct SessionView: View {
 
     private func publishToWatch(force: Bool = false) {
         guard session.isActive else { return }
-        LiveActivityManager.update(title: session.displayTitle,
+        LiveActivityManager.update(id: session.uid, title: session.displayTitle,
                                    state: LiveActivityManager.strengthState(exercises, startedAt: session.startedAt, restEnd: restEnd))
         let recording = live.isRecording(session.uid)
         PhoneSessionBridge.shared.publish(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
@@ -340,8 +341,10 @@ struct SessionView: View {
         hideKeyboard()
         session.exercises = exercises
         PhoneSessionBridge.shared.ended(uid: session.uid)
-        LiveActivityManager.end()
         if session.isActive {
+            // 训练结束：锁屏实时活动和还没响的休息提醒一起收掉
+            LiveActivityManager.end(id: session.uid)
+            RestNotifier.schedule(at: nil)
             guard !finishing else { return }
             finishing = true
             Task {
@@ -471,13 +474,25 @@ struct ExerciseCard: View {
             HStack {
                 Text("组").frame(width: 30)
                 Spacer()
-                ForEach(columns, id: \.self) { Text($0).frame(width: 64) }
+                switch exercise.recordType {
+                case .time:
+                    durationMenu.frame(width: 64)
+                    Color.clear.frame(width: 30)
+                case .distanceTime:
+                    distanceMenu.frame(width: 64)
+                    durationMenu.frame(width: 64)
+                    Color.clear.frame(width: 30)
+                default:
+                    ForEach(columns, id: \.self) { Text($0).frame(width: 64) }
+                }
                 Image(systemName: "checkmark").frame(width: 34)
             }
             .font(.caption).foregroundStyle(.secondary)
 
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { i, _ in
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
+                       durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
+                       exerciseName: exercise.name,
                        previous: SessionStore.previousSet(exercise.name, index: i, sessions: sessions, excluding: sessionUID),
                        onDone: onSetDone)
                     .contextMenu {
@@ -579,6 +594,28 @@ struct ExerciseCard: View {
         .background(Color.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 
+    private var durationMenu: some View {
+        Menu {
+            Picker("时长单位", selection: Binding(get: { exercise.durationUnit }, set: { exercise.durationUnit = $0 })) {
+                ForEach(DurationUnit.allCases) { Text($0.symbol).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 1) { Text(exercise.durationUnit.symbol); Image(systemName: "chevron.down").font(.system(size: 8)) }
+        }
+        .accessibilityLabel("时长单位：\(exercise.durationUnit.symbol)")
+    }
+
+    private var distanceMenu: some View {
+        Menu {
+            Picker("距离单位", selection: Binding(get: { exercise.distanceUnit }, set: { exercise.distanceUnit = $0 })) {
+                ForEach(DistanceUnit.allCases) { Text($0.symbol).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 1) { Text(exercise.distanceUnit.symbol); Image(systemName: "chevron.down").font(.system(size: 8)) }
+        }
+        .accessibilityLabel("距离单位：\(exercise.distanceUnit.symbol)")
+    }
+
     private var columns: [String] {
         switch exercise.recordType {
         case .weightReps: return [WeightUnit.current.symbol, "次"]
@@ -606,8 +643,12 @@ struct SetRow: View {
     @Binding var set: WorkoutSet
     let index: String
     let recordType: RecordType
+    var durationUnit: DurationUnit = .second
+    var distanceUnit: DistanceUnit = .km
+    var exerciseName: String = ""
     let previous: WorkoutSet?
     var onDone: () -> Void
+    @State private var showTimer = false
 
     var body: some View {
         HStack {
@@ -628,10 +669,13 @@ struct SetRow: View {
             case .reps:
                 intField($set.reps, placeholder: previous?.reps)
             case .time:
-                field($set.seconds, placeholder: previous?.seconds)
+                field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+                timerButton
             case .distanceTime:
-                field($set.distanceKm, placeholder: previous?.distanceKm)
-                field(Binding(get: { set.seconds / 60 }, set: { set.seconds = $0 * 60 }), placeholder: previous.map { $0.seconds / 60 })
+                field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
+                      placeholder: previous.map { distanceUnit.value(fromKm: $0.distanceKm) })
+                field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+                timerButton
             }
 
             if set.done && (recordType == .weightReps || recordType == .reps) {
@@ -664,6 +708,31 @@ struct SetRow: View {
         }
         .padding(.vertical, 2)
         .background(set.done ? Color.brand.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var durationBinding: Binding<Double> {
+        Binding(get: { (durationUnit.value(fromSeconds: set.seconds) * 100).rounded() / 100 },
+                set: { set.seconds = durationUnit.toSeconds($0) })
+    }
+
+    private var timerButton: some View {
+        Button { showTimer = true } label: {
+            Image(systemName: "stopwatch").font(.body)
+        }
+        .buttonStyle(.borderless)
+        .frame(width: 30)
+        .accessibilityLabel("计时")
+        .sheet(isPresented: $showTimer) {
+            SetTimerSheet(title: exerciseName, target: set.seconds > 0 ? set.seconds : (previous?.seconds ?? 0),
+                          unit: durationUnit) { seconds in
+                set.seconds = seconds
+                if !set.done {
+                    set.done = true
+                    onDone()
+                }
+            }
+            .presentationDetents([.medium])
+        }
     }
 
     private var kindColor: Color {
@@ -831,7 +900,7 @@ struct ExerciseHistoryView: View {
                             if recordType == .weightReps { Text("容量 \(Int(WeightUnit.current.fromKg(h.exercise.volume))) \(WeightUnit.current.symbol)").foregroundStyle(.secondary) }
                         }
                         .font(.subheadline)
-                        Text(h.exercise.doneSets.map { ($0.kind == .warmup ? "热 " : "") + $0.summary(recordType) }.joined(separator: "  "))
+                        Text(h.exercise.doneSets.map { ($0.kind == .warmup ? "热 " : "") + h.exercise.summary($0) }.joined(separator: "  "))
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }

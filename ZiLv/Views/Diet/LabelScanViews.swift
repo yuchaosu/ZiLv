@@ -33,7 +33,7 @@ struct NutritionLabelScanView: View {
                             .buttonStyle(.bordered)
                     }
                 } footer: {
-                    Text("在本机识别文字，不联网、不使用 AI。支持中国「营养成分表」和美国「Nutrition Facts」。正对标签拍摄，避免反光和弯折。")
+                    Text("在本机识别文字，不联网、不使用 AI。支持中国「营养成分表」、美国「Nutrition Facts」和台湾「營養標示」，表格式、文字式都可以。正对标签拍摄，避免反光和弯折。")
                 }
 
                 if working { Section { ProgressView("识别中…") } }
@@ -42,16 +42,25 @@ struct NutritionLabelScanView: View {
                     Section {
                         LabeledContent("标签格式", value: r.format)
                         LabeledContent("标注基准", value: r.basis)
-                        LabeledContent("能量", value: "\(Int(r.per100.kcal)) 千卡")
-                        LabeledContent("蛋白质", value: String(format: "%.1f g", r.per100.protein))
-                        LabeledContent("脂肪", value: String(format: "%.1f g", r.per100.fat))
-                        LabeledContent("碳水化合物", value: String(format: "%.1f g", r.per100.carbs))
-                        if let s = r.sugar { LabeledContent("糖", value: String(format: "%.1f g", s)) }
-                        if let na = r.sodiumMg { LabeledContent("钠", value: "\(Int(na)) mg") }
-                        if let v = r.saturatedFat { LabeledContent("饱和脂肪", value: String(format: "%.1f g", v)) }
-                        if let v = r.fiber { LabeledContent("膳食纤维", value: String(format: "%.1f g", v)) }
-                        if let v = r.addedSugar { LabeledContent("添加糖", value: String(format: "%.1f g", v)) }
-                    } header: { Text("识别结果（已换算为每 100 g）") }
+                    }
+                    Section {
+                        LabelValueRow(title: "能量", reading: r, per100: r.per100.kcal, unit: "千卡", decimals: 0,
+                                      kj: r.energyKJ)
+                        LabelValueRow(title: "蛋白质", reading: r, per100: r.per100.protein, unit: "g")
+                        LabelValueRow(title: "脂肪", reading: r, per100: r.per100.fat, unit: "g")
+                        if let v = r.saturatedFat { LabelValueRow(title: "　饱和脂肪", reading: r, per100: v, unit: "g") }
+                        if let v = r.transFat { LabelValueRow(title: "　反式脂肪", reading: r, per100: v, unit: "g") }
+                        if let v = r.cholesterolMg { LabelValueRow(title: "胆固醇", reading: r, per100: v, unit: "mg", decimals: 0) }
+                        LabelValueRow(title: "碳水化合物", reading: r, per100: r.per100.carbs, unit: "g")
+                        if let v = r.sugar { LabelValueRow(title: "　糖", reading: r, per100: v, unit: "g") }
+                        if let v = r.addedSugar { LabelValueRow(title: "　添加糖", reading: r, per100: v, unit: "g") }
+                        if let v = r.fiber { LabelValueRow(title: "膳食纤维", reading: r, per100: v, unit: "g") }
+                        if let v = r.sodiumMg { LabelValueRow(title: "钠", reading: r, per100: v, unit: "mg", decimals: 0) }
+                    } header: {
+                        Text("识别结果（按标签\(r.basis)，可逐行对照包装）")
+                    } footer: {
+                        if r.isPerServing { Text("右侧灰字是换算后的每 100 g，App 内部按它计算。") }
+                    }
                     if !r.warnings.isEmpty {
                         Section {
                             ForEach(r.warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
@@ -89,11 +98,39 @@ struct NutritionLabelScanView: View {
         working = true
         defer { working = false }
         do {
-            rawLines = try await TextRecognizer.lines(in: img)
+            let rec = try await TextRecognizer.recognize(in: img)
+            rawLines = rec.lines
             if rawLines.isEmpty { error = "没有识别到文字，请重新拍摄。"; return }
-            reading = NutritionLabelParser.parse(lines: rawLines)
+            reading = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks)
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// 一行识别结果：主值是标签上印的数（便于核对），按每份标注时右侧附每 100 g
+private struct LabelValueRow: View {
+    let title: String
+    let reading: LabelReading
+    let per100: Double
+    let unit: String
+    var decimals = 1
+    var kj: Double? = nil
+
+    private func f(_ v: Double) -> String { String(format: "%.\(decimals)f", v) }
+
+    var body: some View {
+        LabeledContent(title) {
+            VStack(alignment: .trailing, spacing: 1) {
+                HStack(spacing: 6) {
+                    if let kj { Text("\(Int(kj.rounded())) kJ").monospacedDigit() }
+                    Text((kj == nil ? "" : "≈ ") + f(reading.printed(per100)) + " " + unit).monospacedDigit()
+                        .foregroundStyle(kj == nil ? .primary : .secondary)
+                }
+                if reading.isPerServing {
+                    Text("每100g " + f(per100) + " " + unit).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

@@ -108,6 +108,9 @@ final class LiveWorkoutManager {
 
     func start(uid: String, activity: HKWorkoutActivityType, location: HKWorkoutSessionLocationType) async {
         guard #available(iOS 26.0, *), sessionUID == nil else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "skipHealthAuth") { return }
+        #endif
         lastError = nil
         let store = HealthKitManager.shared.store
         do {

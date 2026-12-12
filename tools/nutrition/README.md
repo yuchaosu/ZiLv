@@ -1,0 +1,16 @@
+# 营养素表生成
+
+`ZiLv/Data/MicronutrientTable.swift` 由这里的脚本生成，勿手改。原始数据不放进仓库，需要时自行下载：
+
+| 数据 | 来源 | 用途 |
+|---|---|---|
+| USDA FoodData Central SR Legacy CSV（`FoodData_Central_sr_legacy_food_csv_2018-04.zip`） | https://fdc.nal.usda.gov ，公有领域 | 糖、饱和脂肪、维生素 D、B12、叶酸，以及中国成分表没有的食材 / 营养素 |
+| 《中国食物成分表标准版（第 6 版）》增强版 `food_composition_full.csv` | GitHub Sanotsu/china-food-composition-data（`json_data_v3_20260825_qwen38max_kimi_k3_fixed_en`） | 膳食纤维、胆固醇、维生素 A / C / E、钙、钾、钠、镁、铁、锌（与 USDA 相差 5 倍以上时视为识别错误，改用 USDA） |
+
+```bash
+python3 -I cache.py <USDA csv 目录> usda_cache.json          # 只取用到的条目
+python3 -I build_mapping.py usda_cache.json <food_composition_full.csv> mapping.json
+python3 -I generate.py mapping.json <USDA csv 目录> <food_composition_full.csv> ../../ZiLv/Data/MicronutrientTable.swift --write-sources
+```
+
+`mapping.json` 记录每个「食物名|状态」对应的 USDA / 中国成分表条目和权重（中式菜肴按常见做法的食材比例）；`REPORT.md` 列出两个来源的冲突、能量差异和不确定的条目。GI 表在 `ZiLv/Data/GlycemicIndex.swift`，手工对照该书的「食物血糖生成指数」表。

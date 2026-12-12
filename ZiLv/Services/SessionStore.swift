@@ -80,7 +80,7 @@ enum SessionStore {
             for (i, m) in e.musclesRaw.enumerated() { muscleScore[m, default: 0] += Double(e.doneSets.count) * (i == 0 ? 1 : 0.5) }
         }
         let strength = s.exercises.contains { $0.recordType == .weightReps || $0.recordType == .reps }
-        let lines = s.exercises.map { e in "\(e.name)：" + e.doneSets.map { $0.summary(e.recordType) }.joined(separator: "，") }
+        let lines = s.exercises.map { e in "\(e.name)：" + e.doneSets.map { e.summary($0) }.joined(separator: "，") }
         var note = lines.joined(separator: "\n")
         note += "\n消耗来源：" + (measured.map { m in
             m.sourceText + (m.averageHeartRate.map { "，平均心率 \(Int($0))" } ?? "")
@@ -116,7 +116,7 @@ enum SessionStore {
         r.durationMinutes = sum.minutes
         if !r.caloriesEdited { r.calories = sum.calories }
         r.sets = sum.sets
-        r.note = s.exercises.map { e in "\(e.name)：" + e.doneSets.map { $0.summary(e.recordType) }.joined(separator: "，") }
+        r.note = s.exercises.map { e in "\(e.name)：" + e.doneSets.map { e.summary($0) }.joined(separator: "，") }
             .joined(separator: "\n")
     }
 }

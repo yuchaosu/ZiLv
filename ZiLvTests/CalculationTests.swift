@@ -84,6 +84,19 @@ final class CalculationTests: XCTestCase {
         XCTAssertEqual(r.per100.protein, 12, accuracy: 0.01)
         XCTAssertEqual(r.per100.fat, 24, accuracy: 0.01)
         XCTAssertEqual(r.sodiumMg ?? 0, 400, accuracy: 0.01)
+        // 显示时换回标签上印的数，方便核对
+        XCTAssertTrue(r.isPerServing)
+        XCTAssertEqual(r.energyKJ, 500)
+        XCTAssertEqual(r.printed(r.per100.protein), 3, accuracy: 0.001)
+        XCTAssertEqual(r.printed(r.per100.carbs), 15.5, accuracy: 0.001)
+        XCTAssertEqual(r.printed(r.sodiumMg ?? 0), 100, accuracy: 0.001)
+    }
+
+    func testLabelPer100IsPrintedAsIs() {
+        let r = NutritionLabelParser.parse(lines: ["营养成分表", "项目 每100克 NRV%", "能量 1500kJ 18%",
+                                                   "蛋白质 10.0g 17%", "脂肪 5.0g 8%", "碳水化合物 60.0g 20%", "钠 300mg 15%"])
+        XCTAssertFalse(r.isPerServing)
+        XCTAssertEqual(r.printed(r.per100.protein), 10, accuracy: 0.001)
     }
 
     func testUSNutritionFactsParsing() {

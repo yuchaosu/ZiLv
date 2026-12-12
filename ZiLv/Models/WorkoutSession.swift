@@ -48,7 +48,7 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
         switch type {
         case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
-        case .time: return "\(Int(seconds))秒"
+        case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime: return "\(distanceKm.cleanString)km/\(Int(seconds / 60))分"
         }
     }
@@ -81,6 +81,30 @@ struct SessionExercise: Codable, Identifiable, Hashable {
 
     var doneSets: [WorkoutSet] { sets.filter(\.done) }
     var volume: Double { sets.reduce(0) { $0 + $1.volume } }
+
+    /// 计时 / 距离的显示单位（这次训练里选的；没选过按动作名记住的；有氧默认分钟）
+    var durationUnitRaw: String? = nil
+    var distanceUnitRaw: String? = nil
+    var durationUnit: DurationUnit {
+        get {
+            durationUnitRaw.flatMap(DurationUnit.init)
+                ?? TimingUnitPrefs.duration(for: name, cardio: recordType == .distanceTime || ExerciseLibrary.named(name)?.category == .cardio)
+        }
+        set { durationUnitRaw = newValue.rawValue; TimingUnitPrefs.setDuration(newValue, for: name) }
+    }
+    var distanceUnit: DistanceUnit {
+        get { distanceUnitRaw.flatMap(DistanceUnit.init) ?? TimingUnitPrefs.distance(for: name) }
+        set { distanceUnitRaw = newValue.rawValue; TimingUnitPrefs.setDistance(newValue, for: name) }
+    }
+    func summary(_ s: WorkoutSet) -> String {
+        switch recordType {
+        case .time: return durationUnit.text(s.seconds)
+        case .distanceTime:
+            let t = durationUnit.text(s.seconds)
+            return s.distanceKm > 0 ? distanceUnit.text(s.distanceKm) + "/" + t : t
+        default: return s.summary(recordType)
+        }
+    }
     var best1RM: Double { doneSets.map(\.estimated1RM).max() ?? 0 }
     var maxWeight: Double { doneSets.filter { $0.kind != .warmup }.map(\.weight).max() ?? 0 }
     var muscles: [Muscle] { musclesRaw.compactMap(Muscle.init(rawValue:)) }

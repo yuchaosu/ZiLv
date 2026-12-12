@@ -18,6 +18,8 @@ struct Ingredient: Codable, Identifiable, Hashable {
     var unitGrams: Double
     var per100: Per100
     var source: IngredientSource
+    /// 每 100 g 的其他营养素（顺序见 Micro）；内置食物为空（查表），自建食物 / 快餐记录已知的几项
+    var extras: [Double?]? = nil
 
     var grams: Double { amount * gramsPerUnit(unit) }
 
@@ -115,7 +117,9 @@ final class CustomFood {
 
     func ingredient(amount: Double = 1) -> Ingredient {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
-                   per100: per100, source: source)
+                   per100: per100, source: source,
+                   extras: Micros.partial([(.sugar, sugar), (.sodium, sodiumMg), (.saturatedFat, saturatedFat),
+                                           (.cholesterol, cholesterolMg), (.fiber, fiber)]))
     }
 }
 
@@ -145,23 +149,30 @@ final class Recipe {
     var sortedBatches: [RecipeBatch] { batches.sorted { $0.cookedAt > $1.cookedAt } }
 }
 
-/// 一次实际做饭（一锅）。同一锅可以分多顿吃完，每顿对应一条 FoodEntry
+/// 一次实际做饭（一锅）。同一锅可以分多顿吃完，每顿对应一条 FoodEntry。
+/// 1.1 起整锅按克计：servings 存整锅熟重（克），每顿 FoodEntry.portion 存吃了多少克。
+/// 旧数据（按份）在启动时由 migrateToGrams 一次性换算（gramsMode 标记是否已换算）
 @Model
 final class RecipeBatch {
     var cookedAt: Date
     var ingredientsData: Data
+    /// 整锅重量（克）。旧版本里是份数
     var servings: Double
-    /// 熟重（整锅称重，克），0 表示没称
+    /// 熟重（整锅称重，克），0 表示没称（按生食材合计估算）
     var cookedWeight: Double
+    /// servings / portion 已经是克
+    var gramsMode: Bool = false
     var recipe: Recipe?
     @Relationship(deleteRule: .nullify, inverse: \FoodEntry.batch)
     var entries: [FoodEntry] = []
 
-    init(ingredients: [Ingredient], servings: Double, cookedWeight: Double = 0, cookedAt: Date = .now) {
+    /// cookedWeight：称了的熟重，0 = 没称（整锅重量按生食材合计）
+    init(ingredients: [Ingredient], cookedWeight: Double = 0, cookedAt: Date = .now) {
         self.cookedAt = cookedAt
         self.ingredientsData = Ingredient.encode(ingredients)
-        self.servings = servings
         self.cookedWeight = cookedWeight
+        self.servings = cookedWeight > 0 ? cookedWeight : max(ingredients.totalGrams, 1)
+        self.gramsMode = true
     }
 
     var ingredients: [Ingredient] {
@@ -169,9 +180,43 @@ final class RecipeBatch {
         set { ingredientsData = Ingredient.encode(newValue) }
     }
     var total: Nutrition { ingredients.totalNutrition }
-    var perServing: Nutrition { total.scaled(1 / max(servings, 0.5)) }
-    var portionsEaten: Double { entries.reduce(0) { $0 + $1.portion } }
-    var portionsLeft: Double { max(0, servings - portionsEaten) }
+    /// 整锅重量（克）
+    var weight: Double { max(servings, 1) }
+    /// 称过熟重
+    var isWeighed: Bool { cookedWeight > 0 }
+    var per100g: Nutrition { total.scaled(100 / weight) }
+    var gramsEaten: Double { entries.reduce(0) { $0 + $1.portion } }
+    var gramsLeft: Double { max(0, weight - gramsEaten) }
+
+    /// 修改整锅重量（称了熟重 / 改了食材）后，按新重量重算从这锅记下的每一顿（吃的克数不变）
+    func setWeight(cooked: Double) {
+        cookedWeight = cooked
+        servings = cooked > 0 ? cooked : max(ingredients.totalGrams, 1)
+        let k = 1 / weight
+        for e in entries {
+            e.ingredients = ingredients.map { $0.scaled(e.portion * k) }
+            e.grams = e.portion
+        }
+    }
+
+    /// 旧数据按份 → 按克：份数 × (整锅重量 ÷ 总份数)；热量不变
+    @MainActor
+    static func migrateToGrams(_ context: ModelContext) {
+        guard let all = try? context.fetch(FetchDescriptor<RecipeBatch>(predicate: #Predicate { !$0.gramsMode })),
+              !all.isEmpty else { return }
+        for b in all {
+            let w = b.cookedWeight > 0 ? b.cookedWeight : max(b.ingredients.totalGrams, 1)
+            let perPortion = w / max(b.servings, 0.5)
+            for e in b.entries {
+                e.portion *= perPortion
+                e.grams = e.portion
+                e.note = ""
+            }
+            b.servings = w
+            b.gramsMode = true
+        }
+        try? context.save()
+    }
 }
 
 /// 三大营养素之外的营养素（每 100 g），-1 表示未知
