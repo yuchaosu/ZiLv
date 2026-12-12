@@ -75,7 +75,7 @@ func watchClock(_ t: TimeInterval) -> String {
 
 #if DEBUG
 extension WatchStore {
-    /// 调试：启动参数 `-watchScreen training|rest|summary` 直接进入对应界面（配合 `-watchSamplePlan YES`）
+    /// 调试：启动参数 `-watchScreen training|rest|summary|autoset|autosetControls` 直接进入对应界面（配合 `-watchSamplePlan YES`）
     func openDebugScreen() {
         guard let screen = UserDefaults.standard.string(forKey: "watchScreen"),
               let day = plan?.days.first(where: { !$0.isRest && !$0.exercises.isEmpty }) else { return }
@@ -84,6 +84,15 @@ extension WatchStore {
             start(day: day)
             toggleCurrentSet()
             if screen == "rest" { startRest(90) } else { skipRest() }
+        case "autoset", "autosetControls":
+            // 自动记组：模拟检测到比计划多 2 次的一组，显示撤销 / 调整横幅
+            start(day: day)
+            if let name = training?.exercises.first?.name { setAutoSet(true, for: name) }
+            if screen == "autoset" {
+                let planned = training?.exercises.first?.sets.first?.reps ?? 8
+                let reps = (0..<(planned + 2)).map { AutoSetRep(t: Double($0) * 3, rom: 0.4, duration: 0.8) }
+                handleAutoSet(AutoSetEvent(reps: reps), requireMonitor: false)
+            }
         case "summary":
             let ex = day.exercises.prefix(2).map { e in
                 WatchFinishedExercise(name: e.name, recordType: e.recordType, restSeconds: e.restSeconds,

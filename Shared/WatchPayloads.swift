@@ -105,12 +105,19 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var adviceWeight: Double? = nil
     var adviceReps: Int? = nil
     var adviceExtraSets: Int? = nil
+    /// 手表自动记组的运动类别（iPhone 按动作库部位 / 器械判断；旧数据为空 = 手表按动作名判断）
+    var autoSetMotion: AutoSetMotion? = nil
     /// 对应的 HKWorkoutActivityType.rawValue
     var healthActivityRaw: UInt
     /// 计划原文，如 "3 组 × 8-10 次"
     var prescription: String
     /// 单侧动作：每组左右分开记录（旧版本没有 = 否）
     var unilateral: Bool? = nil
+
+    /// 自动记组的运动类别
+    var resolvedAutoSetMotion: AutoSetMotion {
+        autoSetMotion ?? AutoSetMotion.classify(name: name, recordType: recordType)
+    }
 
     /// 开始训练时这个动作的初始组：按计划组数生成，优先带入上次同一组的成绩
     func initialSets(previous: [WatchSetDTO]) -> [WatchSetDTO] {

@@ -21,6 +21,12 @@ struct TrainingView: View {
                     .transition(.opacity)
             }
         }
+        .overlay(alignment: .bottom) {
+            if store.autoLog != nil {
+                AutoLogBanner(store: store)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .overlay {
             if store.isFinishing {
                 ZStack {
@@ -30,6 +36,7 @@ struct TrainingView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.restEnd == nil)
+        .animation(.easeInOut(duration: 0.2), value: store.autoLog?.id)
         .confirmationDialog("结束这次训练？", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("结束并保存") { Task { await store.finish() } }
             Button("放弃训练", role: .destructive) { store.discard() }
@@ -97,6 +104,17 @@ private struct SetEntryPage: View {
                     .monospacedDigit()
                 if uni { UnilateralSideToggle(side: $side) }
                 Spacer(minLength: 0)
+                if store.autoSetMotion(exercise: t.current).isSupported {
+                    let on = store.isAutoSetOn(ex.name)
+                    Button { store.setAutoSet(!on, for: ex.name) } label: {
+                        Image(systemName: on ? "a.circle.fill" : "a.circle")
+                            .font(.system(size: 15))
+                            .foregroundStyle(on ? Color.brand : Color.secondary)
+                            .symbolEffect(.pulse, options: .repeating, isActive: on && store.autoSet.liveReps > 0)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(on ? "关闭自动记组" : "打开自动记组")
+                }
                 if ex.recordType == .weightReps {
                     Button { showWristPath = true } label: {
                         Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
@@ -258,6 +276,11 @@ private struct SetEntryPage: View {
     private func hint(_ t: InProgressTraining) -> String {
         let ex = t.exercises[t.current]
         if let r = store.recordMessage { return r }
+        if store.isAutoSetOn(ex.name), store.autoSetMotion(exercise: t.current).isSupported {
+            if let b = store.autoSetBlocker { return b }
+            let n = store.autoSet.liveReps
+            return n > 0 ? "自动记组 · 已检测 \(n) 次" : "自动记组 · 开始做就行"
+        }
         if let a = store.currentAdvice?.adviceTitle { return "↑ " + a }
         if let sc = ex.scheme, sc != .straight {
             if sc == .superset, t.current + 1 < t.exercises.count { return "超级组 → 接着做 \(t.exercises[t.current + 1].name)" }
@@ -386,6 +409,7 @@ private struct ControlsPage: View {
 
     var body: some View {
         NavigationStack {
+            ScrollView {
             VStack(spacing: 14) {
                 HStack(spacing: 14) {
                     control("结束", symbol: "xmark", color: .red) { confirmEnd = true }
@@ -416,9 +440,41 @@ private struct ControlsPage: View {
                     Text("未连接\"健康\"，只记录组数")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
+                autoSetSection
+            }
             }
             .navigationTitle(store.training?.title ?? "训练")
             .heartRateToolbar(store.displayHeartRate)
+        }
+    }
+
+    /// 当前动作的「自动记组」开关
+    @ViewBuilder private var autoSetSection: some View {
+        if let t = store.training, t.exercises.indices.contains(t.current), !store.mirroringPhone {
+            let ex = t.exercises[t.current]
+            if ex.recordType == .weightReps || ex.recordType == .reps {
+                VStack(alignment: .leading, spacing: 4) {
+                    if store.autoSetMotion(exercise: t.current).isSupported {
+                        Toggle(isOn: Binding(get: { store.isAutoSetOn(ex.name) },
+                                             set: { store.setAutoSet($0, for: ex.name) })) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("自动记组").font(.footnote.bold())
+                                Text(ex.name).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .tint(.brand)
+                        Text(store.isAutoSetOn(ex.name) ? (store.autoSetBlocker ?? "做完一组停下约 7 秒后自动记录，可撤销")
+                                                        : "检测到完成一组后自动记录，次数与计划不同时提醒")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    } else {
+                        Label("自动记组", systemImage: "a.circle").font(.footnote.bold()).foregroundStyle(.secondary)
+                        Text("\(ex.name)：手腕基本不动，不支持自动记组").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            }
         }
     }
 
@@ -491,4 +547,63 @@ extension View {
     func heartRateToolbar(_ bpm: Double) -> some View {
         toolbar { ToolbarItem(placement: .topBarTrailing) { HeartRateBadge(bpm: bpm) } }
     }
+}
+
+// MARK: - 自动记组横幅
+
+/// 自动记录一组后显示几秒：记录了什么、与计划的差异、撤销和 ± 次数
+private struct AutoLogBanner: View {
+    let store: WatchStore
+
+    var body: some View {
+        if let n = store.autoLog, let set = store.autoLogSet,
+           let ex = store.training?.exercises[safe: n.exercise] {
+            let cmp = AutoSetComparison(detected: set.reps, planned: n.planned)
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    Image(systemName: cmp == .asPlanned ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                        .foregroundStyle(cmp == .asPlanned ? Color.brand : .orange)
+                    Text("已自动记录第 \(n.setNumber) 组").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 4) {
+                    Text(set.summary(ex.recordType))
+                        .font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(cmp.note ?? "与计划一致")
+                        .font(.system(size: 12)).foregroundStyle(cmp == .asPlanned ? Color.secondary : Color.orange)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 6) {
+                    pill(Text("撤销").foregroundStyle(.red), tint: .red) { store.undoAutoLog() }
+                    pill(Image(systemName: "minus"), tint: .white) { store.adjustAutoLog(-1) }
+                        .accessibilityLabel("少一次")
+                    pill(Image(systemName: "plus"), tint: .white) { store.adjustAutoLog(1) }
+                        .accessibilityLabel("多一次")
+                }
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.13)))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(cmp == .asPlanned ? Color.brand : .orange, lineWidth: 1.5))
+            .padding(.horizontal, 2)
+        }
+    }
+}
+
+extension AutoLogBanner {
+    /// 横幅里的小按钮（系统按钮在手表上太高）
+    func pill(_ label: some View, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            label
+                .font(.system(size: 14, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 30)
+                .background(tint.opacity(0.2), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private extension Array {
+    subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
 }

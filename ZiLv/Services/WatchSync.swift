@@ -20,7 +20,7 @@ enum WatchPayloadMapper {
         } else {
             seconds = Int(pe.durationMinutes * 60)
         }
-        return WatchPlanExercise(
+        var w = WatchPlanExercise(
             name: ex.name,
             recordType: WatchRecordType(rawValue: ex.recordType.rawValue) ?? .time,
             sets: pe.sets,
@@ -36,6 +36,10 @@ enum WatchPayloadMapper {
             healthActivityRaw: ex.healthType.rawValue,
             prescription: pe.prescription,
             unilateral: (pe.unilateralRaw ?? ex.isUnilateral) ? true : nil)
+        // 手表自动记组：按动作库的部位 / 器械判断手腕会不会动
+        w.autoSetMotion = AutoSetMotion.classify(name: ex.name, recordType: w.recordType,
+                                                 bodyPart: ex.bodyPart.rawValue, equipment: ex.equipment.rawValue)
+        return w
     }
 
     static func day(_ d: PlanDay) -> WatchPlanDay {

@@ -47,6 +47,22 @@ final class WatchSyncTests: XCTestCase {
         XCTAssertNil(WatchPayloadMapper.exercise(planExercise("不存在的动作", sets: 3, reps: "10 次")))
     }
 
+    func testAutoSetMotionFromLibrary() throws {
+        func motion(_ name: String) throws -> AutoSetMotion? {
+            try XCTUnwrap(WatchPayloadMapper.exercise(planExercise(name, sets: 3, reps: "8 次", rest: 90))).autoSetMotion
+        }
+        XCTAssertEqual(try motion("卧推"), .press)
+        XCTAssertEqual(try motion("深蹲"), .legs)
+        XCTAssertEqual(try motion("二头弯举"), .arms)
+        XCTAssertEqual(try motion("腿举"), .unsupported)
+        XCTAssertEqual(try motion("髋外展机"), .unsupported)
+        XCTAssertEqual(try motion("平板支撑"), .unsupported)
+        // 旧数据没有这个字段时手表按动作名判断
+        var old = try XCTUnwrap(WatchPayloadMapper.exercise(planExercise("坐姿腿弯举", sets: 3, reps: "10 次", rest: 60)))
+        old.autoSetMotion = nil
+        XCTAssertEqual(old.resolvedAutoSetMotion, .unsupported)
+    }
+
     func testPlanPayloadAndActivityType() throws {
         let days = [
             PlanDay(weekdayIndex: 0, title: "上肢", focus: "胸", isRest: false,

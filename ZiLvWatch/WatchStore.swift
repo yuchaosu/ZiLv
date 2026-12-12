@@ -23,6 +23,20 @@ struct InProgressTraining: Codable {
     var allDone: Bool { exercises.allSatisfy { $0.sets.allSatisfy(\.done) } }
 }
 
+/// 自动记录一组后的提示（可撤销 / 调整次数）
+struct AutoLogNotice: Identifiable {
+    let id = UUID()
+    var exercise: Int
+    var exerciseName: String
+    var setID: UUID
+    /// 第几组（从 1 开始）
+    var setNumber: Int
+    /// 计划次数（0 = 没有计划）
+    var planned: Int
+    /// 检测到的动作（横幅消失后用于学习）
+    var reps: [AutoSetRep]
+}
+
 /// 手表 App 的全部状态：计划、进行中的训练、组间休息、训练总结
 @MainActor
 @Observable
@@ -38,6 +52,18 @@ final class WatchStore {
     /// 还没确认送达 iPhone 的训练数（由 PhoneConnector 维护）
     var pendingSyncCount = 0
     let workout = WorkoutManager()
+    /// 自动记组的传感器检测
+    let autoSet = AutoSetMonitor()
+    /// 开了「自动记组」的动作名
+    private(set) var autoSetExercises: Set<String>
+    /// 刚自动记录的一组（显示撤销 / 调整横幅）
+    private(set) var autoLog: AutoLogNotice?
+    @ObservationIgnored private var autoSetProfiles: [String: AutoSetProfile]
+    @ObservationIgnored private var autoLogTask: Task<Void, Never>?
+    private static let autoSetKey = "autoSetExercises"
+    private static let autoSetProfilesKey = "autoSetProfiles"
+    /// 自动记录后横幅显示多久（秒），之后用这组的动作更新个人档案
+    static let autoLogBannerSeconds = 6.0
     /// iPhone 发来的户外路线（最近 10 条）
     private(set) var routes: [OutdoorRoutePayload] = []
     private(set) var outdoor: WatchOutdoorSession?
@@ -66,6 +92,10 @@ final class WatchStore {
         plan = WatchCoding.decode(WatchPlanPayload.self, from: UserDefaults.standard.data(forKey: Self.planKey))
         training = WatchCoding.decode(InProgressTraining.self, from: try? Data(contentsOf: Self.inProgressURL))
         routes = WatchCoding.decode([OutdoorRoutePayload].self, from: UserDefaults.standard.data(forKey: Self.routesKey)) ?? []
+        autoSetExercises = Set(UserDefaults.standard.stringArray(forKey: Self.autoSetKey) ?? [])
+        autoSetProfiles = WatchCoding.decode([String: AutoSetProfile].self,
+                                             from: UserDefaults.standard.data(forKey: Self.autoSetProfilesKey)) ?? [:]
+        autoSet.onSet = { [weak self] e in self?.handleAutoSet(e) }
         #if DEBUG
         // 调试：启动参数 `-watchSamplePlan YES` 注入示例计划，便于在模拟器里查看
         if UserDefaults.standard.bool(forKey: "watchSamplePlan") { plan = WatchSampleData.plan() }
@@ -150,7 +180,10 @@ final class WatchStore {
                                    startedAt: .now, exercises: list, plan: day.exercises, previousSets: previous)
         training = t
         saveNow()
-        Task { await workout.start(activityRaw: t.activityTypeRaw, at: t.startedAt) }
+        Task {
+            await workout.start(activityRaw: t.activityTypeRaw, at: t.startedAt)
+            refreshAutoSet()
+        }
         startLiveUpdates()
     }
 
@@ -159,6 +192,7 @@ final class WatchStore {
         guard let t = training, !workout.isRunning else { return }
         await workout.recover(activityRaw: t.activityTypeRaw)
         startLiveUpdates()
+        refreshAutoSet()
     }
 
     func finish() async {
@@ -170,6 +204,8 @@ final class WatchStore {
         }
         guard let t = training, !isFinishing else { return }
         isFinishing = true
+        dismissAutoLog()
+        autoSet.stop()
         skipRest()
         let result = await workout.end()
         let exercises = t.exercises.compactMap { e -> WatchFinishedExercise? in
@@ -204,6 +240,8 @@ final class WatchStore {
             return
         }
         let uid = training?.uid
+        dismissAutoLog(learn: false)
+        autoSet.stop()
         skipRest()
         workout.discard()
         training = nil
@@ -226,6 +264,7 @@ final class WatchStore {
         }
         scheduleSave()
         publishLive()
+        refreshAutoSet()
     }
 
     func select(exercise: Int, set: Int? = nil) {
@@ -270,6 +309,22 @@ final class WatchStore {
             WKInterfaceDevice.current().play(.directionDown)
             return
         }
+        // 自动记组开着但这组是手动完成的：丢弃进行中的检测（避免再记一次），并用这组的动作学习
+        if autoSet.isRunning, autoSet.exerciseName == t.exercises[e].name {
+            let name = t.exercises[e].name, count = t.exercises[e].sets[i].reps
+            Task {
+                let reps = await autoSet.manualSetCompleted(count: count)
+                if !reps.isEmpty { learnAutoSet(reps, for: name) }
+            }
+        }
+        completeCurrentSet(haptic: .success)
+    }
+
+    /// 把当前组标记为完成：补全数据、跳到下一组、开始组间休息
+    private func completeCurrentSet(haptic: WKHapticType?) {
+        guard let t = training, t.exercises.indices.contains(t.current),
+              t.exercises[t.current].sets.indices.contains(t.currentSet) else { return }
+        let e = t.current, i = t.currentSet
         var rest = t.exercises[e].restSeconds
         update { t in
             // 没填的组完成时沿用上次同一组的成绩（与 iPhone 一致）
@@ -305,7 +360,7 @@ final class WatchStore {
                 t.currentSet = t.exercises[ne].sets.firstIndex { !$0.done } ?? 0
             }
         }
-        WKInterfaceDevice.current().play(.success)
+        if let haptic { WKInterfaceDevice.current().play(haptic) }
         checkRecord(exercise: e, set: i)
         if training?.allDone == true { rest = 0 }
         if rest > 0 { startRest(rest) }
@@ -408,6 +463,173 @@ final class WatchStore {
             if exercises[idx].sets.contains(where: { !$0.done }) { return idx }
         }
         return nil
+    }
+
+    // MARK: 自动记组
+
+    /// 当前动作的自动记组类别（计时 / 距离类动作为不支持）
+    func autoSetMotion(exercise e: Int) -> AutoSetMotion {
+        guard let t = training, t.exercises.indices.contains(e) else { return .unsupported }
+        let ex = t.exercises[e]
+        if t.plan.indices.contains(e), t.plan[e].name == ex.name, t.plan[e].recordType == ex.recordType {
+            return t.plan[e].resolvedAutoSetMotion
+        }
+        return AutoSetMotion.classify(name: ex.name, recordType: ex.recordType)
+    }
+
+    func isAutoSetOn(_ name: String) -> Bool { autoSetExercises.contains(name) }
+
+    /// 打开 / 关闭某个动作的自动记组（默认关闭）
+    func setAutoSet(_ on: Bool, for name: String) {
+        if on { autoSetExercises.insert(name) } else { autoSetExercises.remove(name) }
+        UserDefaults.standard.set(Array(autoSetExercises).sorted(), forKey: Self.autoSetKey)
+        WKInterfaceDevice.current().play(on ? .start : .stop)
+        refreshAutoSet()
+    }
+
+    /// 是否需要（以及能否）采样：手表自己的训练、体能训练会话进行中、当前动作开了自动记组且支持
+    var autoSetBlocker: String? {
+        guard let t = training, t.exercises.indices.contains(t.current) else { return nil }
+        if mirroringPhone { return "iPhone 上的训练不支持自动记组" }
+        if !autoSetMotion(exercise: t.current).isSupported { return "这个动作手腕基本不动，不支持自动记组" }
+        if !workout.isRunning && !Self.autoSetWithoutWorkout { return "需要连接\"健康\"开始体能训练" }
+        if autoSet.unavailable { return "这块手表没有可用的运动传感器" }
+        return nil
+    }
+
+    /// 调试：启动参数 `-autoSetNoWorkout YES` 允许没有体能训练会话时也采样
+    private static var autoSetWithoutWorkout: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "autoSetNoWorkout")
+        #else
+        false
+        #endif
+    }
+
+    /// 按当前状态开始 / 更新 / 停止采样
+    func refreshAutoSet() {
+        guard let t = training, !isFinishing, t.exercises.indices.contains(t.current) else { autoSet.stop(); return }
+        let ex = t.exercises[t.current]
+        let motion = autoSetMotion(exercise: t.current)
+        guard isAutoSetOn(ex.name), !mirroringPhone, motion.isSupported,
+              workout.isRunning || Self.autoSetWithoutWorkout else { autoSet.stop(); return }
+        autoSet.start(exercise: ex.name, motion: motion, profile: autoSetProfiles[ex.name] ?? AutoSetProfile(),
+                      plannedReps: plannedReps(exercise: t.current, set: t.currentSet))
+    }
+
+    /// 计划次数：这一组预填的次数，没有时按计划
+    private func plannedReps(exercise e: Int, set i: Int) -> Int {
+        guard let t = training, t.exercises.indices.contains(e) else { return 0 }
+        let sets = t.exercises[e].sets
+        if sets.indices.contains(i), sets[i].reps > 0 { return sets[i].reps }
+        return t.plan.indices.contains(e) && t.plan[e].name == t.exercises[e].name ? t.plan[e].reps : 0
+    }
+
+    /// 检测到一组结束：与计划比较后自动记录
+    /// - Parameter requireMonitor: 只接受正在检测的动作的结果（调试注入时为 false）
+    func handleAutoSet(_ ev: AutoSetEvent, requireMonitor: Bool = true) {
+        guard let t0 = training, !mirroringPhone, t0.exercises.indices.contains(t0.current), ev.count > 0,
+              !requireMonitor || autoSet.exerciseName == t0.exercises[t0.current].name else { return }
+        dismissAutoLog()
+        let e = t0.current
+        // 当前组已完成：换到下一个未完成的组；都完成了就加一组
+        if !t0.exercises[e].sets.indices.contains(t0.currentSet) || t0.exercises[e].sets[t0.currentSet].done {
+            if let j = t0.exercises[e].sets.firstIndex(where: { !$0.done }) {
+                update { $0.currentSet = j }
+            } else {
+                update { t in
+                    var s = t.exercises[e].sets.last ?? WatchSetDTO()
+                    s.id = UUID(); s.done = false
+                    if s.kind == .warmup { s.kind = .working }
+                    t.exercises[e].sets.append(s)
+                    t.currentSet = t.exercises[e].sets.count - 1
+                }
+            }
+        }
+        guard let t = training else { return }
+        let i = t.currentSet
+        let planned = plannedReps(exercise: e, set: i)
+        let setID = t.exercises[e].sets[i].id
+        let name = t.exercises[e].name
+        update { t in
+            t.exercises[e].sets[i].reps = ev.count
+            // 没填重量：沿用这个动作上一组（或上次同一组）的重量
+            if t.exercises[e].sets[i].weight == 0 {
+                if let w = t.exercises[e].sets[..<i].last(where: { $0.done && $0.weight > 0 })?.weight {
+                    t.exercises[e].sets[i].weight = w
+                } else if let prev = t.previousSets[name], !prev.isEmpty {
+                    t.exercises[e].sets[i].weight = prev[min(i, prev.count - 1)].weight
+                }
+            }
+        }
+        let cmp = AutoSetComparison(detected: ev.count, planned: planned)
+        completeCurrentSet(haptic: cmp == .asPlanned ? .success : .notification)
+        autoLog = AutoLogNotice(exercise: e, exerciseName: name, setID: setID, setNumber: i + 1, planned: planned,
+                                reps: ev.reps)
+        scheduleAutoLogDismiss()
+    }
+
+    /// 撤销自动记录：这组恢复为未完成，回到这一组，取消休息
+    func undoAutoLog() {
+        guard let n = autoLog else { return }
+        autoLogTask?.cancel()
+        autoLog = nil
+        update { t in
+            guard t.exercises.indices.contains(n.exercise), t.exercises[n.exercise].name == n.exerciseName,
+                  let i = t.exercises[n.exercise].sets.firstIndex(where: { $0.id == n.setID }) else { return }
+            t.exercises[n.exercise].sets[i].done = false
+            if n.planned > 0 { t.exercises[n.exercise].sets[i].reps = n.planned }
+            t.current = n.exercise
+            t.currentSet = i
+        }
+        skipRest()
+        autoSet.resetSet()
+        WKInterfaceDevice.current().play(.directionDown)
+    }
+
+    /// 调整自动记录的次数
+    func adjustAutoLog(_ delta: Int) {
+        guard let n = autoLog else { return }
+        update { t in
+            guard t.exercises.indices.contains(n.exercise), t.exercises[n.exercise].name == n.exerciseName,
+                  let i = t.exercises[n.exercise].sets.firstIndex(where: { $0.id == n.setID }) else { return }
+            t.exercises[n.exercise].sets[i].reps = max(0, t.exercises[n.exercise].sets[i].reps + delta)
+        }
+        WKInterfaceDevice.current().play(.click)
+        scheduleAutoLogDismiss()
+    }
+
+    /// 自动记录的那一组（当前值）
+    var autoLogSet: WatchSetDTO? {
+        guard let n = autoLog, let t = training, t.exercises.indices.contains(n.exercise),
+              t.exercises[n.exercise].name == n.exerciseName else { return nil }
+        return t.exercises[n.exercise].sets.first { $0.id == n.setID }
+    }
+
+    /// 关闭横幅；learn = 用这组的动作更新个人档案（撤销时不学）
+    func dismissAutoLog(learn: Bool = true) {
+        autoLogTask?.cancel()
+        guard let n = autoLog else { return }
+        autoLog = nil
+        if learn { learnAutoSet(n.reps, for: n.exerciseName) }
+    }
+
+    private func scheduleAutoLogDismiss() {
+        autoLogTask?.cancel()
+        autoLogTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.autoLogBannerSeconds))
+            guard !Task.isCancelled else { return }
+            self?.dismissAutoLog()
+        }
+    }
+
+    private func learnAutoSet(_ reps: [AutoSetRep], for name: String) {
+        guard !reps.isEmpty else { return }
+        var p = autoSetProfiles[name] ?? AutoSetProfile()
+        p.learn(reps)
+        autoSetProfiles[name] = p
+        UserDefaults.standard.set(WatchCoding.encode(autoSetProfiles), forKey: Self.autoSetProfilesKey)
+        refreshAutoSet()
     }
 
     // MARK: 组间休息
@@ -596,6 +818,7 @@ final class WatchStore {
         }
         training = t
         mirroringPhone = true
+        autoSet.stop()
         phoneHeartRate = s.heartRate
         if restEnd != s.restEnd {
             restEnd = s.restEnd
