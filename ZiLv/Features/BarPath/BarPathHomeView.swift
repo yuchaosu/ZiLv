@@ -179,11 +179,11 @@ struct BarPathNewView: View {
             }
             .interactiveDismissDisabled(video != nil)
             .fullScreenCover(isPresented: $showCamera) {
-                BarPathVideoRecorder { url in
+                // 自定义相机：固定 1080p · 60 帧（不支持时回退并提示）
+                BarPathCameraView { url in
                     showCamera = false
                     if let url { Task { await load { try BarPathStorage.importVideo(from: url) } } }
                 }
-                .ignoresSafeArea()
             }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
@@ -388,7 +388,7 @@ struct PickedMovie: Transferable {
     }
 }
 
-/// 用系统相机录制视频
+/// 用系统相机录制视频（≈1080p · 30 帧）；仅在自定义相机无法配置时作为退路
 struct BarPathVideoRecorder: UIViewControllerRepresentable {
     var onFinish: (URL?) -> Void
 
