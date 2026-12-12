@@ -77,4 +77,35 @@ final class RecipeGramsTests: XCTestCase {
         RecipeBatch.migrateToGrams(ctx)
         XCTAssertEqual(e.portion, 375, accuracy: 0.01)
     }
+
+    /// 最近一锅没吃完：点菜谱默认接着吃；点了"全吃了"或吃到不剩就结束，下次新做一锅
+    func testOpenBatchUntilFinished() throws {
+        let c = try container(), ctx = c.mainContext
+        let r = Recipe(name: "番茄牛腩", ingredients: items, servings: 800)
+        ctx.insert(r)
+        let b = RecipeBatch(ingredients: items, cookedAt: .now.addingTimeInterval(-3600))
+        ctx.insert(b)
+        b.recipe = r
+        XCTAssertTrue(r.openBatch() === b)
+
+        RecipeLogger.eat(batch: b, grams: 300, meal: .lunch, date: .now, context: ctx, health: HealthKitManager.shared)
+        XCTAssertTrue(r.openBatch() === b, "还剩 500 克，接着吃")
+
+        b.finished = true
+        XCTAssertNil(r.openBatch(), "点了全吃了：下次新做一锅")
+        XCTAssertFalse(b.isOpen)
+
+        // 吃到不剩也算结束
+        let b2 = RecipeBatch(ingredients: items)
+        ctx.insert(b2)
+        b2.recipe = r
+        RecipeLogger.eat(batch: b2, grams: 800, meal: .dinner, date: .now, context: ctx, health: HealthKitManager.shared)
+        XCTAssertNil(r.openBatch())
+
+        // 一周前的剩菜不再默认接着吃
+        let old = RecipeBatch(ingredients: items, cookedAt: .now.addingTimeInterval(-8 * 86_400))
+        let r2 = Recipe(name: "旧菜", ingredients: items, servings: 800)
+        ctx.insert(r2); ctx.insert(old); old.recipe = r2
+        XCTAssertNil(r2.openBatch())
+    }
 }

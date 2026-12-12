@@ -173,14 +173,6 @@ final class VisionOCRTests: XCTestCase {
         return UIImage(cgImage: out, scale: img.scale, orientation: .up)
     }
 
-    func testCurvedDebugDump() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["DUMP_CURVED"] != nil)
-        let img = Self.cylinderWarp(renderLabel(usRows, title: "Nutrition Facts"), bow: 35)
-        let (blocks, aspect) = try await TextRecognizer.textBlocks(in: img)
-        for b in blocks { print("BLK", b.text, String(format: "x=%.3f y=%.3f h=%.3f bl=(%.3f,%.3f) br=(%.3f,%.3f)", b.box.midX, b.box.midY, b.box.height, b.bottomLeft.x, b.bottomLeft.y, b.bottomRight.x, b.bottomRight.y)) }
-        print("ASPECT", aspect, "CURV", TextRecognizer.estimateCurvature(blocks, aspect: aspect))
-    }
-
     /// 曲面（罐子、瓶子）：行向两侧弯，左右两边被压窄
     func testCurvedLabels() async throws {
         var failures: [String] = []
