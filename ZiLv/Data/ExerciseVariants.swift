@@ -166,7 +166,8 @@ extension ExerciseLibrary {
         let q = normalize(query)
         guard !q.isEmpty else { return .some(nil) }
         if normalize(e.name).contains(q) || e.aliases.contains(where: { normalize($0).contains(q) }) { return .some(nil) }
-        // 变体全名（拉杆坐姿划船（宽握））优先，其次变体名本身（宽握）
+        // 变体名完全相同优先，其次变体全名（拉杆坐姿划船（宽握）），再其次变体名包含关键词
+        if let v = e.variants.first(where: { normalize($0) == q }) { return .some(v) }
         if e.custom == nil, let hit = (variantNamesByBase[e.name] ?? []).first(where: { normalize($0.name).contains(q) }) {
             return .some(hit.variant)
         }

@@ -806,7 +806,7 @@ struct SetRow: View {
         let reps = Binding<Int>(get: { set.reps(side) }, set: { set.setReps($0, side) })
         let seconds = Binding<Double>(get: { (durationUnit.value(fromSeconds: set.seconds(side)) * 100).rounded() / 100 },
                                       set: { set.setSeconds(durationUnit.toSeconds($0), side) })
-        return HStack(spacing: 6) {
+        return HStack(spacing: 8) {  // 与普通组输入框间距一致，左右列对齐
             Text(side.title)
                 .font(.caption.bold())
                 .frame(width: 20, height: 20)

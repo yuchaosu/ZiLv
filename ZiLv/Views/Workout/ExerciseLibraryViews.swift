@@ -128,8 +128,11 @@ struct ExerciseLibraryView: View {
                     if e.isCustom { Image(systemName: "person.fill").font(.caption2).foregroundStyle(Color.brand) }
                 }
                 if let variant {
-                    Label("变体：\(variant)", systemImage: "arrow.triangle.branch")
-                        .font(.caption).foregroundStyle(Color.brand)
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.triangle.branch")
+                        Text("变体：\(variant)")
+                    }
+                    .font(.caption).foregroundStyle(Color.brand)
                 }
                 let m = e.muscles.prefix(3).map(\.title).joined(separator: "、")
                 let n = e.variants.count
@@ -343,6 +346,20 @@ struct CustomExerciseFormView: View {
                     Text("MET 参考：散步 3、快走 4.3、力量训练 3.5-6、慢跑 7、跑步 10、跳绳 11。")
                 }
                 Section {
+                    Picker("左右分开记录", selection: $unilateral) {
+                        Text("自动（\(UnilateralNames.matches(name) ? "是" : "否")）").tag(Bool?.none)
+                        Text("是").tag(Bool?.some(true))
+                        Text("否").tag(Bool?.some(false))
+                    }
+                } footer: {
+                    Text("单侧动作（保加利亚分腿蹲、单臂划船等）每组分别记录左、右。自动 = 名字里带「单臂 / 单腿 / 单边…」时按单侧。")
+                }
+                StringListEditor(title: "变体", items: $variants, placeholder: "如：宽握",
+                                 suggestions: ["宽握", "窄握", "反手", "对握", "V把", "单臂", "坐姿", "站姿", "上斜", "下斜"],
+                                 footer: "同一动作的握法、站姿、器械等变化。训练时在动作里选择，历史默认连续统计，可按变体筛选。")
+                StringListEditor(title: "别名", items: $aliases, placeholder: "如：杠铃卧推",
+                                 footer: "同一动作的其他叫法，搜索时能找到。")
+                Section {
                     ForEach(Muscle.allCases) { m in
                         Button {
                             if let i = muscles.firstIndex(of: m) { muscles.remove(at: i) } else { muscles.append(m) }
@@ -357,20 +374,6 @@ struct CustomExerciseFormView: View {
                         }
                     }
                 } header: { Text("目标肌群") } footer: { Text("第一个选中的为主要肌群。") }
-                Section {
-                    Picker("左右分开记录", selection: $unilateral) {
-                        Text("自动（\(UnilateralNames.matches(name) ? "是" : "否")）").tag(Bool?.none)
-                        Text("是").tag(Bool?.some(true))
-                        Text("否").tag(Bool?.some(false))
-                    }
-                } footer: {
-                    Text("单侧动作（保加利亚分腿蹲、单臂划船等）每组分别记录左、右。自动 = 名字里带「单臂 / 单腿 / 单边…」时按单侧。")
-                }
-                StringListEditor(title: "变体", items: $variants, placeholder: "如：宽握",
-                                 suggestions: ["宽握", "窄握", "反手", "对握", "V把", "单臂", "坐姿", "站姿", "上斜", "下斜"],
-                                 footer: "同一动作的握法、站姿、器械等变化。训练时在动作里选择，历史默认连续统计，可按变体筛选。")
-                StringListEditor(title: "别名", items: $aliases, placeholder: "如：杠铃卧推",
-                                 footer: "同一动作的其他叫法，搜索时能找到。")
                 Section("动作要领") { TextEditor(text: $steps).frame(minHeight: 80) }
                 Section {
                     TextEditor(text: $cautions).frame(minHeight: 80)

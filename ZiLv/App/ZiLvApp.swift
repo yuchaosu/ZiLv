@@ -306,7 +306,7 @@ private struct DebugScreen: ViewModifier {
         ])
         var bench = SessionExercise(exercise: ExerciseLibrary.named("卧推")!, sets: [WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8)])
         bench.name = "宽距卧推"  // 旧数据：变体全名
-        return WorkoutSession(title: "变体训练", exercises: [row, single, bench], startedAt: .now.addingTimeInterval(-20 * 60))
+        return WorkoutSession(title: "变体训练", exercises: [single, row, bench], startedAt: .now.addingTimeInterval(-20 * 60))
     }
 
     @ViewBuilder private var screenView: some View {
@@ -350,6 +350,13 @@ private struct DebugScreen: ViewModifier {
             case "variantdetail":
                 if sessions.contains(where: { $0.title == "变体示例" }) {
                     NavigationStack { ExerciseDetailView(exercise: ExerciseLibrary.named("坐姿划船")!.withVariant("V把"), profile: profile) }
+                } else {
+                    Color.clear.onAppear { Self.sampleVariantHistory().forEach(context.insert) }
+                }
+            case "varianthistory":
+                // 只看按变体筛选的历史部分
+                if sessions.contains(where: { $0.title == "变体示例" }) {
+                    NavigationStack { List { ExerciseHistoryView(name: "坐姿划船", recordType: .weightReps) }.navigationTitle("坐姿划船 · 历史") }
                 } else {
                     Color.clear.onAppear { Self.sampleVariantHistory().forEach(context.insert) }
                 }
