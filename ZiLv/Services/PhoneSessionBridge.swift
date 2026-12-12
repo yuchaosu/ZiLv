@@ -25,7 +25,7 @@ final class PhoneSessionBridge {
             WatchFinishedExercise(id: e.id, name: e.name, recordType: WatchRecordType(rawValue: e.recordType.rawValue) ?? .weightReps,
                                   restSeconds: e.restSeconds, sets: e.sets.map(WatchPayloadMapper.dto),
                                   scheme: e.scheme == .straight ? nil : e.scheme,
-                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit)
+                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.isUnilateral ? true : nil)
         }
     }
 
@@ -47,10 +47,8 @@ final class PhoneSessionBridge {
             base.scheme = w.scheme ?? .straight
             if let u = w.durationUnit { base.durationUnitRaw = u.rawValue }
             if let u = w.distanceUnit { base.distanceUnitRaw = u.rawValue }
-            base.sets = w.sets.map { d in
-                WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight, reps: d.reps,
-                           seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir)
-            }
+            base.sets = w.sets.map(WatchPayloadMapper.workoutSet)
+            if let u = w.unilateral { base.unilateralRaw = u }
             return base
         }
     }
@@ -83,6 +81,7 @@ final class PhoneSessionBridge {
         case .toggleSet(let e, let i):
             guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
             ex[e].sets[i].done.toggle()
+            if ex[e].sets[i].done, ex[e].isUnilateral { ex[e].sets[i].fillRightSide() }
             if ex[e].sets[i].done, ex[e].restSeconds > 0 { restTotal = Double(ex[e].restSeconds); restEnd = .now.addingTimeInterval(restTotal) }
         case .addSet(let e):
             guard ex.indices.contains(e) else { return }

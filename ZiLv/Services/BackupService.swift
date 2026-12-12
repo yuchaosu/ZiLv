@@ -109,13 +109,15 @@ enum BackupService {
 
     @MainActor
     static func workoutsCSV(_ sessions: [WorkoutSession], records: [WorkoutRecord]) -> String {
-        var rows = [["日期", "训练", "动作", "组类型", "重量(kg)", "次数", "秒", "距离(km)", "余力"]]
+        var rows = [["日期", "训练", "动作", "组类型", "重量(kg)", "次数", "秒", "距离(km)", "余力", "右侧重量(kg)", "右侧次数", "右侧秒"]]
         let f = ISO8601DateFormatter()
         for s in sessions.sorted(by: { $0.startedAt < $1.startedAt }) where !s.isActive {
             for e in s.exercises {
                 for x in e.sets where x.done {
                     rows.append([f.string(from: s.startedAt), s.displayTitle, e.name, x.kind.rawValue, x.weight.cleanString, "\(x.reps)",
-                                 x.seconds.cleanString, x.distanceKm.cleanString, x.rir.map(String.init) ?? ""])
+                                 x.seconds.cleanString, x.distanceKm.cleanString, x.rir.map(String.init) ?? "",
+                                 x.isUnilateral ? x.weight(.right).cleanString : "", x.rightReps.map(String.init) ?? "",
+                                 x.rightSeconds.map(\.cleanString) ?? ""])
                 }
             }
         }

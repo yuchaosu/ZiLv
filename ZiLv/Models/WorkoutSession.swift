@@ -35,16 +35,28 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var done = false
     /// 余力：这组做完还能再做几次（可不填）
     var rir: Int? = nil
+    /// 单侧动作的右侧（weight / reps / seconds 为左侧）。都是可选值：旧数据解码得到 nil = 普通双侧组，见 Shared/Unilateral.swift
+    var rightWeight: Double? = nil
+    var rightReps: Int? = nil
+    var rightSeconds: Double? = nil
 
-    /// 容量（重量 × 次数），热身组不计
-    var volume: Double { kind == .warmup || !done ? 0 : weight * Double(reps) }
-    /// Epley 公式估算 1RM
+    /// 容量（重量 × 次数），热身组不计；单侧组两侧相加
+    var volume: Double { sidedVolume }
+    /// Epley 公式估算 1RM；单侧组取较好的一侧
     var estimated1RM: Double {
-        guard weight > 0, reps > 0, kind != .warmup else { return 0 }
-        return reps == 1 ? weight : weight * (1 + Double(reps) / 30)
+        guard kind != .warmup else { return 0 }
+        return sidePairs.map { p -> Double in
+            guard p.weight > 0, p.reps > 0 else { return 0 }
+            return p.reps == 1 ? p.weight : p.weight * (1 + Double(p.reps) / 30)
+        }.max() ?? 0
     }
+    /// 两侧中较重的重量
+    var maxSideWeight: Double { max(weight, rightWeight ?? weight) }
 
     func summary(_ type: RecordType) -> String {
+        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
+                                weightText: { WeightUnit.current.text($0, space: false) },
+                                durationText: { (($0 >= 120 ? DurationUnit.minute : .second)).text($0) }) { return s }
         switch type {
         case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
@@ -52,6 +64,10 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
         case .distanceTime: return "\(distanceKm.cleanString)km/\(Int(seconds / 60))分"
         }
     }
+}
+
+extension WorkoutSet: SidedSet {
+    var isWarmup: Bool { kind == .warmup }
 }
 
 struct SessionExercise: Codable, Identifiable, Hashable {
@@ -69,6 +85,16 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }
     }
+    /// 单侧模式（左右分开记录）。旧数据没有 = 看已有的组里有没有单侧组
+    var unilateralRaw: Bool? = nil
+    var isUnilateral: Bool {
+        get { unilateralRaw ?? sets.contains(where: \.isUnilateral) }
+        set {
+            unilateralRaw = newValue
+            // 关掉单侧：清掉右侧数据（已有的右侧不合并到左侧）；打开：右侧默认与左侧相同，完成时确定
+            if !newValue { for i in sets.indices { sets[i].clearRightSide() } }
+        }
+    }
 
     init(exercise: Exercise, sets: [WorkoutSet] = [WorkoutSet()]) {
         name = exercise.name
@@ -77,10 +103,13 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         musclesRaw = exercise.muscles.map(\.rawValue)
         self.sets = sets
         restSeconds = exercise.isStrength ? (exercise.equipment == .bodyweight ? 60 : 90) : 30
+        unilateralRaw = exercise.isUnilateral ? true : nil
     }
 
     var doneSets: [WorkoutSet] { sets.filter(\.done) }
     var volume: Double { sets.reduce(0) { $0 + $1.volume } }
+    /// 左右差距（没有单侧组为 nil）
+    var sideBalance: SideBalance? { SideBalance.of(sets, timed: recordType == .time) }
 
     /// 计时 / 距离的显示单位（这次训练里选的；没选过按动作名记住的；有氧默认分钟）
     var durationUnitRaw: String? = nil
@@ -98,7 +127,9 @@ struct SessionExercise: Codable, Identifiable, Hashable {
     }
     func summary(_ s: WorkoutSet) -> String {
         switch recordType {
-        case .time: return durationUnit.text(s.seconds)
+        case .time:
+            if s.isUnilateral { return "左\(durationUnit.text(s.seconds)) 右\(durationUnit.text(s.seconds(.right)))" }
+            return durationUnit.text(s.seconds)
         case .distanceTime:
             let t = durationUnit.text(s.seconds)
             return s.distanceKm > 0 ? distanceUnit.text(s.distanceKm) + "/" + t : t
@@ -106,15 +137,15 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         }
     }
     var best1RM: Double { doneSets.map(\.estimated1RM).max() ?? 0 }
-    var maxWeight: Double { doneSets.filter { $0.kind != .warmup }.map(\.weight).max() ?? 0 }
+    var maxWeight: Double { doneSets.filter { $0.kind != .warmup }.map(\.maxSideWeight).max() ?? 0 }
     var muscles: [Muscle] { musclesRaw.compactMap(Muscle.init(rawValue:)) }
 
-    /// 估算这个动作花的时间（分钟）：计时类按实际秒数，其余每组约 45 秒 + 组间休息
+    /// 估算这个动作花的时间（分钟）：计时类按实际秒数，其余每组约 45 秒 + 组间休息；单侧组两侧都算（约 90 秒）
     var estimatedMinutes: Double {
         let n = Double(doneSets.count)
         switch recordType {
-        case .time, .distanceTime: return doneSets.reduce(0) { $0 + $1.seconds } / 60 + n * Double(restSeconds) / 60
-        default: return n * (45 + Double(restSeconds)) / 60
+        case .time, .distanceTime: return doneSets.reduce(0) { $0 + $1.totalSeconds } / 60 + n * Double(restSeconds) / 60
+        default: return doneSets.reduce(0) { $0 + ($1.isUnilateral ? 90 : 45) + Double(restSeconds) } / 60
         }
     }
 }
@@ -158,5 +189,19 @@ final class WorkoutSession {
         let parts = exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }
         let names = Array(NSOrderedSet(array: parts.map(\.title))) as? [String] ?? []
         return names.isEmpty ? "训练" : names.prefix(3).joined(separator: "+") + "训练"
+    }
+}
+
+/// 单侧动作每侧的最佳估算 1RM（历史里取最高）
+struct SideBests: Equatable {
+    var left: Double
+    var right: Double
+
+    static func of(_ exercises: [SessionExercise]) -> SideBests? {
+        let sets = exercises.flatMap(\.doneSets).filter { $0.isUnilateral && $0.kind != .warmup }
+        guard !sets.isEmpty else { return nil }
+        let rm: (Double, Int) -> Double = { w, r in w > 0 && r > 0 ? (r == 1 ? w : w * (1 + Double(r) / 30)) : 0 }
+        return SideBests(left: sets.map { rm($0.weight, $0.reps) }.max() ?? 0,
+                         right: sets.map { rm($0.weight(.right), $0.rightReps ?? 0) }.max() ?? 0)
     }
 }

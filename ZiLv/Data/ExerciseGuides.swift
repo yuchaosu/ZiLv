@@ -17,7 +17,7 @@ struct ExerciseGuide {
 }
 
 enum ExerciseGuides {
-    static func guide(for name: String) -> ExerciseGuide? { table[name] }
+    static func guide(for name: String) -> ExerciseGuide? { lookup(name) }
 
     static let table: [String: ExerciseGuide] = [
 

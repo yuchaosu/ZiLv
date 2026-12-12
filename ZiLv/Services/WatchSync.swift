@@ -34,7 +34,8 @@ enum WatchPayloadMapper {
             weightStep: [.dumbbell, .kettlebell].contains(ex.equipment) ? 1 : 2.5,
             scheme: pe.scheme == .straight ? nil : pe.scheme,
             healthActivityRaw: ex.healthType.rawValue,
-            prescription: pe.prescription)
+            prescription: pe.prescription,
+            unilateral: (pe.unilateralRaw ?? ex.isUnilateral) ? true : nil)
     }
 
     static func day(_ d: PlanDay) -> WatchPlanDay {
@@ -79,18 +80,24 @@ enum WatchPayloadMapper {
 
     static func dto(_ s: WorkoutSet) -> WatchSetDTO {
         WatchSetDTO(id: s.id, kind: WatchSetKind(rawValue: s.kind.rawValue) ?? .working, weight: s.weight,
-                    reps: s.reps, seconds: s.seconds, distanceKm: s.distanceKm, done: s.done, rir: s.rir)
+                    reps: s.reps, seconds: s.seconds, distanceKm: s.distanceKm, done: s.done, rir: s.rir,
+                    rightWeight: s.rightWeight, rightReps: s.rightReps, rightSeconds: s.rightSeconds)
+    }
+
+    static func workoutSet(_ d: WatchSetDTO) -> WorkoutSet {
+        WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight,
+                   reps: d.reps, seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir,
+                   rightWeight: d.rightWeight, rightReps: d.rightReps, rightSeconds: d.rightSeconds)
     }
 
     /// 手表结束的训练 → 本地 WorkoutSession（已结束，uid 与手表一致以便去重）
     static func workoutSession(from f: WatchFinishedSession) -> WorkoutSession {
         let exercises: [SessionExercise] = f.exercises.compactMap { fe in
             guard let ex = ExerciseLibrary.named(fe.name) else { return nil }
-            var se = SessionExercise(exercise: ex, sets: fe.sets.map { d in
-                WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight,
-                           reps: d.reps, seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir)
-            })
+            var se = SessionExercise(exercise: ex, sets: fe.sets.map(workoutSet))
             se.restSeconds = fe.restSeconds
+            // 旧版手表没有单侧信息：按组里实际记录的左右数据判断，不按动作库默认（避免旧数据被当成单侧）
+            se.unilateralRaw = fe.unilateral ?? fe.sets.contains(where: \.isUnilateral)
             return se
         }
         let s = WorkoutSession(title: f.title, exercises: exercises, startedAt: f.startedAt)

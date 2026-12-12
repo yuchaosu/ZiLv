@@ -62,6 +62,8 @@ private struct SetEntryPage: View {
     }
     @State private var showTimer = false
     @State private var showWristPath = false
+    /// 单侧动作当前记录哪一侧（先左后右，右侧做完才算完成本组）
+    @State private var side: BodySide = .left
 
     var body: some View {
         NavigationStack {
@@ -77,7 +79,8 @@ private struct SetEntryPage: View {
     private func content(_ t: InProgressTraining) -> some View {
         let ex = t.exercises[t.current]
         let set = ex.sets[t.currentSet]
-        let values = self.values(t)
+        let uni = ex.recordType != .distanceTime && ex.isUnilateral(plan: t.plan.indices.contains(t.current) ? t.plan[t.current] : nil)
+        let values = self.values(t, side: uni ? side : nil)
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Button { store.cycleKind() } label: {
@@ -92,6 +95,7 @@ private struct SetEntryPage: View {
                 Text("第 \(t.currentSet + 1)/\(ex.sets.count) 组")
                     .font(.system(size: 13, weight: .medium))
                     .monospacedDigit()
+                if uni { UnilateralSideToggle(side: $side) }
                 Spacer(minLength: 0)
                 if ex.recordType == .weightReps {
                     Button { showWristPath = true } label: {
@@ -140,6 +144,14 @@ private struct SetEntryPage: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
+                } else if uni && !set.done && side == .left {
+                    // 单侧：左侧做完先换到右侧，不计休息
+                    Button { side = .right; WKInterfaceDevice.current().play(.click) } label: {
+                        Text("左侧完成 → 右").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
                 } else {
                     Button { store.toggleCurrentSet() } label: {
                         Text(set.done ? "取消完成" : "完成本组")
@@ -159,7 +171,8 @@ private struct SetEntryPage: View {
         .heartRateToolbar(store.displayHeartRate)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if focus == nil { focus = .primary } }
-        .onChange(of: t.current) { focus = .primary }
+        .onChange(of: t.current) { focus = .primary; side = .left }
+        .onChange(of: t.currentSet) { side = .left }
     }
 
     /// 组的进度点：实心 = 已完成，白圈 = 当前；点一下切换到那一组，末尾的 + 加一组
@@ -259,24 +272,26 @@ private struct SetEntryPage: View {
         return ""
     }
 
-    private func values(_ t: InProgressTraining) -> [Value] {
+    /// side 不为 nil 时（单侧动作）重量、次数、时长绑定到这一侧
+    private func values(_ t: InProgressTraining, side: BodySide? = nil) -> [Value] {
         let e = t.current, i = t.currentSet
         let type = t.exercises[e].recordType
         let weightStep = t.plan.indices.contains(e) ? t.plan[e].weightStep : 2.5
         let unit = WeightUnit.current
-        let weight = Binding<Double>(get: { unit.fromKg(store.training?.exercises[e].sets[i].weight ?? 0) },
-                                     set: { v in store.update { $0.exercises[e].sets[i].weight = unit.kgFromInput(v) } })
+        let sd = side ?? .left
+        let weight = Binding<Double>(get: { unit.fromKg(store.training?.exercises[e].sets[i].weight(sd) ?? 0) },
+                                     set: { v in store.update { $0.exercises[e].sets[i].setWeight(unit.kgFromInput(v), sd) } })
         func bind(_ kp: WritableKeyPath<WatchSetDTO, Double>) -> Binding<Double> {
             Binding(get: { store.training?.exercises[e].sets[i][keyPath: kp] ?? 0 },
                     set: { v in store.update { $0.exercises[e].sets[i][keyPath: kp] = v } })
         }
-        let reps = Binding<Double>(get: { Double(store.training?.exercises[e].sets[i].reps ?? 0) },
-                                   set: { v in store.update { $0.exercises[e].sets[i].reps = Int(v.rounded()) } })
+        let reps = Binding<Double>(get: { Double(store.training?.exercises[e].sets[i].reps(sd) ?? 0) },
+                                   set: { v in store.update { $0.exercises[e].sets[i].setReps(Int(v.rounded()), sd) } })
         let plan = t.plan.indices.contains(e) ? t.plan[e] : nil
         let dur = t.exercises[e].resolvedDuration(plan: plan)
         let dist = t.exercises[e].resolvedDistance(plan: plan)
-        let duration = Binding<Double>(get: { dur.value(fromSeconds: store.training?.exercises[e].sets[i].seconds ?? 0) },
-                                       set: { v in store.update { $0.exercises[e].sets[i].seconds = dur.toSeconds(v) } })
+        let duration = Binding<Double>(get: { dur.value(fromSeconds: store.training?.exercises[e].sets[i].seconds(sd) ?? 0) },
+                                       set: { v in store.update { $0.exercises[e].sets[i].setSeconds(dur.toSeconds(v), sd) } })
         let distance = Binding<Double>(get: { dist.value(fromKm: store.training?.exercises[e].sets[i].distanceKm ?? 0) },
                                        set: { v in store.update { $0.exercises[e].sets[i].distanceKm = dist.toKm(v) } })
         let int: (Double) -> String = { String(Int($0.rounded())) }

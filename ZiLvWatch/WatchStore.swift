@@ -282,6 +282,7 @@ final class WatchStore {
                 t.exercises[e].sets[i].distanceKm = p.distanceKm
             }
             t.exercises[e].sets[i].done = true
+            t.exercises[e].finalizeSides(set: i, plan: t.plan.indices.contains(e) ? t.plan[e] : nil)  // 单侧：补上右侧
             // 后面还没填重量的组沿用这组的重量
             let w = t.exercises[e].sets[i].weight
             for j in t.exercises[e].sets.indices where j > i && !t.exercises[e].sets[j].done && t.exercises[e].sets[j].weight == 0 {

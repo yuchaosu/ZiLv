@@ -38,12 +38,19 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     var distanceKm: Double = 0
     var done = false
     var rir: Int? = nil
+    /// 单侧动作的右侧（左侧为 weight / reps / seconds）；旧版本没有这些键，解码为 nil = 双侧组
+    var rightWeight: Double? = nil
+    var rightReps: Int? = nil
+    var rightSeconds: Double? = nil
 
-    /// 容量（重量 × 次数），热身组和未完成的组不计
-    var volume: Double { kind == .warmup || !done ? 0 : weight * Double(reps) }
+    /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加
+    var volume: Double { sidedVolume }
 
-    /// 简短描述，如 "60kg×8"
+    /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"
     func summary(_ type: WatchRecordType) -> String {
+        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
+                                weightText: { WeightUnit.current.text($0, space: false) },
+                                durationText: { ($0 >= 120 ? DurationUnit.minute : .second).text($0) }) { return s }
         switch type {
         case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
@@ -57,7 +64,9 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     /// 按指定单位的简短描述
     func summary(_ type: WatchRecordType, duration: DurationUnit, distance: DistanceUnit) -> String {
         switch type {
-        case .time: return duration.text(seconds)
+        case .time:
+            if isUnilateral { return "左\(duration.text(seconds)) 右\(duration.text(seconds(.right)))" }
+            return duration.text(seconds)
         case .distanceTime:
             let t = duration.text(seconds)
             return distanceKm > 0 ? distance.text(distanceKm) + "/" + t : t
@@ -100,6 +109,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var healthActivityRaw: UInt
     /// 计划原文，如 "3 组 × 8-10 次"
     var prescription: String
+    /// 单侧动作：每组左右分开记录（旧版本没有 = 否）
+    var unilateral: Bool? = nil
 
     /// 开始训练时这个动作的初始组：按计划组数生成，优先带入上次同一组的成绩
     func initialSets(previous: [WatchSetDTO]) -> [WatchSetDTO] {
@@ -137,6 +148,11 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                 case .distanceTime:
                     // 有氧按计划时长，只带入上次的距离
                     s.distanceKm = p.distanceKm
+                }
+                // 单侧动作带入上次的右侧成绩
+                if unilateral == true, p.isUnilateral, recordType != .distanceTime {
+                    s.rightWeight = p.rightWeight
+                    if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
                 }
             }
             return s
@@ -195,6 +211,8 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var scheme: TrainingScheme? = nil
     var durationUnit: DurationUnit? = nil
     var distanceUnit: DistanceUnit? = nil
+    /// 单侧动作（左右分开记录）；旧版本没有 = 按计划 / 已有的组判断
+    var unilateral: Bool? = nil
 
     var doneSets: [WatchSetDTO] { sets.filter(\.done) }
     var volume: Double { sets.reduce(0) { $0 + $1.volume } }
@@ -377,7 +395,7 @@ enum TrainingEdits {
         if newSets.count > remaining { newSets = Array(newSets.prefix(remaining)) }
         while newSets.count < remaining { var s = newSets.last ?? WatchSetDTO(); s.id = UUID(); s.done = false; newSets.append(s) }
         let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets,
-                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit)
+                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit, unilateral: pe.unilateral)
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)

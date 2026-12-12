@@ -66,7 +66,7 @@ struct ExerciseLibraryView: View {
 
     private func matches(_ e: Exercise) -> Bool {
         (part == nil || e.bodyPart == part) && (equipment == nil || e.equipment == equipment)
-            && (query.isEmpty || e.name.contains(query))
+            && ExerciseLibrary.matches(e, query: query)
     }
 
     @ViewBuilder
@@ -128,7 +128,10 @@ struct ExerciseDetailView: View {
                 if let guide, exercise.custom == nil { Text(guide.summary) }
                 LabeledContent("部位", value: exercise.bodyPart.title)
                 if exercise.equipment != .none { LabeledContent("器械", value: exercise.equipment.title) }
-                LabeledContent("记录方式", value: exercise.recordType.title)
+                LabeledContent("记录方式", value: exercise.recordType.title + (exercise.isUnilateral ? " · 左右分开" : ""))
+                if let aka = ExerciseLibrary.aliasesByName[exercise.name], !aka.isEmpty {
+                    LabeledContent("又名", value: aka.sorted().prefix(6).joined(separator: "、"))
+                }
                 LabeledContent("强度 MET", value: exercise.met.cleanString)
                 LabeledContent("30 分钟约消耗",
                                value: "\(Int(CalorieCalculator.exerciseCalories(met: exercise.met, minutes: 30, body: profile.body))) 千卡")

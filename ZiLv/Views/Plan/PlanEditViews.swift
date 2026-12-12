@@ -175,8 +175,11 @@ struct PlanExerciseEditView: View {
                     Stepper("组间休息 \(exercise.restSeconds) 秒", value: Binding(
                         get: { exercise.restSeconds },
                         set: { exercise.restSeconds = $0; exercise.recomputeStrengthMinutes() }), in: 15...300, step: 15)
+                    Toggle("单侧模式（左右分开记录）", isOn: Binding(
+                        get: { exercise.isUnilateral },
+                        set: { exercise.unilateralRaw = $0 }))
                 } footer: {
-                    Text("每组可写次数（8-12）或时间（30-60 秒）。")
+                    Text("每组可写次数（8-12）或时间（30-60 秒）。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
                 }
             } else {
                 Section {

@@ -282,6 +282,12 @@ struct SessionView: View {
                 case .distanceTime:
                     if s.distanceKm == 0 { exercises[e].sets[i].distanceKm = p.distanceKm }
                 }
+                // 单侧动作：右侧也按上次
+                if exercises[e].isUnilateral, p.isUnilateral, !s.isUnilateral {
+                    exercises[e].sets[i].rightWeight = p.rightWeight
+                    exercises[e].sets[i].rightReps = p.rightReps
+                    exercises[e].sets[i].rightSeconds = p.rightSeconds
+                }
             }
         }
     }
@@ -455,6 +461,11 @@ struct ExerciseCard: View {
                             bulkWeight = ref.weight; bulkReps = ref.reps; bulkEditing = true
                         } label: { Label("一键修改未完成的组", systemImage: "square.on.square") }
                     }
+                    if exercise.recordType != .distanceTime {
+                        Toggle(isOn: Binding(get: { exercise.isUnilateral }, set: { exercise.isUnilateral = $0 })) {
+                            Label("单侧模式（左右分开记录）", systemImage: "figure.walk")
+                        }
+                    }
                     if supportsBarPath {
                         Button { analyzing = true } label: { Label("分析杠铃轨迹", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
                     }
@@ -470,6 +481,16 @@ struct ExerciseCard: View {
             }
 
             if let advice, !adviceDismissed { adviceBox(advice) }
+            if exercise.isUnilateral {
+                HStack(spacing: 6) {
+                    Label("单侧：每组分别记录左、右", systemImage: "arrow.left.arrow.right")
+                    Spacer()
+                    if let b = exercise.sideBalance {
+                        Text(b.text).foregroundStyle(b.weaker == nil ? Color.secondary : Color.orange)
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
 
             HStack {
                 Text("组").frame(width: 30)
@@ -492,7 +513,7 @@ struct ExerciseCard: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { i, _ in
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
                        durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
-                       exerciseName: exercise.name,
+                       exerciseName: exercise.name, unilateral: exercise.isUnilateral,
                        previous: SessionStore.previousSet(exercise.name, index: i, sessions: sessions, excluding: sessionUID),
                        onDone: onSetDone)
                     .contextMenu {
@@ -548,8 +569,10 @@ struct ExerciseCard: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("应用") {
                             for i in exercise.sets.indices where !exercise.sets[i].done {
-                                if exercise.recordType == .weightReps { exercise.sets[i].weight = bulkWeight }
+                                if exercise.recordType == .weightReps { exercise.sets[i].weight = bulkWeight; exercise.sets[i].rightWeight = nil }
                                 exercise.sets[i].reps = bulkReps
+                                // 单侧：两侧一起改
+                                if exercise.sets[i].rightReps != nil { exercise.sets[i].rightReps = bulkReps }
                             }
                             bulkEditing = false
                         }
@@ -646,9 +669,13 @@ struct SetRow: View {
     var durationUnit: DurationUnit = .second
     var distanceUnit: DistanceUnit = .km
     var exerciseName: String = ""
+    /// 单侧模式：左右各一行，一个勾选框管一对
+    var unilateral: Bool = false
     let previous: WorkoutSet?
     var onDone: () -> Void
     @State private var showTimer = false
+
+    private var sided: Bool { unilateral && recordType != .distanceTime }
 
     var body: some View {
         HStack {
@@ -662,20 +689,13 @@ struct SetRow: View {
 
             Spacer(minLength: 0)
 
-            switch recordType {
-            case .weightReps:
-                field($set.weight.inWeightUnit(), placeholder: previous.map { WeightUnit.current.fromKg($0.weight) })
-                intField($set.reps, placeholder: previous?.reps)
-            case .reps:
-                intField($set.reps, placeholder: previous?.reps)
-            case .time:
-                field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
-                timerButton
-            case .distanceTime:
-                field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
-                      placeholder: previous.map { distanceUnit.value(fromKm: $0.distanceKm) })
-                field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
-                timerButton
+            if sided {
+                VStack(spacing: 4) {
+                    sideRow(.left)
+                    sideRow(.right)
+                }
+            } else {
+                fields
             }
 
             if set.done && (recordType == .weightReps || recordType == .reps) {
@@ -694,6 +714,8 @@ struct SetRow: View {
             Button {
                 if !set.done, let previous, isEmpty { fill(from: previous) }
                 set.done.toggle()
+                // 单侧：左右都做完才勾选（一个勾选框管一对），右侧没单独改过就与左侧相同
+                if set.done && sided { set.fillRightSide() }
                 if set.done {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onDone()
@@ -708,6 +730,54 @@ struct SetRow: View {
         }
         .padding(.vertical, 2)
         .background(set.done ? Color.brand.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// 双侧（普通）组的输入框
+    @ViewBuilder
+    private var fields: some View {
+        switch recordType {
+        case .weightReps:
+            field($set.weight.inWeightUnit(), placeholder: previous.map { WeightUnit.current.fromKg($0.weight) })
+            intField($set.reps, placeholder: previous?.reps)
+        case .reps:
+            intField($set.reps, placeholder: previous?.reps)
+        case .time:
+            field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+            timerButton
+        case .distanceTime:
+            field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
+                  placeholder: previous.map { distanceUnit.value(fromKm: $0.distanceKm) })
+            field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+            timerButton
+        }
+    }
+
+    /// 单侧组的一行：左 / 右标签 + 这一侧的重量、次数（或时长）。右侧没单独填时显示与左侧相同
+    private func sideRow(_ side: BodySide) -> some View {
+        let weight = Binding<Double>(get: { set.weight(side) }, set: { set.setWeight($0, side) })
+        let reps = Binding<Int>(get: { set.reps(side) }, set: { set.setReps($0, side) })
+        let seconds = Binding<Double>(get: { (durationUnit.value(fromSeconds: set.seconds(side)) * 100).rounded() / 100 },
+                                      set: { set.setSeconds(durationUnit.toSeconds($0), side) })
+        return HStack(spacing: 6) {
+            Text(side.title)
+                .font(.caption.bold())
+                .frame(width: 20, height: 20)
+                .background((side == .left ? Color.brand : Color.orange).opacity(0.18), in: Circle())
+                .foregroundStyle(side == .left ? Color.brand : Color.orange)
+                .accessibilityLabel(side == .left ? "左侧" : "右侧")
+            switch recordType {
+            case .weightReps:
+                field(weight.inWeightUnit(), placeholder: previous.map { WeightUnit.current.fromKg($0.weight(side)) })
+                intField(reps, placeholder: previous.map { $0.reps(side) })
+            case .reps:
+                intField(reps, placeholder: previous.map { $0.reps(side) })
+            case .time:
+                field(seconds, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds(side)) })
+                if side == .left { timerButton } else { Color.clear.frame(width: 30) }
+            case .distanceTime:
+                EmptyView()
+            }
+        }
     }
 
     private var durationBinding: Binding<Double> {
@@ -756,6 +826,9 @@ struct SetRow: View {
     private func fill(from p: WorkoutSet) {
         if set.weight == 0 { set.weight = p.weight }
         if set.reps == 0 { set.reps = p.reps }
+        if sided, p.isUnilateral, !set.isUnilateral {
+            set.rightWeight = p.rightWeight; set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds
+        }
         if set.seconds == 0 { set.seconds = p.seconds }
         if set.distanceKm == 0 { set.distanceKm = p.distanceKm }
     }
@@ -886,6 +959,9 @@ struct ExerciseHistoryView: View {
                     LabeledContent("估算 1RM（Epley）", value: best1RM.weightText)
                     LabeledContent("单次最大容量", value: "\(Int(WeightUnit.current.fromKg(maxVol))) \(WeightUnit.current.symbol)")
                     LabeledContent("训练次数", value: "\(items.count)")
+                    if let best = SideBests.of(items.map(\.exercise)) {
+                        LabeledContent("左 / 右最佳 1RM", value: "\(best.left.weightText) / \(best.right.weightText)")
+                    }
                 }
                 Section("趋势") {
                     HistoryChart(items: items)
@@ -902,6 +978,10 @@ struct ExerciseHistoryView: View {
                         .font(.subheadline)
                         Text(h.exercise.doneSets.map { ($0.kind == .warmup ? "热 " : "") + h.exercise.summary($0) }.joined(separator: "  "))
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        if let b = h.exercise.sideBalance {
+                            Label("左右：" + b.text, systemImage: "arrow.left.arrow.right")
+                                .font(.caption).foregroundStyle(b.weaker == nil ? Color.secondary : Color.orange)
+                        }
                     }
                 }
             }

@@ -315,8 +315,12 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var tip: String
     /// 训练方式（旧数据没有 = 常规组）
     var schemeRaw: String? = nil
+    /// 单侧模式覆盖（nil = 按动作库默认）
+    var unilateralRaw: Bool? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
+    /// 是否左右分开记录
+    var isUnilateral: Bool { unilateralRaw ?? ExerciseLibrary.named(name)?.isUnilateral ?? UnilateralNames.matches(name) }
     var scheme: TrainingScheme {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }

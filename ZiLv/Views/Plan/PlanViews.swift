@@ -282,7 +282,7 @@ struct PlanDayDetailView: View {
     }
 
     private func startSession() {
-        let exercises: [SessionExercise] = day.exercises.compactMap { pe in
+        let built: [SessionExercise] = day.exercises.compactMap { (pe: PlanExercise) -> SessionExercise? in
             guard let ex = ExerciseLibrary.named(pe.name) else { return nil }
             if pe.sets > 0 {
                 let reps = Int(pe.reps.prefix { $0.isNumber }) ?? 0
@@ -296,7 +296,8 @@ struct PlanDayDetailView: View {
                 // 有上次记录：按上次实际做的组（组数、热身 / 递减等类型、重量、次数），可以直接改
                 if let last = SessionStore.history(of: ex.name, in: sessions).first?.exercise {
                     var se = SessionExercise(exercise: ex, sets: last.doneSets.map { p in
-                        WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm)
+                        WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
+                                   rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds)
                     })
                     se.restSeconds = pe.restSeconds
                     return se
@@ -311,7 +312,12 @@ struct PlanDayDetailView: View {
             // 有氧/拉伸：一组，按计划时长
             return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)])
         }
-        var list = exercises
+        // 计划里单独设置了单侧模式时按计划
+        let planned = day.exercises.filter { ExerciseLibrary.named($0.name) != nil }
+        var list = built
+        for i in list.indices where planned.indices.contains(i) {
+            if let u = planned[i].unilateralRaw { list[i].isUnilateral = u }
+        }
         if DeloadPlanner.isActive {
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
                 let ex = ExerciseLibrary.named(list[i].name)

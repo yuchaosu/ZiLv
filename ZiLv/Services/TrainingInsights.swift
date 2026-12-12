@@ -77,10 +77,11 @@ enum PersonalRecords {
             for e in s.exercises {
                 let working = e.sets.filter { $0.done && $0.kind != .warmup }
                 guard !working.isEmpty else { continue }
-                let w = working.map(\.weight).max() ?? 0
-                let rm = TrainingScheme.e1RM(working.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
-                let vol = working.reduce(0) { $0 + $1.weight * Double($1.reps) }
-                let reps = working.map(\.reps).max() ?? 0
+                // 单侧组按每一侧单独比较（每侧的最佳），容量两侧相加
+                let w = working.map(\.maxSideWeight).max() ?? 0
+                let rm = TrainingScheme.e1RM(working.flatMap { s in s.sidePairs.map { ($0.weight, $0.reps + (s.rir ?? 0)) } })
+                let vol = working.reduce(0) { $0 + $1.sidePairs.reduce(0) { $0 + $1.weight * Double($1.reps) } }
+                let reps = working.flatMap { $0.sidePairs.map(\.reps) }.max() ?? 0
                 var r = map[e.name] ?? PersonalRecord(name: e.name, maxWeight: 0, maxWeightDate: s.startedAt, best1RM: 0,
                                                       best1RMDate: s.startedAt, bestVolume: 0, bestVolumeDate: s.startedAt,
                                                       maxReps: 0, maxRepsDate: s.startedAt)
@@ -96,9 +97,9 @@ enum PersonalRecords {
 
     /// 这一组是不是新纪录（比以往所有训练的最大重量、估算 1RM 都高）
     static func isRecord(_ set: WorkoutSet, previous: PersonalRecord?) -> String? {
-        guard set.done, set.kind != .warmup, set.weight > 0, let p = previous else { return nil }
-        if set.weight > p.maxWeight + 0.01 { return "最大重量新纪录 \(set.weight.weightText)" }
-        let rm = set.weight * (1 + Double(set.reps + (set.rir ?? 0)) / 30)
+        guard set.done, set.kind != .warmup, set.maxSideWeight > 0, let p = previous else { return nil }
+        if set.maxSideWeight > p.maxWeight + 0.01 { return "最大重量新纪录 \(set.maxSideWeight.weightText)" }
+        let rm = set.sidePairs.map { $0.weight * (1 + Double($0.reps + (set.rir ?? 0)) / 30) }.max() ?? 0
         if rm > p.best1RM + 0.5 { return "估算 1RM 新纪录 \(rm.weightText)" }
         return nil
     }

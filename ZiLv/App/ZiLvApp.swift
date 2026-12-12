@@ -212,8 +212,30 @@ private struct DebugScreen: ViewModifier {
         return WorkoutSession(title: "上肢推", exercises: list, startedAt: .now.addingTimeInterval(-18 * 60))
     }
 
+    /// 单侧动作示例（-debugScreen unilateral）：保加利亚分腿蹲左右分开记录，部分组已完成
+    static func sampleUnilateralSession() -> WorkoutSession {
+        var bss = SessionExercise(exercise: ExerciseLibrary.named("保加利亚分腿蹲")!, sets: [
+            WorkoutSet(weight: 12, reps: 10, done: true, rightReps: 10),
+            WorkoutSet(weight: 12, reps: 10, done: true, rightReps: 8),
+            WorkoutSet(weight: 12, reps: 10),
+        ])
+        bss.restSeconds = 90
+        var row = SessionExercise(exercise: ExerciseLibrary.named("哑铃划船")!, sets: [
+            WorkoutSet(weight: 24, reps: 10, done: true, rightWeight: 22, rightReps: 10), WorkoutSet(weight: 24, reps: 10),
+        ])
+        row.restSeconds = 90
+        let squat = SessionExercise(exercise: ExerciseLibrary.named("深蹲")!, sets: [WorkoutSet(weight: 60, reps: 8, done: true)])
+        return WorkoutSession(title: "C腿", exercises: [bss, row, squat], startedAt: .now.addingTimeInterval(-25 * 60))
+    }
+
     @ViewBuilder private var screenView: some View {
             switch screen {
+            case "unilateral":
+                if let s = sessions.first(where: { $0.isActive && $0.title == "C腿" }) {
+                    SessionView(session: s, profile: profile)
+                } else {
+                    Color.clear.onAppear { context.insert(Self.sampleUnilateralSession()) }
+                }
             case "session":
                 if let s = sessions.first(where: \.isActive) {
                     SessionView(session: s, profile: profile)

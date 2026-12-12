@@ -57,8 +57,9 @@ enum ProgressionAdvisor {
         let working = sets.filter { $0.done && $0.kind == .working }
         guard !working.isEmpty else { return nil }
         let top = working.map(\.weight).max() ?? 0
-        let atTop = working.filter { abs($0.weight - top) < 0.01 }.map(\.reps)
-        let e1rm = working.map { $0.weight * (1 + Double($0.reps + ($0.rir ?? 0)) / 30) }.max() ?? 0
+        // 单侧组以较弱一侧的次数为准（弱侧达标才建议加重），1RM 取较好一侧
+        let atTop = working.filter { abs($0.weight - top) < 0.01 }.map(\.weakerSideReps)
+        let e1rm = working.flatMap { s in s.sidePairs.map { $0.weight * (1 + Double($0.reps + (s.rir ?? 0)) / 30) } }.max() ?? 0
         return SessionStat(topWeight: top, repsAtTop: atTop, workingSets: working.count, best1RM: e1rm)
     }
 
@@ -164,8 +165,8 @@ enum ProgressionAdvisor {
     /// 采用建议：只改还没做的正式组
     static func apply(_ a: ProgressionAdvice, to sets: inout [WorkoutSet]) {
         for i in sets.indices where !sets[i].done && sets[i].kind == .working {
-            if let w = a.weight { sets[i].weight = w }
-            if let r = a.reps { sets[i].reps = r }
+            if let w = a.weight { sets[i].weight = w; sets[i].rightWeight = nil }
+            if let r = a.reps { sets[i].reps = r; if sets[i].rightReps != nil { sets[i].rightReps = r } }
         }
         if a.extraSets > 0, let last = sets.last(where: { $0.kind == .working }) ?? sets.last {
             for _ in 0..<a.extraSets {

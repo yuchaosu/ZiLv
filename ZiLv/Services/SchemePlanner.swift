@@ -6,7 +6,7 @@ enum SchemePlanner {
     @MainActor
     static func recent1RM(_ name: String, sessions: [WorkoutSession], excluding uid: String? = nil) -> Double {
         SessionStore.history(of: name, in: sessions, excluding: uid).prefix(3)
-            .map { TrainingScheme.e1RM($0.exercise.doneSets.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) }) }
+            .map { TrainingScheme.e1RM($0.exercise.doneSets.filter { $0.kind == .working }.map { ($0.weight, $0.weakerSideReps + ($0.rir ?? 0)) }) }  // 单侧按弱侧
             .max() ?? 0
     }
 

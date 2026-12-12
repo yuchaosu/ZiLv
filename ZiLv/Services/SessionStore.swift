@@ -90,7 +90,7 @@ enum SessionStore {
                                    durationMinutes: sum.minutes,
                                    met: sum.calories / sum.minutes * 60 / max(CalorieCalculator.bmr(profile.body) / 24, 1),
                                    calories: sum.calories,
-                                   sets: sum.sets, reps: s.exercises.reduce(0) { $0 + $1.doneSets.reduce(0) { $0 + $1.reps } },
+                                   sets: sum.sets, reps: s.exercises.reduce(0) { $0 + $1.doneSets.reduce(0) { $0 + $1.totalReps } },
                                    weightKg: 0,
                                    note: note)
         record.musclesRaw = muscleScore.sorted { $0.value > $1.value }.map(\.key)
