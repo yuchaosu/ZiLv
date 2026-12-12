@@ -61,6 +61,7 @@ private struct SetEntryPage: View {
         var cycleUnit: (() -> Void)? = nil
     }
     @State private var showTimer = false
+    @State private var showWristPath = false
 
     var body: some View {
         NavigationStack {
@@ -92,6 +93,14 @@ private struct SetEntryPage: View {
                     .font(.system(size: 13, weight: .medium))
                     .monospacedDigit()
                 Spacer(minLength: 0)
+                if ex.recordType == .weightReps {
+                    Button { showWristPath = true } label: {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                            .font(.system(size: 15)).foregroundStyle(Color.brand)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("测量腕部轨迹")
+                }
                 if ex.recordType == .time || ex.recordType == .distanceTime {
                     Button { showTimer = true } label: {
                         Image(systemName: "stopwatch").font(.system(size: 15)).foregroundStyle(Color.brand)
@@ -108,6 +117,9 @@ private struct SetEntryPage: View {
                     store.update { $0.exercises[e].sets[i].seconds = seconds }
                     if store.training?.exercises[e].sets[i].done == false { store.toggleCurrentSet() }
                 }
+            }
+            .sheet(isPresented: $showWristPath) {
+                NavigationStack { WristPathView(store: store, exercise: t.current, set: t.currentSet) }
             }
             setDots(ex, current: t.currentSet)
             Text(hint(t))

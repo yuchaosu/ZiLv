@@ -58,6 +58,13 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         flush()
     }
 
+    /// 腕部轨迹：用 transferUserInfo 排队发送（系统负责送达，iPhone 不在身边也会稍后送到；iPhone 按 uid 去重）
+    func sendBarPath(_ p: WatchBarPathPayload) {
+        guard let session, session.activationState == .activated, let data = WatchCoding.encode(p) else { return }
+        Self.log.info("腕部轨迹 \(p.uid, privacy: .public) 排队发送，\(data.count) 字节")
+        session.transferUserInfo([WatchBarPathPayload.userInfoKey: data])
+    }
+
     // MARK: 实时状态
 
     /// 训练进行中把状态即时发给 iPhone（只在可连接时发送；连不上就跳过，下次再发）

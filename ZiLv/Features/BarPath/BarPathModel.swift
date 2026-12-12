@@ -62,6 +62,12 @@ final class BarPathSession {
     var note: String
     /// 在训练模式中发起分析时，关联的训练（WorkoutSession.uid）
     var workoutSessionUID: String = ""
+    /// 数据来源：video = 视频分析，watch = Apple Watch 加速度计（腕部轨迹）
+    var source: String = "video"
+    /// 手表测量的 `WatchBarPathPayload` JSON（视频分析为空）
+    var wristData: Data = Data()
+    /// 手表传来的记录 uid，用于去重
+    var sourceUID: String = ""
 
     init(date: Date = .now, exerciseName: String, weightKg: Double, videoFilename: String,
          fps: Double, videoWidth: Double, videoHeight: Double, plateDiameterCm: Double,
@@ -84,8 +90,23 @@ final class BarPathSession {
         updateSummary()
     }
 
+    /// 手表加速度计测量的腕部轨迹
+    convenience init(wrist p: WatchBarPathPayload) {
+        self.init(date: p.date, exerciseName: p.exerciseName, weightKg: p.weightKg, videoFilename: "",
+                  fps: p.sampleRate, videoWidth: 0, videoHeight: 0, plateDiameterCm: 0, pixelsPerMetre: 0, points: [])
+        source = "watch"
+        sourceUID = p.uid
+        workoutSessionUID = p.workoutSessionUID
+        wristData = WatchCoding.encode(p) ?? Data()
+        updateSummary()
+    }
+
+    var isWrist: Bool { source == "watch" }
+    var wristPayload: WatchBarPathPayload? { isWrist ? WatchCoding.decode(WatchBarPathPayload.self, from: wristData) : nil }
+
     var points: [BarPathPoint] { BarPathPoint.decode(pointsData) }
-    var isCalibrated: Bool { pixelsPerMetre > 0 }
+    /// 手表数据本身就是米，视为已标定
+    var isCalibrated: Bool { pixelsPerMetre > 0 || isWrist }
     var videoURL: URL { BarPathStorage.url(for: videoFilename) }
 
     var analysis: BarPathMetrics.Result {
@@ -95,6 +116,14 @@ final class BarPathSession {
 
     /// 根据轨迹重新计算摘要字段
     func updateSummary() {
+        if isWrist {
+            let r = wristPayload?.result ?? .empty
+            repCount = r.reps.count
+            meanVelocity = r.meanVelocity ?? 0
+            bestVelocity = r.bestVelocity ?? 0
+            velocityLossPercent = r.velocityLoss ?? 0
+            return
+        }
         let r = analysis
         repCount = r.reps.count
         meanVelocity = isCalibrated ? r.meanVelocity ?? 0 : 0

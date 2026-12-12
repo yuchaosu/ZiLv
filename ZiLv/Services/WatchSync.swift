@@ -335,6 +335,16 @@ final class WatchSync: NSObject, WCSessionDelegate {
         pushPlan(context: context)
     }
 
+    /// 收到手表测量的腕部轨迹：保存为一条杠铃轨迹记录（按 uid 去重）
+    func receive(_ p: WatchBarPathPayload, context: ModelContext) {
+        let uid = p.uid
+        let existing = (try? context.fetch(FetchDescriptor<BarPathSession>(predicate: #Predicate { $0.sourceUID == uid }))) ?? []
+        guard existing.isEmpty else { return }
+        Self.log.info("收到手表腕部轨迹 \(uid, privacy: .public)：\(p.result.reps.count) 次")
+        context.insert(BarPathSession(wrist: p))
+        try? context.save()
+    }
+
     /// 手表告知的待同步清单 → 去掉 iPhone 已经有的，剩下的就是"只在手表上"的训练
     func updatePending(from data: Data?) {
         guard let items = WatchCoding.decode([WatchPendingItem].self, from: data) else { return }
@@ -390,6 +400,18 @@ final class WatchSync: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        // 手表测量的腕部轨迹
+        if let pathData = userInfo[WatchBarPathPayload.userInfoKey] as? Data {
+            Task { @MainActor in
+                guard let p = WatchCoding.decode(WatchBarPathPayload.self, from: pathData),
+                      let context = self.container?.mainContext else {
+                    Self.log.error("腕部轨迹解码失败或数据库未就绪")
+                    return
+                }
+                self.receive(p, context: context)
+            }
+            return
+        }
         let data = userInfo[WatchFinishedSession.userInfoKey] as? Data
         Self.log.info("didReceiveUserInfo：键 \(Array(userInfo.keys), privacy: .public)")
         if let od = userInfo[WatchOutdoorResult.messageKey] as? Data {

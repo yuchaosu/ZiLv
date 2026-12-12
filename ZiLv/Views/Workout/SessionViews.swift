@@ -506,7 +506,7 @@ struct ExerciseCard: View {
                         ForEach(linkedPaths) { p in
                             Button { viewing = p } label: {
                                 Label("\(p.weightKg.weightText) · \(p.repCount)次" + (p.meanVelocity > 0 ? String(format: " · %.2fm/s", p.meanVelocity) : ""),
-                                      systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                                      systemImage: p.isWrist ? "applewatch" : "point.topleft.down.to.point.bottomright.curvepath")
                                     .font(.caption)
                             }
                             .buttonStyle(.bordered)
@@ -563,7 +563,7 @@ struct ExerciseCard: View {
         }
         .sheet(item: $viewing) { p in
             NavigationStack {
-                BarPathResultView(recording: BarPathRecording(session: p), title: p.exerciseName)
+                BarPathSessionDetailView(session: p)
                     .toolbar { Button("关闭") { viewing = nil } }
             }
         }

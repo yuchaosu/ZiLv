@@ -17,7 +17,7 @@ struct BarPathHomeView: View {
                 ContentUnavailableView {
                     Label("还没有杠铃轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 } description: {
-                    Text("拍一段训练视频，自动画出杠铃轨迹，计算每次动作的行程和速度。全部在本机完成。")
+                    Text("拍一段训练视频，自动画出杠铃轨迹，计算每次动作的行程和速度。全部在本机完成。\n也可以在 Apple Watch 训练时点「轨迹」，用手表加速度计测量腕部轨迹。")
                 } actions: {
                     Button("开始分析") { showNew = true }.buttonStyle(.borderedProminent)
                 }
@@ -25,7 +25,7 @@ struct BarPathHomeView: View {
             }
             ForEach(sessions) { session in
                 NavigationLink {
-                    BarPathResultView(recording: BarPathRecording(session: session), title: session.exerciseName)
+                    BarPathSessionDetailView(session: session)
                 } label: {
                     BarPathSessionRow(session: session)
                 }
@@ -58,6 +58,9 @@ private struct BarPathSessionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
+                if session.isWrist {
+                    Image(systemName: "applewatch").foregroundStyle(.secondary).accessibilityLabel("手表测量")
+                }
                 Text(session.exerciseName).font(.headline)
                 if session.weightKg > 0 {
                     Text(session.weightKg.weightText).foregroundStyle(.secondary)
