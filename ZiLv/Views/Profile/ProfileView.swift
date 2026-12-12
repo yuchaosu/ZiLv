@@ -215,6 +215,8 @@ struct ProfileView: View {
                     Text("训练重量和体重都按所选单位显示和输入，手表同步。数据内部按公斤保存，切换不影响已有记录。饮料、牛奶、油等液体按所选液体单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
                 }
 
+                BarPathVideoSettingsSection()
+
                 Section {
                     NavigationLink { RingPaletteView() } label: {
                         LabeledContent("日历圆环配色", value: RingPalette.current.title)

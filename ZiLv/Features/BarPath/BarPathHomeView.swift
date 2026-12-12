@@ -77,6 +77,10 @@ private struct BarPathSessionRow: View {
                 if session.repCount >= 2 {
                     Text("速度损失 \(session.velocityLossPercent, specifier: "%.0f")%")
                 }
+                if BarPathVideoCompression.shared.isCompressing(session.videoFilename) {
+                    Label("压缩视频中", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .labelStyle(.titleAndIcon)
+                }
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -336,6 +340,8 @@ struct BarPathNewView: View {
                                      pixelsPerMetre: recording.pixelsPerMetre, points: recording.points)
         session.workoutSessionUID = workoutSessionUID
         context.insert(session)
+        // 按设置在后台压缩视频（或删除视频只留数据）；轨迹点和指标始终按原始精度保存
+        BarPathVideoCompression.shared.handleSaved(videoFilename: video.filename)
         dismiss()
     }
 }

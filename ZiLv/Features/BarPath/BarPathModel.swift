@@ -157,6 +157,11 @@ enum BarPathStorage {
         return name
     }
 
+    /// 文件大小（字节），不存在时为 0
+    static func fileSize(_ url: URL) -> Int64 {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
     static func delete(_ filename: String) {
         guard !filename.isEmpty else { return }
         try? FileManager.default.removeItem(at: url(for: filename))
