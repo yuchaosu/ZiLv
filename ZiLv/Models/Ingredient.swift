@@ -12,7 +12,7 @@ struct Ingredient: Codable, Identifiable, Hashable {
     /// 状态，如"水煮"、"去皮·熟"；空字符串表示无区分
     var variant: String
     var amount: Double
-    /// "g" 或份量单位（颗、个、碗…）
+    /// "g"、"mL"（液体）或份量单位（颗、个、碗…）
     var unit: String
     /// 1 个单位对应的可食部克数
     var unitGrams: Double
@@ -20,17 +20,36 @@ struct Ingredient: Codable, Identifiable, Hashable {
     var source: IngredientSource
     /// 每 100 g 的其他营养素（顺序见 Micro）；内置食物为空（查表），自建食物 / 快餐记录已知的几项
     var extras: [Double?]? = nil
+    /// 液体的密度（g/mL）；nil = 固体。液体按毫升录入/显示，内部仍换算成克计算营养。
+    /// 可选字段：旧数据里没有这个键，解码为 nil（固体），不影响已有记录
+    var density: Double? = nil
+
+    /// 毫升单位
+    static let ml = "mL"
+    /// 1 美制液量盎司的毫升数
+    static let flOzML = 29.5735
+
+    var isLiquid: Bool { density != nil }
+    /// 液体的毫升数（固体为 nil）
+    var milliliters: Double? { density.map { grams / max($0, 0.01) } }
 
     var grams: Double { amount * gramsPerUnit(unit) }
 
-    /// 公制克和美制单位的换算（fl oz 按水的密度近似）
-    static let usUnits: [String: Double] = ["oz": 28.3495, "lb": 453.592, "fl oz": 29.5735]
+    /// 公制克和美制单位的换算
+    static let usUnits: [String: Double] = ["oz": 28.3495, "lb": 453.592]
 
     func gramsPerUnit(_ u: String) -> Double {
         if u == "g" { return 1 }
+        // 毫升 / 液量盎司按密度换算成克；固体没有密度时按水（1 g/mL）近似
+        if u == Ingredient.ml { return density ?? 1 }
+        if u == "fl oz" { return Ingredient.flOzML * (density ?? 1) }
         if let us = Ingredient.usUnits[u] { return us }
         return unitGrams
     }
+    /// 克 / 毫升这类"连续"单位：数量取整、步进按 5/10
+    static func isMetric(_ u: String) -> Bool { u == "g" || u == ml }
+    /// 体积单位（毫升 / 液量盎司）
+    static func isVolume(_ u: String) -> Bool { u == ml || u == "fl oz" }
     var nutrition: Nutrition { per100.nutrition(grams: grams) }
     var displayName: String { variant.isEmpty ? name : "\(name)·\(variant)" }
     var amountText: String { "\(amount.cleanString) \(unit)" }
@@ -41,7 +60,7 @@ struct Ingredient: Codable, Identifiable, Hashable {
         let g = grams
         unit = newUnit
         let per = gramsPerUnit(newUnit)
-        amount = newUnit == "g" ? g.rounded() : ((g / max(per, 0.1)) * 10).rounded() / 10
+        amount = Ingredient.isMetric(newUnit) ? (g / max(per, 0.01)).rounded() : ((g / max(per, 0.1)) * 10).rounded() / 10
     }
 
     /// 按比例缩放（吃了一锅中的一部分）
@@ -87,6 +106,10 @@ final class CustomFood {
     var cholesterolMg: Double = -1
     var fiber: Double = -1
     var addedSugar: Double = -1
+    /// 液体（饮料、奶、油、酱油…）：份量和营养按毫升录入/显示；营养仍存每 100 g，unitGrams 仍是克
+    var isLiquid: Bool = false
+    /// 液体密度（g/mL），默认按水 1.0
+    var density: Double = 1
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,
@@ -114,12 +137,19 @@ final class CustomFood {
     }
     var source: IngredientSource { IngredientSource(rawValue: sourceRaw) ?? .custom }
     var displayName: String { brand.isEmpty ? name : "\(brand) \(name)" }
+    /// 液体的有效密度（g/mL）；固体为 nil
+    var liquidDensity: Double? { isLiquid ? max(density, 0.01) : nil }
+    /// 1 份的毫升数（液体）
+    var unitML: Double { unitGrams / max(density, 0.01) }
+    /// 列表里的份量说明：1瓶 ≈ 330 mL（或 fl oz，按设置）/ 1根 ≈ 50 g
+    var servingText: String { isLiquid ? "1\(unit) ≈ \(VolumeUnit.current.text(unitML))" : "1\(unit) ≈ \(Int(unitGrams)) g" }
 
     func ingredient(amount: Double = 1) -> Ingredient {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
                    per100: per100, source: source,
                    extras: Micros.partial([(.sugar, sugar), (.sodium, sodiumMg), (.saturatedFat, saturatedFat),
-                                           (.cholesterol, cholesterolMg), (.fiber, fiber)]))
+                                           (.cholesterol, cholesterolMg), (.fiber, fiber)]),
+                   density: liquidDensity)
     }
 }
 

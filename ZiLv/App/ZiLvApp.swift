@@ -264,6 +264,11 @@ private struct DebugScreen: ViewModifier {
                     name: "全麦苏打饼干", brand: "示例",
                     per100: Per100(kcal: 433, protein: 9, carbs: 68, fat: 14), sugar: 6.5, sodiumMg: 720,
                     servingGrams: 30, basis: "每份 30克")) { _ in }
+            case "liquidfood":
+                CustomFoodFormView(prefill: LabelReading(
+                    name: "燕麦奶", brand: "示例",
+                    per100: Per100(kcal: 46, protein: 1, carbs: 6.6, fat: 1.5), sugar: 3.2, sodiumMg: 40,
+                    servingGrams: 250, basis: "每100毫升")) { _ in }
             case "restaurant":
                 if let r = RestaurantMenus.all.first(where: { $0.id == (UserDefaults.standard.string(forKey: "debugRestaurant") ?? "popeyes") }) {
                     NavigationStack { RestaurantMenuView(restaurant: r, meal: .lunch, date: .now) {} }

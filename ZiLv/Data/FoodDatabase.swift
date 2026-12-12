@@ -52,11 +52,18 @@ struct FoodItem: Identifiable, Hashable {
 
     func unit(for v: FoodVariant) -> String { v.unit ?? unit }
     func unitGrams(for v: FoodVariant) -> Double { v.unitGrams ?? unitGrams }
+    /// 液体（饮料、奶、油、酱油…）的密度 g/mL；固体为 nil
+    var density: Double? { FoodDatabase.liquidDensity[name] }
+    /// 列表里的份量说明：1盒 ≈ 250 mL / 1个 ≈ 50 g
+    var servingText: String {
+        if let d = density { return "1\(servingUnit) ≈ \(VolumeUnit.current.text(servingGrams / d))" }
+        return "1\(servingUnit) ≈ \(Int(servingGrams)) g"
+    }
 
     func ingredient(variant: FoodVariant? = nil, amount: Double = 1, inGrams: Bool = false) -> Ingredient {
         let v = variant ?? defaultVariant
         return Ingredient(name: name, variant: v.label, amount: amount, unit: inGrams ? "g" : unit(for: v),
-                          unitGrams: unitGrams(for: v), per100: v.per100, source: .database)
+                          unitGrams: unitGrams(for: v), per100: v.per100, source: .database, density: density)
     }
 
     // 兼容：以默认状态计
@@ -100,6 +107,15 @@ private func Veg(_ name: String, _ aliases: [String] = [], _ kcal: Double, _ p: 
 }
 
 enum FoodDatabase {
+    /// 内置食物里的液体及其密度（g/mL）。饮料按水近似 1.0（与包装标注的毫升数差 <3%），
+    /// 油、蜂蜜、酱油、白酒差别较大，按实际密度换算
+    static let liquidDensity: [String: Double] = [
+        "豆浆": 1.0, "牛奶": 1.0, "脱脂牛奶": 1.0, "燕麦奶": 1.0, "杏仁奶（无糖）": 1.0, "蛋白奶昔（即饮）": 1.0,
+        "可乐": 1.0, "无糖可乐": 1.0, "橙汁": 1.0, "奶茶": 1.0, "美式咖啡": 1.0, "拿铁": 1.0, "水果冰沙": 1.0,
+        "啤酒": 1.0, "红酒": 1.0, "白酒": 0.93, "料酒": 1.0,
+        "食用油": 0.92, "蜂蜜": 1.4, "酱油": 1.15
+    ]
+
     // 参考《中国食物成分表》第 6 版及 USDA FoodData Central；
     // 熟肉按烹调失水约 30% 推算，菜肴为常见家庭做法估算值。
     static let all: [FoodItem] = [

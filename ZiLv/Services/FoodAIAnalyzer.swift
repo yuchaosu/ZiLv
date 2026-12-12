@@ -185,9 +185,23 @@ struct FoodAIAnalyzer {
                 }
                 let unit = food.unit(for: v)
                 let useUnit = a.unit == unit && a.amount > 0
-                return Ingredient(name: food.name, variant: v.label,
-                                  amount: useUnit ? a.amount : a.grams.rounded(), unit: useUnit ? unit : "g",
-                                  unitGrams: food.unitGrams(for: v), per100: v.per100, source: .database)
+                var i = Ingredient(name: food.name, variant: v.label,
+                                   amount: useUnit ? a.amount : a.grams.rounded(), unit: useUnit ? unit : "g",
+                                   unitGrams: food.unitGrams(for: v), per100: v.per100, source: .database,
+                                   density: food.density)
+                // 库里的液体：模型给的是克数时改按毫升显示
+                if !useUnit, food.density != nil { i.switchUnit(to: VolumeUnit.current.symbol) }
+                return i
+            }
+            // 模型按毫升给的（饮料、汤）：记成液体，密度 = 克数 ÷ 毫升数
+            if Self.isML(a.unit), a.amount > 0 {
+                let d = a.grams > 0 ? min(max(a.grams / a.amount, 0.5), 2) : 1
+                var i = Ingredient(name: a.name, variant: a.state, amount: a.amount.rounded(), unit: Ingredient.ml,
+                                   unitGrams: 100,
+                                   per100: Per100(kcal: a.kcalPer100, protein: a.proteinPer100, carbs: a.carbsPer100, fat: a.fatPer100),
+                                   source: .photoAI, density: d)
+                i.switchUnit(to: VolumeUnit.current.symbol)
+                return i
             }
             let isCount = a.unit != "g" && a.unit != "克" && a.amount > 0
             return Ingredient(name: a.name, variant: a.state,
@@ -197,6 +211,8 @@ struct FoodAIAnalyzer {
                               source: .photoAI)
         }
     }
+
+    static func isML(_ unit: String) -> Bool { ["ml", "毫升"].contains(unit.lowercased()) }
 
     /// 缩放到长边 1568 px 以内（足够识别菜品，减少上传流量和图片 token）
     static func prepare(_ image: UIImage) -> Data {

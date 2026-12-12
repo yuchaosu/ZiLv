@@ -46,6 +46,9 @@ final class TrainingInsightsTests: XCTestCase {
     }
 
     func testDeloadSuggestionAfterSixWeeksAndApply() {
+        // 同一周内重跑时，上次测试留下的"本周不用"会让建议为空：先清掉
+        UserDefaults.standard.removeObject(forKey: DeloadPlanner.dismissedKey)
+        UserDefaults.standard.removeObject(forKey: DeloadPlanner.lastKey)
         let cal = Calendar.mondayFirst
         let now = Date()
         let thisWeek = cal.interval(.week, containing: now).start

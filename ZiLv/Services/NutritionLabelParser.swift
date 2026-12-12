@@ -28,6 +28,11 @@ struct LabelReading: Equatable {
     /// 能量没读到，是按三大营养素推算的
     var energyEstimated = false
 
+    /// 标签按体积标注（每 100 mL / 每份 xx mL）：建成液体食物。per100 / servingGrams 按密度 1 g/mL 换算
+    var isLiquid: Bool {
+        let b = basis.lowercased()
+        return b.contains("毫升") || b.contains("ml")
+    }
     /// 标签是按"每份 xx 克"标注的（per100 已换算，显示时要换回标签上的数）
     var isPerServing: Bool { basis.hasPrefix("每份") && (servingGrams ?? 0) > 0 }
     /// 每 100 g 的数值 → 标签上印的数值
