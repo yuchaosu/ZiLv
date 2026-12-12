@@ -171,7 +171,7 @@ struct TodayView: View {
                 .padding(.bottom)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("首页")
+            .navigationTitle("紫律")
             .navigationBarTitleDisplayMode(.inline)
             .refreshable { await health.refreshToday() }
         }
