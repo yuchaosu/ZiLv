@@ -8,14 +8,16 @@ import VisionKit
 struct NutritionLabelScanView: View {
     var onSave: (CustomFood) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @State private var image: UIImage?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var reading: LabelReading?
     @State private var rawLines: [String] = []
     @State private var working = false
-    @State private var showForm = false
     @State private var error: String?
+    /// 识别结果（可修改）：数值按标签上印的（每份标注时就是每份），保存时再换算每 100 g
+    @State private var edit = LabelEdit()
 
     var body: some View {
         NavigationStack {
@@ -33,33 +35,48 @@ struct NutritionLabelScanView: View {
                             .buttonStyle(.bordered)
                     }
                 } footer: {
-                    Text("在本机识别文字，不联网、不使用 AI。支持中国「营养成分表」、美国「Nutrition Facts」和台湾「營養標示」，表格式、文字式都可以。正对标签拍摄，避免反光和弯折。")
+                    Text("在本机识别文字，不联网、不使用 AI。支持中国「营养成分表」、美国「Nutrition Facts」和台湾「營養標示」，表格式、文字式都可以。正对标签拍摄，避免反光；瓶子、罐子等弯曲的包装让成分表处在画面中间。")
                 }
 
                 if working { Section { ProgressView("识别中…") } }
 
                 if let r = reading {
                     Section {
-                        LabeledContent("标签格式", value: r.format)
-                        LabeledContent("标注基准", value: r.basis)
+                        TextField("名称（如：全麦苏打饼干）", text: $edit.name)
+                        TextField("品牌（可选）", text: $edit.brand)
                     }
                     Section {
-                        LabelValueRow(title: "能量", reading: r, per100: r.per100.kcal, unit: "千卡", decimals: 0,
-                                      kj: r.energyKJ)
-                        LabelValueRow(title: "蛋白质", reading: r, per100: r.per100.protein, unit: "g")
-                        LabelValueRow(title: "脂肪", reading: r, per100: r.per100.fat, unit: "g")
-                        if let v = r.saturatedFat { LabelValueRow(title: "　饱和脂肪", reading: r, per100: v, unit: "g") }
-                        if let v = r.transFat { LabelValueRow(title: "　反式脂肪", reading: r, per100: v, unit: "g") }
-                        if let v = r.cholesterolMg { LabelValueRow(title: "胆固醇", reading: r, per100: v, unit: "mg", decimals: 0) }
-                        LabelValueRow(title: "碳水化合物", reading: r, per100: r.per100.carbs, unit: "g")
-                        if let v = r.sugar { LabelValueRow(title: "　糖", reading: r, per100: v, unit: "g") }
-                        if let v = r.addedSugar { LabelValueRow(title: "　添加糖", reading: r, per100: v, unit: "g") }
-                        if let v = r.fiber { LabelValueRow(title: "膳食纤维", reading: r, per100: v, unit: "g") }
-                        if let v = r.sodiumMg { LabelValueRow(title: "钠", reading: r, per100: v, unit: "mg", decimals: 0) }
-                    } header: {
-                        Text("识别结果（按标签\(r.basis)，可逐行对照包装）")
+                        LabeledContent("标签格式", value: r.format)
+                        Picker("数值按", selection: $edit.perServing) {
+                            Text("每 100 g").tag(false)
+                            Text("每份").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        if edit.perServing || edit.servingGrams > 0 {
+                            EditValueRow(title: "每份克数", value: $edit.servingGrams.emptyWhenZero, unit: "g")
+                        }
                     } footer: {
-                        if r.isPerServing { Text("右侧灰字是换算后的每 100 g，App 内部按它计算。") }
+                        Text("按标签上的标注基准（识别为「\(r.basis)」）。每份克数识别错了直接改，下面的数值不变。")
+                    }
+                    Section {
+                        EditValueRow(title: "能量", value: $edit.kJ, unit: "kJ", decimals: 0)
+                        EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0,
+                                     note: r.energyEstimated ? "按三大营养素推算" : nil)
+                        EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g")
+                        EditValueRow(title: "脂肪", value: $edit.fat, unit: "g")
+                        EditValueRow(title: "　饱和脂肪", value: $edit.saturatedFat, unit: "g")
+                        EditValueRow(title: "　反式脂肪", value: $edit.transFat, unit: "g")
+                        EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0)
+                        EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g")
+                        EditValueRow(title: "　糖", value: $edit.sugar, unit: "g")
+                        EditValueRow(title: "　添加糖", value: $edit.addedSugar, unit: "g")
+                        EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g")
+                        EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0)
+                    } header: {
+                        Text("识别结果（\(edit.basisTitle)，可逐行对照包装修改）")
+                    } footer: {
+                        Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成每 100 g。千焦和千卡改一个，另一个跟着换算。"
+                                             : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                     }
                     if !r.warnings.isEmpty {
                         Section {
@@ -67,13 +84,18 @@ struct NutritionLabelScanView: View {
                         }
                     }
                     Section {
-                        Button("核对并保存为我的食物") { showForm = true }
+                        Button("保存为我的食物") { save(r) }
+                            .disabled(!edit.canSave)
+                    } footer: {
+                        if edit.name.trimmingCharacters(in: .whitespaces).isEmpty { Text("填上名称才能保存。") }
                     }
                     Section("识别到的原始文字") {
                         Text(rawLines.joined(separator: "\n")).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                 }
             }
+            .keyboardDoneButton()
             .navigationTitle("营养成分表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
@@ -84,12 +106,6 @@ struct NutritionLabelScanView: View {
                 }
             }
             .onChange(of: image) { _, img in if let img { Task { await recognize(img) } } }
-            .sheet(isPresented: $showForm) {
-                CustomFoodFormView(prefill: reading) { food in
-                    onSave(food)
-                    dismiss()
-                }
-            }
             .errorAlert($error)
         }
     }
@@ -101,35 +117,114 @@ struct NutritionLabelScanView: View {
             let rec = try await TextRecognizer.recognize(in: img)
             rawLines = rec.lines
             if rawLines.isEmpty { error = "没有识别到文字，请重新拍摄。"; return }
-            reading = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks)
+            let r = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks, rows: rec.rows)
+            let keepName = edit.name
+            edit = LabelEdit(r)
+            if edit.name.isEmpty { edit.name = keepName }
+            reading = r
         } catch {
             self.error = error.localizedDescription
         }
     }
+
+    private func save(_ r: LabelReading) {
+        let p = edit.per100Values
+        let food = CustomFood(name: edit.name.trimmingCharacters(in: .whitespaces), variant: "", brand: edit.brand,
+                              barcode: r.barcode,
+                              per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
+                              sodiumMg: p.extras.sodiumMg, sugar: p.extras.sugar,
+                              unit: "份", unitGrams: max(edit.servingGrams > 0 ? edit.servingGrams : 100, 1),
+                              source: r.source)
+        food.saturatedFat = p.extras.saturatedFat; food.transFat = p.extras.transFat
+        food.cholesterolMg = p.extras.cholesterolMg; food.fiber = p.extras.fiber; food.addedSugar = p.extras.addedSugar
+        context.insert(food)
+        onSave(food)
+        dismiss()
+    }
 }
 
-/// 一行识别结果：主值是标签上印的数（便于核对），按每份标注时右侧附每 100 g
-private struct LabelValueRow: View {
+/// 扫描页上可修改的识别结果。数值是标签上印的（每份或每 100 g），nil = 没识别到
+struct LabelEdit {
+    var name = ""
+    var brand = ""
+    var perServing = false
+    var servingGrams: Double = 0
+    var kcal: Double?
+    var protein: Double?
+    var fat: Double?
+    var carbs: Double?
+    var saturatedFat: Double?
+    var transFat: Double?
+    var cholesterolMg: Double?
+    var sugar: Double?
+    var addedSugar: Double?
+    var fiber: Double?
+    var sodiumMg: Double?
+
+    /// 千焦与千卡联动
+    var kJ: Double? {
+        get { kcal.map { $0 * 4.184 } }
+        set { kcal = newValue.map { $0 / 4.184 } }
+    }
+
+    init() {}
+
+    init(_ r: LabelReading) {
+        name = r.name; brand = r.brand
+        perServing = r.isPerServing
+        servingGrams = r.servingGrams ?? 0
+        func p(_ v: Double?) -> Double? { v.map { r.printed($0) } }
+        kcal = r.found.contains("energy") ? r.printed(r.per100.kcal) : nil
+        // 标签上直接印了千焦的，用原值（避免千卡 → 千焦来回换算的小数误差）
+        if let kj = r.energyKJ, !r.energyEstimated, abs(kj / 4.184 - (kcal ?? 0)) < 1 { kcal = kj / 4.184 }
+        protein = r.found.contains("protein") ? r.printed(r.per100.protein) : nil
+        fat = r.found.contains("fat") ? r.printed(r.per100.fat) : nil
+        carbs = r.found.contains("carbs") ? r.printed(r.per100.carbs) : nil
+        saturatedFat = p(r.saturatedFat); transFat = p(r.transFat); cholesterolMg = p(r.cholesterolMg)
+        sugar = p(r.sugar); addedSugar = p(r.addedSugar); fiber = p(r.fiber); sodiumMg = p(r.sodiumMg)
+    }
+
+    var basisTitle: String { perServing ? "每份 \(servingGrams.trimmedNumber) g" : "每 100 g" }
+
+    var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && (kcal ?? 0) > 0
+            && (!perServing || servingGrams > 0)
+    }
+
+    /// 换算为每 100 g（可选项没识别到 = -1）
+    var per100Values: (kcal: Double, protein: Double, carbs: Double, fat: Double, extras: NutrientExtras) {
+        let k = perServing && servingGrams > 0 ? 100 / servingGrams : 1
+        func v(_ x: Double?) -> Double { (x ?? 0) * k }
+        func o(_ x: Double?) -> Double { x.map { $0 * k } ?? -1 }
+        return (v(kcal), v(protein), v(carbs), v(fat),
+                NutrientExtras(sugar: o(sugar), sodiumMg: o(sodiumMg), saturatedFat: o(saturatedFat), transFat: o(transFat),
+                               cholesterolMg: o(cholesterolMg), fiber: o(fiber), addedSugar: o(addedSugar)))
+    }
+}
+
+/// 一行可修改的识别结果：没识别到的显示灰色"未识别"，直接填
+private struct EditValueRow: View {
     let title: String
-    let reading: LabelReading
-    let per100: Double
+    @Binding var value: Double?
     let unit: String
     var decimals = 1
-    var kj: Double? = nil
-
-    private func f(_ v: Double) -> String { String(format: "%.\(decimals)f", v) }
+    var placeholder = "未识别"
+    var note: String? = nil
 
     var body: some View {
-        LabeledContent(title) {
-            VStack(alignment: .trailing, spacing: 1) {
-                HStack(spacing: 6) {
-                    if let kj { Text("\(Int(kj.rounded())) kJ").monospacedDigit() }
-                    Text((kj == nil ? "" : "≈ ") + f(reading.printed(per100)) + " " + unit).monospacedDigit()
-                        .foregroundStyle(kj == nil ? .primary : .secondary)
-                }
-                if reading.isPerServing {
-                    Text("每100g " + f(per100) + " " + unit).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                }
+        LabeledContent {
+            HStack(spacing: 4) {
+                TextField(placeholder, value: $value, format: .number.precision(.fractionLength(0...decimals)).grouping(.never))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(maxWidth: 100)
+                Text(unit).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let note { Text(note).font(.caption2).foregroundStyle(.orange) }
             }
         }
     }

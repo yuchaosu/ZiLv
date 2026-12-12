@@ -25,15 +25,20 @@ struct RecipeListView: View {
                     Section("我的菜谱") {
                         ForEach(list) { r in
                             // 点菜谱直接进入「这次做饭」：各食材克重带出上次的，按这次实际用量改
+                            // 最近一锅还没吃完：默认接着吃剩下的；吃完了就新做一锅
                             NavigationLink {
-                                BatchEditorView(mode: .newBatch(r), meal: meal, date: date) { dismiss() }
+                                if let b = r.openBatch() {
+                                    EatFromBatchView(batch: b, meal: meal, date: date, inNavigation: true) { dismiss() }
+                                } else {
+                                    BatchEditorView(mode: .newBatch(r), meal: meal, date: date) { dismiss() }
+                                }
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.name)
                                     Text(r.ingredients.map(\.displayName).joined(separator: "、"))
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    if let b = r.sortedBatches.first, b.gramsLeft >= 1 {
-                                        Text("上一锅还剩 \(Int(b.gramsLeft)) 克")
+                                    if let b = r.openBatch() {
+                                        Text("上一锅还剩 \(Int(b.gramsLeft)) 克，点开接着吃")
                                             .font(.caption2).foregroundStyle(Color.brand)
                                     }
                                 }
@@ -115,8 +120,10 @@ struct BatchRow: View {
             .foregroundStyle(.primary)
             HStack {
                 Text("整锅 \(Int(batch.weight)) 克\(batch.isWeighed ? "" : "（按生重估）") · 已吃 \(Int(batch.gramsEaten)) 克")
-                if batch.gramsLeft >= 1 {
+                if batch.isOpen {
                     Text("剩 \(Int(batch.gramsLeft)) 克").foregroundStyle(Color.brand)
+                } else {
+                    Text("已吃完")
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -164,7 +171,7 @@ struct BatchEditorView: View {
             }
             if case .newBatch(let r) = mode {
                 Section {
-                    if let last = r.sortedBatches.first, last.gramsLeft >= 1 {
+                    if let last = r.sortedBatches.first, last.isOpen {
                         Button { eatingLeftover = last } label: {
                             Label("吃上一锅剩下的（还剩 \(Int(last.gramsLeft)) 克）", systemImage: "takeoutbag.and.cup.and.straw")
                         }
@@ -293,58 +300,94 @@ struct BatchEditorView: View {
     }
 }
 
-/// 从已有的一锅里吃一部分（一锅可以分多顿），按克记录
+/// 从已有的一锅里吃一部分（一锅可以分多顿），按克记录。默认填好剩下的克数
 struct EatFromBatchView: View {
     let batch: RecipeBatch
     @State var meal: MealType
     let date: Date
+    /// 从菜谱列表推入（已在导航里）时为 true；作为 sheet 弹出时自带导航栏
+    var inNavigation = false
     var onDone: () -> Void
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
     @State private var grams: Double = 0
+    @State private var loaded = false
 
     var body: some View {
+        if inNavigation { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
         let n = batch.total.scaled(grams / batch.weight)
-        NavigationStack {
-            Form {
-                Section {
-                    BatchRow(batch: batch)
+        return Form {
+            Section {
+                BatchRow(batch: batch)
+            }
+            Section {
+                GramsInput(title: "吃了", grams: $grams, placeholder: "称一下盛出来的克数", whole: batch.weight)
+                Picker("餐次", selection: $meal) {
+                    ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
-                Section {
-                    GramsInput(title: "吃了", grams: $grams, placeholder: "称一下盛出来的克数", whole: batch.weight)
-                    if batch.gramsLeft >= 1 {
-                        Button("剩下的 \(Int(batch.gramsLeft)) 克全吃了") { grams = batch.gramsLeft.rounded() }
-                    }
-                    Picker("餐次", selection: $meal) {
-                        ForEach(MealType.allCases) { Text($0.title).tag($0) }
-                    }
+            } footer: {
+                Text(batch.isOpen ? "默认填的是这一锅剩下的 \(Int(batch.gramsLeft)) 克，只吃了一部分就改成实际克数。" : "")
+            }
+            Section {
+                LabeledContent("热量", value: "\(Int(n.calories)) 千卡")
+                NutritionLine(n: n)
+                if grams > batch.gramsLeft + 1 {
+                    Text("超过这一锅剩余的 \(Int(batch.gramsLeft)) 克").font(.caption).foregroundStyle(.orange)
                 }
+            }
+            if batch.isOpen {
                 Section {
-                    LabeledContent("热量", value: "\(Int(n.calories)) 千卡")
-                    NutritionLine(n: n)
-                    if grams > batch.gramsLeft + 1 {
-                        Text("超过这一锅剩余的 \(Int(batch.gramsLeft)) 克").font(.caption).foregroundStyle(.orange)
+                    Button {
+                        record(grams: batch.gramsLeft.rounded(), finish: true)
+                    } label: {
+                        Label("剩下的 \(Int(batch.gramsLeft)) 克全吃了", systemImage: "checkmark.circle.fill")
+                    }
+                } footer: {
+                    Text("记下这一顿并把这一锅标记为吃完；下次再点这道菜就是新做一锅。")
+                }
+            }
+            if inNavigation, let r = batch.recipe {
+                Section {
+                    NavigationLink {
+                        BatchEditorView(mode: .newBatch(r), meal: meal, date: date, onDone: onDone)
+                    } label: {
+                        Label("不吃这锅了，新做一锅", systemImage: "frying.pan")
                     }
                 }
             }
-            .navigationTitle("吃这一锅")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+        .navigationTitle(inNavigation ? (batch.recipe?.name ?? "吃这一锅") : "吃这一锅")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !inNavigation {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("记录") {
-                        RecipeLogger.eat(batch: batch, grams: grams, meal: meal, date: date, context: context, health: health)
-                        dismiss()
-                        onDone()
-                    }
-                    .disabled(grams <= 0)
-                }
             }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("记录") { record(grams: grams, finish: false) }
+                    .disabled(grams <= 0)
+            }
+        }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            if batch.isOpen { grams = batch.gramsLeft.rounded() }
             #if DEBUG
-            .onAppear { let g = UserDefaults.standard.double(forKey: "debugEatGrams"); if g > 0 { grams = g } }
+            let g = UserDefaults.standard.double(forKey: "debugEatGrams"); if g > 0 { grams = g }
             #endif
         }
+    }
+
+    private func record(grams: Double, finish: Bool) {
+        guard grams > 0 else { return }
+        RecipeLogger.eat(batch: batch, grams: grams, meal: meal, date: date, context: context, health: health)
+        // 点了"全吃了"，或者这顿吃完已经不剩了：这一锅结束
+        if finish || batch.gramsLeft < 1 { batch.finished = true }
+        if !inNavigation { dismiss() }
+        onDone()
     }
 }
 

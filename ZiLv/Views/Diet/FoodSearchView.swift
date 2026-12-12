@@ -113,7 +113,7 @@ struct ManualFoodView: View {
 
     private func numberRow(_ title: String, _ value: Binding<Double>) -> some View {
         LabeledContent(title) {
-            TextField("0", value: value, format: .number)
+            TextField("0", value: value.emptyWhenZero, format: .number)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
         }

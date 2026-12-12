@@ -358,14 +358,14 @@ struct WorkoutEditView: View {
                     }
                 }
                 LabeledContent("距离（km）") {
-                    TextField("无", value: $record.distanceKm, format: .number)
+                    TextField("无", value: $record.distanceKm.emptyWhenZero, format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
             }
             Section {
                 LabeledContent("消耗（千卡）") {
-                    TextField("千卡", value: Binding(get: { record.calories.rounded() },
-                                                   set: { record.calories = $0; record.caloriesEdited = true }),
+                    TextField("千卡", value: Binding(get: { record.calories > 0 ? record.calories.rounded() : nil },
+                                                   set: { record.calories = $0 ?? 0; record.caloriesEdited = true }),
                               format: .number)
                         .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                 }

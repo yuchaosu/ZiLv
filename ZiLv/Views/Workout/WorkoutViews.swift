@@ -269,7 +269,7 @@ struct WorkoutLogView: View {
                     }
                     if exercise.usesDistance {
                         LabeledContent("距离（km）") {
-                            TextField("可选", value: $distance, format: .number)
+                            TextField("可选", value: $distance.emptyWhenZero, format: .number)
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                         }
                     }

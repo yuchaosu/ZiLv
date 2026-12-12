@@ -257,7 +257,7 @@ struct ProfileEditView: View {
                 ProfileFormSections(draft: $draft)
                 Section {
                     LabeledContent("自定义每日摄入") {
-                        TextField("自动", value: $draft.customCalories, format: .number)
+                        TextField("自动", value: $draft.customCalories.emptyWhenZero, format: .number)
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                 } footer: {
@@ -279,24 +279,41 @@ struct ProfileEditView: View {
 }
 
 struct WeightEntryView: View {
-    @State var initial: Double
+    /// 上一次的体重（公斤），只作为输入框的提示，不预填
+    var initial: Double
     var onSave: (Double, Date) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var date = Date.now
+    /// 按当前单位输入的新体重；空 = 还没填
+    @State private var value: Double?
     @FocusState private var weightFocused: Bool
+
+    private var unit: WeightUnit { .current }
+    private var kg: Double? { value.map { unit.toKg($0) } }
+    private var valid: Bool { kg.map { (30...200).contains($0) } ?? false }
 
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("时间", selection: $date, in: ...Date.now)
-                LabeledContent("体重") {
-                    HStack(spacing: 4) {
-                        TextField(WeightUnit.current.symbol, value: $initial.inWeightUnit(), format: .number.precision(.fractionLength(0...1)))
-                            .keyboardType(.decimalPad).font(.title2.monospacedDigit())
-                            .multilineTextAlignment(.trailing)
-                            .focused($weightFocused)
-                            .frame(maxWidth: 120)
-                        Text(WeightUnit.current.symbol).foregroundStyle(.secondary)
+                Section {
+                    DatePicker("时间", selection: $date, in: ...Date.now)
+                    LabeledContent("体重") {
+                        HStack(spacing: 4) {
+                            TextField(initial > 0 ? String(format: "%.1f", unit.fromKg(initial)) : unit.symbol,
+                                      value: $value, format: .number.precision(.fractionLength(0...1)))
+                                .keyboardType(.decimalPad).font(.title2.monospacedDigit())
+                                .multilineTextAlignment(.trailing)
+                                .focused($weightFocused)
+                                .frame(maxWidth: 120)
+                            Text(unit.symbol).foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    if let kg, !valid {
+                        Text("\(String(format: "%.1f", unit.fromKg(kg))) \(unit.symbol) 不在合理范围内，请检查。")
+                            .foregroundStyle(.red)
+                    } else if initial > 0 {
+                        Text("上次记录：\(String(format: "%.1f", unit.fromKg(initial))) \(unit.symbol)")
                     }
                 }
             }
@@ -307,7 +324,11 @@ struct WeightEntryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { onSave(min(max(initial, 30), 200), date); dismiss() }
+                    Button("保存") {
+                        guard let kg, valid else { return }
+                        onSave(kg, date); dismiss()
+                    }
+                    .disabled(!valid)
                 }
             }
         }
