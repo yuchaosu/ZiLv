@@ -404,7 +404,7 @@ struct GramsInput: View {
             HStack {
                 Text(title)
                 TextField(placeholder, value: Binding(get: { grams > 0 ? grams : nil }, set: { grams = max(0, $0 ?? 0) }),
-                          format: .number.precision(.fractionLength(0...1)))
+                          format: .number.precision(.fractionLength(0...1)).grouping(.never))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 Text("克").foregroundStyle(.secondary)
                 Stepper("", value: $grams, in: 0...100_000, step: 10).labelsHidden()

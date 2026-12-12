@@ -249,6 +249,16 @@ private struct DebugScreen: ViewModifier {
                 }
             case "cycle":
                 NavigationStack { CycleHomeView() }
+            case "labelscan":
+                NutritionLabelScanView(onSave: { _ in }, debugReading: {
+                    var r = LabelReading(name: "", brand: "",
+                                         per100: Per100(kcal: 433, protein: 9, carbs: 68, fat: 14), sugar: 6.5, sodiumMg: 720,
+                                         servingGrams: 30, basis: "每份 30克")
+                    r.found = ["energy", "protein", "fat", "carbs"]
+                    r.energyKJ = 544
+                    r.warnings = ["没识别到饱和脂肪，可以对照包装手动填写。"]
+                    return r
+                }())
             case "label":
                 CustomFoodFormView(prefill: LabelReading(
                     name: "全麦苏打饼干", brand: "示例",

@@ -18,6 +18,8 @@ struct NutritionLabelScanView: View {
     @State private var error: String?
     /// 识别结果（可修改）：数值按标签上印的（每份标注时就是每份），保存时再换算每 100 g
     @State private var edit = LabelEdit()
+    /// 截图用：直接显示一份识别结果
+    var debugReading: LabelReading? = nil
 
     var body: some View {
         NavigationStack {
@@ -106,6 +108,12 @@ struct NutritionLabelScanView: View {
                 }
             }
             .onChange(of: image) { _, img in if let img { Task { await recognize(img) } } }
+            .onAppear {
+                if reading == nil, let r = debugReading {
+                    edit = LabelEdit(r); reading = r
+                    rawLines = ["营养成分表", "项目 每份(30克) NRV%", "能量 544千焦 6%", "蛋白质 2.7克 5%", "…"]
+                }
+            }
             .errorAlert($error)
         }
     }
