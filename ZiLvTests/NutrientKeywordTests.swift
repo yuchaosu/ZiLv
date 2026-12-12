@@ -118,4 +118,55 @@ final class NutrientKeywordTests: XCTestCase {
         XCTAssertNil(r.sugar)
         XCTAssertTrue(r.warnings.contains { $0.contains("糖") && $0.contains("不合理") })
     }
+
+    /// 能量那行没识别到：按三大营养素推算，并提示核对
+    func testEnergyEstimatedWhenMissing() {
+        let r = NutritionLabelParser.parse(lines: ["营养成分表 每100克", "蛋白质 10g", "脂肪 5g", "碳水化合物 20g", "钠 300mg"], blocks: [])
+        XCTAssertTrue(r.energyEstimated)
+        XCTAssertEqual(r.per100.kcal, 10 * 4 + 20 * 4 + 5 * 9, accuracy: 0.01)
+        XCTAssertTrue(r.warnings.first?.contains("推算") ?? false)
+        XCTAssertFalse(r.warnings.contains { $0.contains("没识别到能量，请") })
+    }
+
+    /// OCR 把单位认错：干焦 / k」 / kca1
+    func testMisreadEnergyUnits() {
+        XCTAssertEqual(NutritionLabelParser.parse(lines: ["营养成分表 每100克", "能量 1520干焦", "蛋白质 6.5克"]).energyKJ, 1520)
+        XCTAssertEqual(NutritionLabelParser.parse(lines: ["营养成分表 每100克", "能量 1520k」 18%", "蛋白质 6.5克"]).energyKJ, 1520)
+        XCTAssertEqual(NutritionLabelParser.parse(lines: ["营养成分表 每100克", "能量 363kca1", "蛋白质 6.5克"]).per100.kcal, 363, accuracy: 0.01)
+    }
+
+    /// 曲面标签：行是弯的（两侧下沉），按整体斜率归行会串行；沿每块自己的基线往右接能接对
+    func testChainedRowsFollowCurve() {
+        typealias B = TextRecognizer.TextBlock
+        func block(_ t: String, x: CGFloat, w: CGFloat, row: Int) -> B {
+            // 每行高度 0.05；越靠两边越低（弯曲 0.04），块自身的基线斜率跟着曲线走
+            func y(_ x: CGFloat) -> CGFloat { 0.8 - CGFloat(row) * 0.05 - 0.04 * pow((x - 0.5) / 0.5, 2) }
+            let h: CGFloat = 0.03
+            let mid = x + w / 2
+            return B(text: t, box: CGRect(x: x, y: y(mid) - h / 2, width: w, height: h),
+                     bottomLeft: CGPoint(x: x, y: y(x) - h / 2), bottomRight: CGPoint(x: x + w, y: y(x + w) - h / 2))
+        }
+        let rows = [("能量", "1520千焦", "18%"), ("蛋白质", "6.5克", "11%"), ("脂肪", "20.1克", "34%"),
+                    ("碳水化合物", "55.0克", "18%"), ("钠", "400毫克", "20%")]
+        var blocks: [B] = []
+        for (i, r) in rows.enumerated() {
+            blocks += [block(r.0, x: 0.02, w: 0.2, row: i), block(r.1, x: 0.5, w: 0.18, row: i), block(r.2, x: 0.86, w: 0.1, row: i)]
+        }
+        let lines = TextRecognizer.chainedRows(blocks)
+        XCTAssertEqual(lines, rows.map { "\($0.0) \($0.1) \($0.2)" })
+        XCTAssertEqual(TextRecognizer.curvedAlternatives(blocks).first, rows.map { "\($0.0) \($0.1) \($0.2)" }, "按估计的弯曲拉平后归行")
+        let r = NutritionLabelParser.parse(lines: TextRecognizer.groupIntoLines(blocks), blocks: TextRecognizer.orderedBlocks(blocks),
+                                           rows: TextRecognizer.curvedAlternatives(blocks))
+        XCTAssertEqual(r.energyKJ, 1520)
+        XCTAssertEqual(r.per100.fat, 20.1, accuracy: 0.01)
+        XCTAssertEqual(r.sodiumMg ?? -1, 400, accuracy: 0.01)
+    }
+
+    /// 弯曲标签上 g 被认成 9：Total Fat 89 → 8g；Calories 后面的数不动
+    func testGramReadAsNine() {
+        XCTAssertEqual(NutritionLabelParser.normalize("Total Fat 89 10%"), "Total Fat 8g 10%")
+        XCTAssertEqual(NutritionLabelParser.normalize("Protein 39"), "Protein 3g")
+        XCTAssertEqual(NutritionLabelParser.normalize("Calories 229"), "Calories 229")
+        XCTAssertEqual(NutritionLabelParser.normalize("Total Fat 9g"), "Total Fat 9g")
+    }
 }

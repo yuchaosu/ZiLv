@@ -25,6 +25,8 @@ struct LabelReading: Equatable {
     var format = "中国营养成分表"
     /// 标签上印的千焦（原样，未换算）
     var energyKJ: Double?
+    /// 能量没读到，是按三大营养素推算的
+    var energyEstimated = false
 
     /// 标签是按"每份 xx 克"标注的（per100 已换算，显示时要换回标签上的数）
     var isPerServing: Bool { basis.hasPrefix("每份") && (servingGrams ?? 0) > 0 }
@@ -59,11 +61,42 @@ struct LabelReading: Equatable {
 enum NutritionLabelParser {
     /// 识别出的一行文字（同一行的多个文本块已按 x 顺序拼接）
     /// 两种阅读顺序各解析一次（按行 / 按块从上到下），取更完整、能量与三大营养素更吻合的一个
-    static func parse(lines: [String], blocks: [String]) -> LabelReading {
-        var best = parse(lines: lines)
-        guard !blocks.isEmpty else { return best }
-        for c in [parse(lines: blocks), parse(lines: blocks, sequential: true)] where score(c) > score(best) { best = c }
+    static func parse(lines: [String], blocks: [String], rows: [[String]] = []) -> LabelReading {
+        var cands = [parse(lines: lines)]
+        for alt in rows where !alt.isEmpty && alt != lines { cands.append(parse(lines: alt)) }
+        if !blocks.isEmpty { cands += [parse(lines: blocks), parse(lines: blocks, sequential: true)] }
+        var best = cands[0]
+        for c in cands.dropFirst() where score(c) > score(best) { best = c }
+        // 最佳结果没读到能量，但别的读法读到了、且和三大营养素对得上：借过来
+        if !best.found.contains("energy"),
+           let other = cands.first(where: { $0.found.contains("energy") && $0.basis == best.basis && consistent($0.per100.kcal, best) }) {
+            best.per100.kcal = other.per100.kcal
+            best.energyKJ = other.energyKJ
+            best.found.insert("energy")
+            best.warnings.removeAll { $0.contains("能量") }
+        }
+        estimateEnergyIfMissing(&best)
         return best
+    }
+
+    /// 能量与三大营养素推算值相差不超过 20%（三大营养素没读全时不判断）
+    static func consistent(_ kcal: Double, _ r: LabelReading) -> Bool {
+        guard ["protein", "fat", "carbs"].allSatisfy(r.found.contains) else { return true }
+        let p = r.per100, computed = p.protein * 4 + p.carbs * 4 + p.fat * 9
+        return computed <= 0 || abs(computed - kcal) / max(kcal, 1) <= 0.2
+    }
+
+    /// 曲面包装上能量那行常识别不到：三大营养素都读到时，按 4/4/9 推算能量并提示核对
+    static func estimateEnergyIfMissing(_ r: inout LabelReading) {
+        guard !r.found.contains("energy"), ["protein", "fat", "carbs"].allSatisfy(r.found.contains) else { return }
+        let p = r.per100
+        let kcal = p.protein * 4 + p.carbs * 4 + p.fat * 9
+        guard kcal > 0 else { return }
+        r.per100.kcal = kcal
+        r.found.insert("energy")
+        r.energyEstimated = true
+        r.warnings.removeAll { $0.contains("没识别到能量") }
+        r.warnings.insert("没识别到能量，已按蛋白质、脂肪、碳水推算（约 \(Int(r.printed(kcal).rounded())) 千卡），请对照包装核对。", at: 0)
     }
 
     static func score(_ r: LabelReading) -> Int {
@@ -213,6 +246,14 @@ enum NutritionLabelParser {
         // 千位分隔：1,200mg → 1200mg（逗号后正好 3 位）；其余是小数逗号：6,5g → 6.5g
         t = t.replacingOccurrences(of: #"(\d),(\d{3})(?!\d)"#, with: "$1$2", options: .regularExpression)
         t = t.replacingOccurrences(of: #"(\d),(\d{1,2})(?!\d)"#, with: "$1.$2", options: .regularExpression)
+        // 曲面/反光时单位常被认错：干焦 → 千焦，k」/kl/KI → kJ，kca1 → kcal
+        t = t.replacingOccurrences(of: "干焦", with: "千焦").replacingOccurrences(of: "千隹", with: "千焦")
+        t = t.replacingOccurrences(of: #"(?<=\d)\s*[kK]\s*[」」lI|1](?![a-zA-Z0-9])"#, with: "kJ", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?<=\d)\s*[kK]ca[l1I|]"#, with: "kcal", options: .regularExpression)
+        // 弯曲的美国标签上 "8g" 常被认成 "89"：克数类营养素后面紧跟的、没有单位、末位是 9 的数 → 末位是 g
+        t = t.replacingOccurrences(
+            of: #"(?i)((?:total|saturated|trans)\s*fat|total\s*carbohydrates?|dietary\s*fib(?:er|re)|(?:total|added)\s*sugars?|protein)\s+([0-9]+(?:\.[0-9])?)9(?=\s|$|\s*\d+\s*%)"#,
+            with: "$1 $2g", options: .regularExpression)
         // OCR 常把 0 识别成 O/o
         t = t.replacingOccurrences(of: #"(?<=\d)[Oo]|[Oo](?=\.\d)"#, with: "0", options: .regularExpression)
         // 美国标签上的 "Og" / "Omg"（0 被识别成字母 O）
@@ -235,6 +276,8 @@ enum TextRecognizer {
     struct Recognized {
         var lines: [String]
         var blocks: [String]
+        /// 曲面标签的其他归行方式：按估计的弯曲程度拉平后归行；沿每块文字自身的倾斜往右接
+        var rows: [[String]] = []
     }
 
     static func lines(in image: UIImage) async throws -> [String] {
@@ -242,7 +285,15 @@ enum TextRecognizer {
     }
 
     static func recognize(in image: UIImage) async throws -> Recognized {
-        guard let cg = image.cgImage else { return Recognized(lines: [], blocks: []) }
+        let (blocks, aspect) = try await textBlocks(in: image)
+        return Recognized(lines: groupIntoLines(blocks, aspect: aspect),
+                          blocks: orderedBlocks(blocks, aspect: aspect),
+                          rows: curvedAlternatives(blocks, aspect: aspect))
+    }
+
+    /// Vision 识别出的各文本块及画面宽高比（宽/高，按显示方向）
+    static func textBlocks(in image: UIImage) async throws -> ([TextBlock], CGFloat) {
+        guard let cg = image.cgImage else { return ([], 1) }
         let orientation = CGImagePropertyOrientation(image.imageOrientation)
         return try await withCheckedThrowingContinuation { cont in
             // 请求在后台线程内创建、配置和执行，不跨线程传递（VNRecognizeTextRequest 不是 Sendable）
@@ -253,13 +304,11 @@ enum TextRecognizer {
                     // Vision 坐标按显示方向归一化；横竖方向对调时宽高也对调
                     let sideways = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
                     let w = CGFloat(sideways ? cg.height : cg.width), h = CGFloat(sideways ? cg.width : cg.height)
-                    let aspect = h > 0 ? w / h : 1
                     let blocks = obs.compactMap { o -> TextBlock? in
                         guard let t = o.topCandidates(1).first?.string else { return nil }
                         return TextBlock(text: t, box: o.boundingBox, bottomLeft: o.bottomLeft, bottomRight: o.bottomRight)
                     }
-                    cont.resume(returning: Recognized(lines: groupIntoLines(blocks, aspect: aspect),
-                                                      blocks: orderedBlocks(blocks, aspect: aspect)))
+                    cont.resume(returning: (blocks, h > 0 ? w / h : 1))
                 }
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
@@ -322,9 +371,109 @@ enum TextRecognizer {
         return blocks.sorted { level($0) != level($1) ? level($0) > level($1) : $0.box.minX < $1.box.minX }.map(\.text)
     }
 
+    /// 曲面标签：行是弯的，但相邻两块之间几乎是直的。从每行最左边一块开始，按这块自己的基线方向
+    /// 预测右边下一块的高度，取预测位置附近、离得最近的一块接上，一直接到最右。
+    static func chainedRows(_ blocks: [TextBlock], aspect: CGFloat = 1) -> [String] {
+        func baseSlope(_ b: TextBlock) -> CGFloat {
+            let dx = (b.bottomRight.x - b.bottomLeft.x) * aspect
+            guard dx > 0.01 else { return 0 }
+            let s = (b.bottomRight.y - b.bottomLeft.y) / dx
+            return abs(s) < 0.4 ? s : 0
+        }
+        var used = Set<Int>()
+        var rows: [(y: CGFloat, text: String)] = []
+        let byX = blocks.indices.sorted { blocks[$0].box.minX < blocks[$1].box.minX }
+        for start in byX where !used.contains(start) {
+            used.insert(start)
+            var chain = [start]
+            var cur = blocks[start]
+            while true {
+                let s = baseSlope(cur)
+                var best: (i: Int, cost: CGFloat)?
+                for j in byX where !used.contains(j) {
+                    let b = blocks[j]
+                    guard b.box.minX > cur.box.maxX - cur.box.width * 0.2 else { continue }
+                    let gap = b.box.minX - cur.box.maxX
+                    // 两块基线斜率取平均再延长（梯形近似）：只用当前块的斜率，隔得远时会沿切线冲过头
+                    let predicted = cur.box.midY + (s + baseSlope(b)) / 2 * (b.box.midX - cur.box.midX) * aspect
+                    let dy = abs(b.box.midY - predicted)
+                    let h = max(cur.box.height, b.box.height)
+                    guard dy < h * 0.55 else { continue }
+                    let cost = dy / h * 2 + max(gap, 0)
+                    if best == nil || cost < best!.cost { best = (j, cost) }
+                }
+                guard let next = best else { break }
+                used.insert(next.i)
+                chain.append(next.i)
+                cur = blocks[next.i]
+            }
+            rows.append((blocks[start].box.midY, chain.map { blocks[$0].text }.joined(separator: " ")))
+        }
+        return rows.sorted { $0.y > $1.y }.map(\.text)
+    }
+
+    /// 曲面标签的候选归行：估计弯曲后拉平归行（行是抛物线：y = 倾斜直线 + c·(x − 0.5)²），以及沿块自身倾斜接行
+    static func curvedAlternatives(_ blocks: [TextBlock], aspect: CGFloat = 1) -> [[String]] {
+        var out: [[String]] = []
+        let (c, slope) = estimateCurvature(blocks, aspect: aspect)
+        if c != 0 { out.append(groupIntoLines(blocks, aspect: aspect, slope: slope, curvature: c)) }
+        out.append(chainedRows(blocks, aspect: aspect))
+        return out
+    }
+
+    /// 先按弯曲 c 把各块拉平，再在拉平后的块上估计倾斜（弯曲没去掉时，"数值列 → 百分比列"的下坡会被误当成整体倾斜）
+    private static func decurved(_ blocks: [TextBlock], _ c: CGFloat) -> [TextBlock] {
+        guard c != 0 else { return blocks }
+        return blocks.map { b in
+            var t = b
+            let x = b.box.midX - 0.5
+            t.box.origin.y -= c * x * x
+            return t
+        }
+    }
+
+    /// 估计弯曲程度 c 和倾斜：试一组 c，拉平后估倾斜，看每块能否和水平方向隔开的另一块对齐（同一行的名称和数值）。
+    /// 对得最齐的 c 胜出；差不多时取更接近 0 的（平的标签不受影响）
+    static func estimateCurvature(_ blocks: [TextBlock], aspect: CGFloat = 1) -> (curvature: CGFloat, slope: CGFloat) {
+        let flatSlope = estimateSlope(blocks, aspect: aspect)
+        guard blocks.count >= 4 else { return (0, flatSlope) }
+        func cost(_ bs: [TextBlock], slope: CGFloat) -> CGFloat {
+            func lv(_ b: TextBlock) -> CGFloat { b.box.midY - slope * b.box.midX * aspect }
+            var total: CGFloat = 0
+            for a in bs {
+                var best: CGFloat = 1
+                for b in bs where abs(b.box.midX - a.box.midX) > 0.15
+                    && abs(a.box.height - b.box.height) < max(a.box.height, b.box.height) * 0.5 {
+                    best = min(best, abs(lv(a) - lv(b)) / max(a.box.height, 0.001))
+                }
+                total += best
+            }
+            return total
+        }
+        let flat = cost(blocks, slope: flatSlope)
+        let tried = (-30...30).map { i -> (c: CGFloat, slope: CGFloat, cost: CGFloat) in
+            guard i != 0 else { return (0, flatSlope, flat) }
+            let c = CGFloat(i) * 0.01
+            let bs = decurved(blocks, c)
+            let sl = estimateSlope(bs, aspect: aspect)
+            return (c, sl, cost(bs, slope: sl))
+        }
+        guard let minCost = tried.map(\.cost).min() else { return (0, flatSlope) }
+        // 和最优差不多（2% 以内）的里取最接近 0 的
+        let best = tried.filter { $0.cost <= minCost * 1.02 + 0.0001 }.min { abs($0.c) < abs($1.c) }!
+        // 明显比按平的对得更齐才算弯
+        return best.cost < flat * 0.85 ? (best.c, best.slope) : (0, flatSlope)
+    }
+
     static func groupIntoLines(_ blocks: [TextBlock], aspect: CGFloat = 1) -> [String] {
-        let slope = estimateSlope(blocks, aspect: aspect)
-        func level(_ b: TextBlock) -> CGFloat { b.box.midY - slope * b.box.midX * aspect }
+        groupIntoLines(blocks, aspect: aspect, slope: estimateSlope(blocks, aspect: aspect), curvature: 0)
+    }
+
+    static func groupIntoLines(_ blocks: [TextBlock], aspect: CGFloat, slope: CGFloat, curvature c: CGFloat) -> [String] {
+        func level(_ b: TextBlock) -> CGFloat {
+            let x = b.box.midX - 0.5
+            return b.box.midY - slope * b.box.midX * aspect - c * x * x
+        }
 
         var rows: [(y: CGFloat, height: CGFloat, items: [TextBlock])] = []
         for b in blocks.sorted(by: { level($0) > level($1) }) {

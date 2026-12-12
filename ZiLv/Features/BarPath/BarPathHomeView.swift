@@ -150,7 +150,7 @@ struct BarPathNewView: View {
                     if lift == "其他" { TextField("动作名称", text: $customName) }
                     HStack {
                         Text("重量")
-                        TextField(WeightUnit.current.symbol, value: $weightKg.inWeightUnit(), format: .number)
+                        TextField(WeightUnit.current.symbol, value: $weightKg.inWeightUnit().emptyWhenZero, format: .number)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                         Text(WeightUnit.current.symbol).foregroundStyle(.secondary)
                     }
@@ -262,7 +262,7 @@ struct BarPathNewView: View {
             if calibrate {
                 HStack {
                     Text("杠铃片直径")
-                    TextField("cm", value: $plateCm, format: .number)
+                    TextField("cm", value: $plateCm.emptyWhenZero, format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     Text("cm").foregroundStyle(.secondary)
                 }

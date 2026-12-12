@@ -60,7 +60,7 @@ struct IngredientRow: View {
             }
             HStack(spacing: 8) {
                 Button { step(-1) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                TextField("数量", value: $item.amount, format: .number)
+                TextField("数量", value: $item.amount.emptyWhenZero, format: .number)
                     .keyboardType(.decimalPad)
                     .focused($focused)
                     .multilineTextAlignment(.center)
@@ -305,7 +305,7 @@ struct CustomFoodFormView: View {
     private func num(_ title: String, _ v: Binding<Double>, optional: Bool = false) -> some View {
         LabeledContent(title) {
             TextField(optional ? "未知" : "0",
-                      value: Binding(get: { optional && v.wrappedValue < 0 ? nil : v.wrappedValue },
+                      value: Binding(get: { (optional && v.wrappedValue < 0) || v.wrappedValue == 0 ? nil : v.wrappedValue },
                                      set: { v.wrappedValue = $0 ?? (optional ? -1 : 0) }),
                       format: .number.precision(.fractionLength(0...1)))
                 .keyboardType(.decimalPad)

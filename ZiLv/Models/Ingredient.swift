@@ -147,6 +147,11 @@ final class Recipe {
         set { ingredientsData = Ingredient.encode(newValue) }
     }
     var sortedBatches: [RecipeBatch] { batches.sorted { $0.cookedAt > $1.cookedAt } }
+    /// 最近（7 天内）做的、还没吃完的那一锅：点这道菜时默认接着吃它
+    func openBatch(now: Date = .now) -> RecipeBatch? {
+        guard let b = sortedBatches.first, b.isOpen, now.timeIntervalSince(b.cookedAt) < 7 * 86_400 else { return nil }
+        return b
+    }
 }
 
 /// 一次实际做饭（一锅）。同一锅可以分多顿吃完，每顿对应一条 FoodEntry。
@@ -162,6 +167,8 @@ final class RecipeBatch {
     var cookedWeight: Double
     /// servings / portion 已经是克
     var gramsMode: Bool = false
+    /// 点过"剩下的全吃了"（或吃到没剩）：这一锅结束，下次点这道菜就新做一锅
+    var finished: Bool = false
     var recipe: Recipe?
     @Relationship(deleteRule: .nullify, inverse: \FoodEntry.batch)
     var entries: [FoodEntry] = []
@@ -187,6 +194,8 @@ final class RecipeBatch {
     var per100g: Nutrition { total.scaled(100 / weight) }
     var gramsEaten: Double { entries.reduce(0) { $0 + $1.portion } }
     var gramsLeft: Double { max(0, weight - gramsEaten) }
+    /// 还有剩、没标记吃完
+    var isOpen: Bool { !finished && gramsLeft >= 1 }
 
     /// 修改整锅重量（称了熟重 / 改了食材）后，按新重量重算从这锅记下的每一顿（吃的克数不变）
     func setWeight(cooked: Double) {

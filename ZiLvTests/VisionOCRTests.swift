@@ -139,6 +139,73 @@ final class VisionOCRTests: XCTestCase {
         XCTAssertEqual(r.sodiumMg ?? -1, 400, accuracy: 0.01, "识别行：\(lines)")
     }
 
+    /// 模拟贴在罐子/瓶子上的标签：横向按圆柱投影压缩两侧，行向两侧弯（bow 是边缘相对中间下沉的像素，按 1x 计）
+    static func cylinderWarp(_ img: UIImage, bow: CGFloat, wrap: CGFloat = 1.1) -> UIImage {
+        guard let cg = img.cgImage else { return img }
+        let w = cg.width, h = cg.height
+        let cs = CGColorSpaceCreateDeviceRGB()
+        var src = [UInt8](repeating: 255, count: w * h * 4)
+        var dst = [UInt8](repeating: 255, count: w * h * 4)
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        src.withUnsafeMutableBytes { buf in
+            let c = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: info)!
+            c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        let bowPx = bow * img.scale
+        let half = CGFloat(w) / 2
+        for x in 0..<w {
+            // 输出列 x 在圆柱上的角度 → 原图列
+            let u = (CGFloat(x) - half) / half            // -1…1（屏幕上的位置）
+            let theta = asin(max(-1, min(1, u * sin(wrap))))   // wrap：可见范围的半角（弧度）
+            let sx = Int(half + half * theta / wrap)
+            guard sx >= 0, sx < w else { continue }
+            let dy = Int(bowPx * u * u)
+            for y in 0..<h {
+                let sy = y - dy
+                guard sy >= 0, sy < h else { continue }
+                let si = (sy * w + sx) * 4, di = (y * w + x) * 4
+                dst[di] = src[si]; dst[di + 1] = src[si + 1]; dst[di + 2] = src[si + 2]; dst[di + 3] = 255
+            }
+        }
+        let out = dst.withUnsafeMutableBytes { buf in
+            CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: info)!.makeImage()!
+        }
+        return UIImage(cgImage: out, scale: img.scale, orientation: .up)
+    }
+
+    func testCurvedDebugDump() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DUMP_CURVED"] != nil)
+        let img = Self.cylinderWarp(renderLabel(usRows, title: "Nutrition Facts"), bow: 35)
+        let (blocks, aspect) = try await TextRecognizer.textBlocks(in: img)
+        for b in blocks { print("BLK", b.text, String(format: "x=%.3f y=%.3f h=%.3f bl=(%.3f,%.3f) br=(%.3f,%.3f)", b.box.midX, b.box.midY, b.box.height, b.bottomLeft.x, b.bottomLeft.y, b.bottomRight.x, b.bottomRight.y)) }
+        print("ASPECT", aspect, "CURV", TextRecognizer.estimateCurvature(blocks, aspect: aspect))
+    }
+
+    /// 曲面（罐子、瓶子）：行向两侧弯，左右两边被压窄
+    func testCurvedLabels() async throws {
+        var failures: [String] = []
+        for bow in [20.0, 35.0, 50.0] {
+            for isUS in [false, true] {
+                let flat = renderLabel(isUS ? usRows : chinaRows, title: isUS ? "Nutrition Facts" : "营养成分表")
+                let img = Self.cylinderWarp(flat, bow: CGFloat(bow))
+                if ProcessInfo.processInfo.environment["DUMP_CURVED"] != nil,
+                   let d = img.pngData() { try? d.write(to: URL(fileURLWithPath: "/tmp/curved-\(isUS ? "us" : "cn")-\(Int(bow)).png")) }
+                let rec = try await TextRecognizer.recognize(in: img)
+                let r = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks, rows: rec.rows)
+                let k = isUS ? 100.0 / 55 : 1
+                let expected: [(String, Double, Double)] = isUS
+                    ? [("能量", r.per100.kcal, 230 * k), ("脂肪", r.per100.fat, 8 * k), ("碳水", r.per100.carbs, 37 * k), ("钠", r.sodiumMg ?? -1, 160 * k)]
+                    : [("能量", r.per100.kcal, 1520 / 4.184), ("蛋白质", r.per100.protein, 6.5), ("脂肪", r.per100.fat, 20.1), ("钠", r.sodiumMg ?? -1, 400)]
+                let wrong = expected.filter { abs($0.1 - $0.2) > max(1, $0.2 * 0.01) }
+                if !wrong.isEmpty {
+                    failures.append("弯曲 \(Int(bow))（\(isUS ? "美国" : "中国")）：" + wrong.map { "\($0.0) 读成 \($0.1)，应为 \($0.2)" }.joined(separator: "；")
+                                    + "\n  行：\(rec.lines)\n  曲线行：\(rec.rows)")
+                }
+            }
+        }
+        XCTAssertTrue(failures.isEmpty, "曲面识别失败 \(failures.count)/6：\n" + failures.joined(separator: "\n"))
+    }
+
     /// 鲁棒性：10 个种子，每个种子随机决定标签类型（美国 / 中国）、倾斜角（±6°）和噪点密度。
     /// 种子固定，结果可重复；哪个种子失败就在报告里写明，可以用同一种子原样复现。
     func testRobustnessAcrossSeeds() async throws {

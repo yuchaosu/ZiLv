@@ -152,7 +152,7 @@ struct NumberField: View {
     var body: some View {
         LabeledContent(title) {
             HStack(spacing: 4) {
-                TextField(title, value: $value, format: .number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
+                TextField(range.lowerBound > 0 ? title : "0", value: $value.emptyWhenZero, format: .number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
                     .keyboardType(fractionDigits > 0 ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
@@ -195,5 +195,10 @@ extension Binding where Value == Double {
     /// 公斤数值 ↔ 当前单位（公斤 / 磅）显示与输入
     func inWeightUnit(_ u: WeightUnit = .current) -> Binding<Double> {
         Binding(get: { u.fromKg(wrappedValue) }, set: { wrappedValue = u.kgFromInput($0) })
+    }
+
+    /// 输入框用：0 显示为空（只显示灰色占位），避免在"0"后面接着输入变成 062；清空即 0
+    var emptyWhenZero: Binding<Double?> {
+        Binding<Double?>(get: { wrappedValue == 0 ? nil : wrappedValue }, set: { wrappedValue = $0 ?? 0 })
     }
 }
