@@ -209,6 +209,9 @@ struct BatchEditorView: View {
             if !isEdit {
                 Section {
                     GramsInput(title: "这顿吃", grams: $eatNow, placeholder: "不吃就留空（只保存）", whole: weight)
+                    if eatNow > weight + 1 {
+                        Text("超过整锅的 \(Int(weight)) 克，请检查").font(.caption).foregroundStyle(.red)
+                    }
                     if eatNow > 0 {
                         LabeledContent("这顿热量", value: "\(Int(total.calories * eatNow / weight)) 千卡")
                         Picker("餐次", selection: $meal) {
@@ -233,7 +236,8 @@ struct BatchEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("保存") { save() }
-                .disabled(ingredients.isEmpty || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty))
+                .disabled(ingredients.isEmpty || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty)
+                          || (!isEdit && eatNow > weight + 1))
         }
         .onAppear(perform: load)
         .sheet(item: $eatingLeftover) { b in
@@ -325,18 +329,21 @@ struct EatFromBatchView: View {
                 BatchRow(batch: batch)
             }
             Section {
+                BatchProgress(weight: batch.weight, eaten: batch.gramsEaten, now: grams)
+            }
+            Section {
                 GramsInput(title: "吃了", grams: $grams, placeholder: "称一下盛出来的克数", whole: batch.weight)
+                if tooMuch {
+                    Text("超过这一锅剩下的 \(Int(batch.gramsLeft)) 克，请检查").font(.caption).foregroundStyle(.red)
+                }
                 Picker("餐次", selection: $meal) {
                     ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
-            } footer: {
-                Text(batch.isOpen ? "默认填的是这一锅剩下的 \(Int(batch.gramsLeft)) 克，只吃了一部分就改成实际克数。" : "")
             }
-            Section {
-                LabeledContent("热量", value: "\(Int(n.calories)) 千卡")
-                NutritionLine(n: n)
-                if grams > batch.gramsLeft + 1 {
-                    Text("超过这一锅剩余的 \(Int(batch.gramsLeft)) 克").font(.caption).foregroundStyle(.orange)
+            if grams > 0 {
+                Section {
+                    LabeledContent("热量", value: "\(Int(n.calories)) 千卡")
+                    NutritionLine(n: n)
                 }
             }
             if batch.isOpen {
@@ -368,18 +375,20 @@ struct EatFromBatchView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button("记录") { record(grams: grams, finish: false) }
-                    .disabled(grams <= 0)
+                    .disabled(grams <= 0 || tooMuch)
             }
         }
         .onAppear {
             guard !loaded else { return }
             loaded = true
-            if batch.isOpen { grams = batch.gramsLeft.rounded() }
             #if DEBUG
             let g = UserDefaults.standard.double(forKey: "debugEatGrams"); if g > 0 { grams = g }
             #endif
         }
     }
+
+    /// 这顿填的克数超过剩余（留 1 克余量，避免四舍五入误判）
+    private var tooMuch: Bool { batch.isOpen ? grams > batch.gramsLeft + 1 : grams > batch.weight + 1 }
 
     private func record(grams: Double, finish: Bool) {
         guard grams > 0 else { return }
@@ -388,6 +397,49 @@ struct EatFromBatchView: View {
         if finish || batch.gramsLeft < 1 { batch.finished = true }
         if !inNavigation { dismiss() }
         onDone()
+    }
+}
+
+/// 一锅的进度条：已吃 / 这顿 / 还剩
+struct BatchProgress: View {
+    let weight: Double
+    let eaten: Double
+    /// 这顿正在填的克数
+    var now: Double = 0
+
+    var body: some View {
+        let w = max(weight, 1)
+        let e = min(eaten, w), n = min(max(now, 0), w - e)
+        let left = max(w - e - now, 0)
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { g in
+                HStack(spacing: 0) {
+                    Rectangle().fill(Color.secondary.opacity(0.45)).frame(width: g.size.width * e / w)
+                    Rectangle().fill(Color.brand).frame(width: g.size.width * n / w)
+                    Rectangle().fill(Color.secondary.opacity(0.12))
+                }
+                .clipShape(Capsule())
+            }
+            .frame(height: 12)
+            HStack(spacing: 10) {
+                legend(Color.secondary.opacity(0.45), "已吃 \(Int(eaten.rounded())) 克")
+                if now > 0 { legend(.brand, "这顿 \(Int(now.rounded())) 克") }
+                Spacer()
+                let over = now - (w - e)
+                Text(over > 1 ? "超出 \(Int(over.rounded())) 克"
+                     : now > 0 ? "吃完还剩 \(Int(left.rounded())) 克" : "还剩 \(Int(max(w - eaten, 0).rounded())) 克")
+                    .foregroundStyle(over > 1 ? .red : .primary)
+            }
+            .font(.caption.monospacedDigit())
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func legend(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(c).frame(width: 8, height: 8)
+            Text(t).foregroundStyle(.secondary)
+        }
     }
 }
 
