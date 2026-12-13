@@ -6,6 +6,10 @@ import XCTest
 final class SideModeTests: XCTestCase {
     override func setUp() {
         super.setUp()
+        // 单位设置是全局的：别的测试留下的 lb 会改变这里的文字，先清成默认（kg）
+        let d = UserDefaults.standard
+        for k in [WeightUnit.trainingKey, WeightUnit.defaultsKey, WeightUnit.exerciseKey] { d.removeObject(forKey: k) }
+        for k in d.dictionaryRepresentation().keys where k.hasPrefix(WeightUnit.equipmentKeyPrefix) { d.removeObject(forKey: k) }
         UserDefaults.standard.removeObject(forKey: SideModePrefs.key)
         UserDefaults.standard.removeObject(forKey: SideSwitchPrefs.key)
         WeightUnit.setTraining(.kg)
