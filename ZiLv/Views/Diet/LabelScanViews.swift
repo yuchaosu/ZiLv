@@ -189,7 +189,8 @@ struct NutritionLabelScanView: View {
                 BarcodeScanSheet { code in
                     let result = BarcodeScanResult.apply(code, to: &edit.barcode)
                     scanNote = result.note
-                    if result != .same { Task { await lookupBarcode() } }
+                    // 同一个号也查：云端数据可能更新了
+                    Task { await lookupBarcode() }
                 }
             }
             .onChange(of: pickerItem) { _, item in
@@ -830,7 +831,7 @@ enum BarcodeScanResult: Equatable {
 
     var note: String {
         switch self {
-        case .same: return "扫到的条码和已填的相同，没有改动。"
+        case .same: return "扫到的条码和已填的相同，正在查询云端是否有更新，数值不同会在下面列出。"
         case .filled: return "已填入扫到的条码。"
         case .replaced(let old): return "已换成扫到的条码（原来是 \(old)）。"
         }

@@ -406,11 +406,11 @@ struct CustomFoodFormView: View {
         .accessibilityIdentifier("form-scan-barcode")
     }
 
-    /// 扫到条码：和已填的一样时提示（否则看起来像没反应）；不一样时换上并查询对比
+    /// 扫到条码：先提示（同号也提示，否则看起来像没反应），再一律查询对比——同一个号云端数据也可能更新了
     private func scanned(_ code: String) {
         let result = BarcodeScanResult.apply(code, to: &edit.barcode)
-        scanNote = result == .same ? result.note + "要对比营养数据可点「按条码查询并对比」。" : result.note
-        if result != .same { Task { await lookupBarcode() } }
+        scanNote = result.note
+        Task { await lookupBarcode() }
     }
 
     private func addSource(_ s: NutritionSource) {
