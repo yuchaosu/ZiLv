@@ -115,6 +115,40 @@ struct SurfaceAdvice: Codable, Equatable {
     var text: String?
     var updatedAt: Date
     var period: CoachPeriod
+    /// 用户在建议框里长按给的反馈（不适用时这句不再显示）
+    var feedback: CoachFeedback? = nil
+    var feedbackReason: String? = nil
+    var feedbackMemoryID: String? = nil
+}
+
+/// 显示在页面原有建议框里的一句智能建议（长按可反馈）
+struct CoachLine: Identifiable, Hashable {
+    enum Source: Hashable {
+        /// 页面建议（surfaces）
+        case surface(CoachSurface)
+        /// 建议条目
+        case item(UUID)
+        /// 教练记忆
+        case memory(String)
+    }
+    var source: Source
+    var text: String
+    var feedback: CoachFeedback? = nil
+
+    var id: String {
+        switch source {
+        case .surface(let s): return "s:" + s.rawValue
+        case .item(let u): return "i:" + u.uuidString
+        case .memory(let m): return "m:" + m
+        }
+    }
+}
+
+/// 建议框里的一行：智能建议（coach 非 nil，排在前面）或 App 自带的规则建议
+struct AdviceLine: Identifiable, Hashable {
+    var text: String
+    var coach: CoachLine? = nil
+    var id: String { coach?.id ?? "r:" + text }
 }
 
 // MARK: - 教练记忆

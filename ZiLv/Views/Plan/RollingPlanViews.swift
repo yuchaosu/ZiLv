@@ -25,6 +25,8 @@ struct RollingTodayCard: View {
                     matchPrompt(d)
                 }
                 content(r, cycle: cycle)
+                // 提示行：智能建议（训练计划）在前，排程说明在后
+                ForEach(CoachAdvice.lines(for: .plan)) { CoachLineView(line: $0) }
                 if let note = today.note {
                     Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                 }
@@ -296,9 +298,6 @@ struct QuickWorkoutSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if CoachAdvice.text(for: .cardio) != nil {
-                    Section { CoachBanner(surface: .cardio, inList: true) }
-                }
                 if mode == .travel {
                     Section {
                         Picker("类型", selection: $type) {
@@ -318,7 +317,11 @@ struct QuickWorkoutSheet: View {
                             Text("分钟").foregroundStyle(.secondary)
                         }
                     }
-                    Text(PlanHints.text(.duration(type))).font(.caption).foregroundStyle(.secondary)
+                    if let coach = PlanHints.overridden(.duration(type)) {
+                        CoachLineView(line: CoachLine(source: .surface(.cardio), text: coach,
+                                                      feedback: CoachStore.shared.state.surfaces[.cardio]?.feedback))
+                    }
+                    Text(PlanHints.builtIn(.duration(type))).font(.caption).foregroundStyle(.secondary)
                     Picker("强度", selection: $intensity) {
                         Text("未选").tag(QuickIntensity?.none)
                         ForEach(QuickIntensity.allCases) { Text($0.title).tag(QuickIntensity?.some($0)) }

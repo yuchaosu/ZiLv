@@ -49,10 +49,14 @@ struct TodayView: View {
                     if let until = profile.vlcdRefeedUntil, until > .now, dietDay.mode != .vlcd {
                         RefeedBanner(until: until)
                     }
-                    if isToday, profile.goal == .loseFat {
-                        DietSafetyCard(warnings: DietSafety.warnings(mode: dietDay.mode, sex: profile.sex,
-                                                                     weights: weights.map { ($0.date, $0.weightKg) },
-                                                                     foods: foods.map { ($0.date, $0.calories) }))
+                    if isToday {
+                        // 今日提醒：智能建议（今日）在前，减脂安全提醒在后
+                        DietSafetyCard(warnings: profile.goal == .loseFat
+                                       ? DietSafety.warnings(mode: dietDay.mode, sex: profile.sex,
+                                                             weights: weights.map { ($0.date, $0.weightKg) },
+                                                             foods: foods.map { ($0.date, $0.calories) })
+                                       : [],
+                                       coach: CoachAdvice.lines(for: .today))
                     }
 
                     Card {
@@ -134,8 +138,6 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     }
 
-                    if isToday { CoachBanner(surface: .today) }
-
                     if let plan = plans.first, plan.isRolling {
                         // 滚动计划：今天看排程（今天休息 / 跳过 / 换成… / 只做有氧 + 本周预览）
                         if isToday { RollingTodayCard(plan: plan, profile: profile, records: workouts) }
@@ -151,6 +153,9 @@ struct TodayView: View {
                                         Text(day.title).font(.headline)
                                         Text(day.isRest ? day.focus : "\(day.exercises.count) 个动作 · 约 \(Int(PlanGenerator.estimatedCalories(for: day, body: profile.body))) 千卡")
                                             .font(.caption).foregroundStyle(.secondary)
+                                        if isToday {
+                                            ForEach(CoachAdvice.lines(for: .plan)) { CoachLineView(line: $0) }
+                                        }
                                     }
                                     Spacer()
                                     if plan.isCompleted(date) {

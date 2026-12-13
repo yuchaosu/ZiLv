@@ -16,6 +16,45 @@ enum CoachSettings {
 
     static var showInApp: Bool { UserDefaults.standard.object(forKey: showInAppKey) as? Bool ?? true }
     static var autoPeriod: CoachPeriod { CoachPeriod(rawValue: UserDefaults.standard.string(forKey: autoPeriodKey) ?? "") ?? .month }
+    /// 「智能分析」按钮使用的时段（智能建议详情页上次选的时段，默认近一月）
+    static var period: CoachPeriod { CoachPeriod(rawValue: UserDefaults.standard.string(forKey: periodKey) ?? "") ?? .month }
+
+    #if DEBUG
+    /// 调试截图：`-coachStub YES` 或 `-debugScreen coach…` 时用内存里的假分析结果（不读写真实数据、不联网）
+    static var debugStub: Bool {
+        UserDefaults.standard.bool(forKey: "coachStub") || (UserDefaults.standard.string(forKey: "debugScreen")?.hasPrefix("coach") ?? false)
+    }
+    #endif
+
+    /// 智能建议自己选的服务商（和拍照识别用的「AI 设置 → 服务商」分开）
+    static let providerKey = "coach_provider"
+
+    /// 选服务商的规则：选过且还有 Key → 用它；否则「AI 设置」当前服务商有 Key → 用它；否则第一个有 Key 的；都没有 → nil
+    static func resolveProvider(saved: AIProvider?, current: AIProvider, configured: [AIProvider]) -> AIProvider? {
+        if let saved, configured.contains(saved) { return saved }
+        if configured.contains(current) { return current }
+        return configured.first
+    }
+
+    /// 智能建议实际使用的服务商（没有任何 Key 时为 nil）
+    static var provider: AIProvider? {
+        #if DEBUG
+        if debugStub { return .kimi }
+        #endif
+        return resolveProvider(saved: AIProvider(rawValue: UserDefaults.standard.string(forKey: providerKey) ?? ""),
+                               current: .current, configured: AIProvider.configured)
+    }
+
+    /// 可选的服务商（只列出已保存 Key 的）
+    static var providerChoices: [AIProvider] {
+        #if DEBUG
+        if debugStub { return [.kimi, .deepseek] }
+        #endif
+        return AIProvider.configured
+    }
+
+    /// 已配置大模型服务商（调试假数据模式也算）
+    static var isConfigured: Bool { provider != nil }
 }
 
 /// 持久化的全部状态（Application Support/Coach/coach.json，只在本机）
@@ -31,7 +70,12 @@ final class CoachStore {
     static let maxActiveMemory = 40
     static let maxStoredMemory = 120
     static let defaultURL: URL = URL.applicationSupportDirectory.appending(path: "Coach/coach.json")
-    static let shared = CoachStore(url: defaultURL)
+    static let shared: CoachStore = {
+        #if DEBUG
+        if CoachSettings.debugStub { return CoachStub.store() }
+        #endif
+        return CoachStore(url: defaultURL)
+    }()
 
     private(set) var state: CoachState
     /// nil = 只在内存里（测试、调试页）
@@ -178,6 +222,58 @@ final class CoachStore {
         save()
     }
 
+    /// 不知道建议属于哪个时段时（页面建议框里长按）：在所有时段里找
+    func setFeedback(_ fb: CoachFeedback?, reason: String? = nil, itemID: UUID, now: Date = .now) {
+        guard let p = state.results.first(where: { $0.value.allItems.contains { $0.id == itemID } })?.key else { return }
+        setFeedback(fb, reason: reason, itemID: itemID, period: p, now: now)
+    }
+
+    /// 页面建议框里长按一句智能建议：有用 / 不适用（原因）/ 撤销。都会记进教练记忆，下次分析时发送给模型
+    func setFeedback(_ fb: CoachFeedback?, reason: String? = nil, line: CoachLine, now: Date = .now) {
+        let short = String(line.text.prefix(40))
+        switch line.source {
+        case .item(let id):
+            setFeedback(fb, reason: reason, itemID: id, now: now)
+        case .surface(let s):
+            guard var a = state.surfaces[s] else { return }
+            if let mid = a.feedbackMemoryID { state.memory.removeAll { $0.id == mid } }
+            a.feedback = fb
+            a.feedbackReason = fb == .notApplicable ? reason : nil
+            a.feedbackMemoryID = fb.map { addUserMemory(fb: $0, text: short, reason: reason, surfaces: [s], now: now) }
+            state.surfaces[s] = a
+            enforceCaps(now: now)
+            save()
+        case .memory(let id):
+            guard let fb else { return }
+            if let i = state.memory.firstIndex(where: { $0.id == id && $0.status == .active }) {
+                if fb == .notApplicable {
+                    state.memory[i].status = .resolved
+                    state.memory[i].resolvedReason = "用户认为不适用" + (reason.map { "（\($0)）" } ?? "")
+                }
+                state.memory[i].updatedAt = now
+                _ = addUserMemory(fb: fb, text: short, reason: reason, surfaces: state.memory[i].surfaces, now: now)
+            }
+            enforceCaps(now: now)
+            save()
+        }
+    }
+
+    /// 记一条用户反馈（同样内容的活跃条目不重复添加），返回条目 ID
+    private func addUserMemory(fb: CoachFeedback, text: String, reason: String?, surfaces: [CoachSurface], now: Date) -> String {
+        let t = fb == .useful ? "用户觉得这条建议有用：「\(text)」" : "用户认为「\(text)」不适用" + (reason.map { "（\($0)）" } ?? "")
+        if let i = state.memory.firstIndex(where: { $0.isActive(now: now) && $0.text == t }) {
+            state.memory[i].updatedAt = now
+            return state.memory[i].id
+        }
+        let id = "m\(state.nextMemoryID)"
+        state.nextMemoryID += 1
+        state.memory.append(CoachMemoryItem(
+            id: id, text: t, kind: fb == .useful ? .preference : .constraint, surfaces: surfaces.isEmpty ? [.general] : surfaces,
+            evidence: "", confidence: .high, createdAt: now, updatedAt: now,
+            expiresAt: nil, status: .active, sourcePeriod: nil, fromUser: true))
+        return id
+    }
+
     // MARK: 记忆管理（教练记忆页）
 
     func editMemory(id: String, text: String, now: Date = .now) {
@@ -271,8 +367,47 @@ enum CoachAdvice {
 
     /// 这个页面的最新一句建议；没有分析过、模型认为不需要更新（no_change）、结果过期或用户关闭时为 nil
     static func text(for surface: CoachSurface, store: CoachStore = .shared, now: Date = .now) -> String? {
-        guard CoachSettings.showInApp, let a = store.state.surfaces[surface], let t = a.text, fresh(a.updatedAt, now: now) else { return nil }
+        guard CoachSettings.showInApp, let a = store.state.surfaces[surface], let t = a.text, fresh(a.updatedAt, now: now),
+              a.feedback != .notApplicable else { return nil }
         return t
+    }
+
+    /// 把有氧的通用时长提示接到智能建议（强度说明等其余提示保持内置文字）
+    static func installPlanHints() {
+        PlanHints.override = { key in
+            if case .duration(.cardio) = key { return CoachAdvice.text(for: .cardio) }
+            return nil
+        }
+    }
+
+    /// 这个页面要放进原有建议框的智能建议（0 或 1 句）
+    static func lines(for surface: CoachSurface, store: CoachStore = .shared, now: Date = .now) -> [CoachLine] {
+        guard let t = text(for: surface, store: store, now: now) else { return [] }
+        return [CoachLine(source: .surface(surface), text: t, feedback: store.state.surfaces[surface]?.feedback)]
+    }
+
+    /// 把智能建议放在规则建议前面；没有智能建议时原样返回规则建议
+    static func merged(rules: [String], coach: [CoachLine]) -> [AdviceLine] {
+        coach.map { AdviceLine(text: $0.text, coach: $0) } + rules.map { AdviceLine(text: $0) }
+    }
+
+    static func merged(rules: [String], surface: CoachSurface, store: CoachStore = .shared, now: Date = .now) -> [AdviceLine] {
+        merged(rules: rules, coach: lines(for: surface, store: store, now: now))
+    }
+
+    /// 训练中某个动作的智能建议：提到这个动作的页面建议、建议条目和教练记忆（最多 3 句）
+    static func exerciseLines(_ name: String, store: CoachStore = .shared, now: Date = .now) -> [CoachLine] {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return [] }
+        let s = CoachSurface.workoutExercise
+        var out = lines(for: s, store: store, now: now).filter { $0.text.contains(name) }
+        out += (items(for: s, store: store, now: now) ?? [])
+            .filter { $0.title.contains(name) || $0.advice.contains(name) }
+            .map { CoachLine(source: .item($0.id), text: $0.advice, feedback: $0.feedback) }
+        out += memory(for: s, store: store, now: now).filter { $0.text.contains(name) }
+            .map { CoachLine(source: .memory($0.id), text: $0.text) }
+        var seen = Set<String>()
+        return Array(out.filter { seen.insert($0.text).inserted }.prefix(3))
     }
 
     /// 适用于这个页面的建议条目（最近的分析结果里，按优先级排序；用户点过「不适用」的不返回）；没有则为 nil

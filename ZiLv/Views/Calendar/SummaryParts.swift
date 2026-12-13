@@ -95,7 +95,9 @@ struct ExercisePart: View {
 
             Divider()
             let rules = ExerciseAnalyzer.suggestions(s, profile: engine.profile, kind: kind)
-            SuggestionList(title: "\(kind.next)训练建议", items: rules)
+            // 包含今天的时段：智能建议（日历）放进同一个建议列表
+            SuggestionList(title: "\(kind.next)训练建议", items: rules,
+                           coach: interval.contains(.now) ? CoachAdvice.lines(for: .calendar) : [])
             AISuggestionView(context: SuggestionOptimizer.trainingContext(s, profile: engine.profile, kind: kind, rules: rules), topic: .training)
         }
     }
@@ -231,7 +233,8 @@ struct DietPart: View {
 
             Divider()
             let rules = DietAnalyzer.suggestions(s, targets: t, goal: engine.profile.goal, kind: kind)
-            SuggestionList(title: "\(kind.next)饮食建议", items: rules)
+            SuggestionList(title: "\(kind.next)饮食建议", items: rules,
+                           coach: interval.contains(.now) ? CoachAdvice.lines(for: .diet) : [])
             if s.loggedDays > 0 {
                 AISuggestionView(context: SuggestionOptimizer.dietContext(
                     s, targets: t, profile: engine.profile, kind: kind,

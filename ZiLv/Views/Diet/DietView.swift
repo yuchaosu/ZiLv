@@ -28,9 +28,6 @@ struct DietView: View {
 
         NavigationStack {
             List {
-                if Calendar.current.isDateInToday(date), CoachAdvice.text(for: .diet) != nil {
-                    Section { CoachBanner(surface: .diet, inList: true) }
-                }
                 Section {
                     DaySwitcher(date: $date).listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)

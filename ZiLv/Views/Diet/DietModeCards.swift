@@ -68,10 +68,13 @@ struct DietModeStatusRow: View {
 /// 首页：安全提醒（减重过快、长期低于下限）+ 保肌提醒
 struct DietSafetyCard: View {
     let warnings: [String]
+    /// 首页的智能建议（排在规则提醒前面）
+    var coach: [CoachLine] = []
     var body: some View {
-        if !warnings.isEmpty {
+        let lines = CoachAdvice.merged(rules: warnings, coach: coach)
+        if !lines.isEmpty {
             Card {
-                ForEach(warnings, id: \.self) { w in
+                AdviceLinesView(lines: lines, font: .footnote) { w in
                     Label(w, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.orange)
                 }
             }

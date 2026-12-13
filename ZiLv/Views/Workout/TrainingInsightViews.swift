@@ -60,8 +60,11 @@ struct DeloadBanner: View {
 
     var body: some View {
         let _ = refresh
+        // 训练中的智能建议（没有针对某个动作的那句也显示在这里）
+        let coach = CoachAdvice.lines(for: .workoutExercise)
         if let until = DeloadPlanner.activeUntil {
             VStack(alignment: .leading, spacing: 6) {
+                ForEach(coach) { CoachLineView(line: $0) }
                 Label("减量周进行中（到 \(until.addingTimeInterval(-1).formatted(.dateTime.month().day()))）", systemImage: "leaf")
                     .font(.headline).foregroundStyle(.green)
                 Text("从计划开始的训练组数约减 40%、重量约 90%，手表同步。").font(.caption).foregroundStyle(.secondary)
@@ -70,6 +73,7 @@ struct DeloadBanner: View {
             }
         } else if let text = DeloadPlanner.suggestion(sessions, goal: goal) {
             VStack(alignment: .leading, spacing: 6) {
+                ForEach(coach) { CoachLineView(line: $0) }
                 Label("建议本周减量", systemImage: "leaf").font(.headline).foregroundStyle(.green)
                 Text(text).font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -80,6 +84,10 @@ struct DeloadBanner: View {
                     Text("只是建议").font(.caption2).foregroundStyle(.tertiary)
                 }
                 .font(.subheadline)
+            }
+        } else if !coach.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(coach) { CoachLineView(line: $0) }
             }
         }
     }

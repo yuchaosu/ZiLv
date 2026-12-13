@@ -165,9 +165,6 @@ struct PlanOverview: View {
         let today = Weekday.index(of: .now)
         let weekStart = Date.now.adding(days: -today)
         List {
-            if CoachAdvice.text(for: .plan) != nil {
-                Section { CoachBanner(surface: .plan, inList: true) }
-            }
             Section {
                 Button { editInfo = true } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -182,6 +179,8 @@ struct PlanOverview: View {
                     }
                 }
                 .buttonStyle(.plain)
+                // 计划说明下面：智能建议（训练计划）
+                ForEach(CoachAdvice.lines(for: .plan)) { CoachLineView(line: $0, font: .footnote) }
             }
             if plan.isRolling {
                 RollingPlanSections(plan: plan, profile: profile, editDay: $editDay)

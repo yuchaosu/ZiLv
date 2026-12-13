@@ -9,7 +9,6 @@ struct LiftSummaryCard: View {
     var poseProgress: Double?
 
     var body: some View {
-        CoachBanner(surface: .barPath)
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text("总结").font(.headline)
@@ -32,11 +31,13 @@ struct LiftSummaryCard: View {
                     }
                 }
             }
-            if !summary.suggestions.isEmpty {
+            // 建议：智能建议（轨迹分析）在前，本地规则建议在后
+            let suggestions = CoachAdvice.merged(rules: summary.suggestions, surface: .barPath)
+            if !suggestions.isEmpty {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     Text("建议").font(.caption.bold())
-                    ForEach(summary.suggestions, id: \.self) { s in
+                    AdviceLinesView(lines: suggestions) { s in
                         Label { Text(s).font(.caption).fixedSize(horizontal: false, vertical: true) } icon: {
                             Image(systemName: "lightbulb").foregroundStyle(Color.brand)
                         }

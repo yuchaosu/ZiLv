@@ -92,12 +92,8 @@ struct ProfileView: View {
                     Text("体重")
                 }
 
-                // 智能建议：配置了大模型服务商时显示
-                if FoodAIAnalyzer.isConfigured {
-                    Section {
-                        NavigationLink { CoachView() } label: { Label("智能建议", systemImage: "wand.and.stars") }
-                    }
-                }
+                // 智能分析：一个按钮，结果写进首页、训练、日历等原有的建议框（带星光标记）
+                CoachRunSection(profile: profile)
                 Section {
                     NavigationLink { SettingsView(profile: profile) } label: {
                         Label("设置", systemImage: "gearshape")
@@ -241,6 +237,8 @@ struct AISettingsView: View {
     @State private var checkResult: String?
     @State private var fetchingModels = false
     @State private var modelsError: String?
+    /// 保存 / 删除 Key 后刷新「已配置」标记
+    @State private var keyVersion = 0
 
     private var provider: AIProvider { AIProvider(rawValue: providerRaw) ?? .kimi }
     private var selectedRegion: KimiRegion { KimiRegion(rawValue: region) ?? .global }
@@ -255,7 +253,9 @@ struct AISettingsView: View {
         Form {
             Section {
                 Picker("服务商", selection: $providerRaw) {
-                    ForEach(AIProvider.allCases) { Text($0.title).tag($0.rawValue) }
+                    ForEach(AIProvider.allCases) { p in
+                        Text(p.title + (p.hasKey ? " ✓" : "")).tag(p.rawValue)
+                    }
                 }
                 if provider == .kimi {
                     Picker("平台", selection: $region) {
@@ -272,7 +272,13 @@ struct AISettingsView: View {
             } header: {
                 Text("大模型服务")
             } footer: {
-                Text(provider == .kimi ? "Kimi 的 Key 只能用于创建它的平台；点「验证」会自动选择。" : provider.note)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(provider == .kimi ? "Kimi 的 Key 只能用于创建它的平台；点「验证」会自动选择。" : provider.note)
+                    let configured = AIProvider.configured.map(\.brandName)
+                    Text(configured.isEmpty ? "还没有保存任何服务商的 Key。"
+                         : "已配置（✓）：\(configured.joined(separator: "、"))。各服务商的 Key 分开保存，切换不会覆盖；这里选的服务商用于拍照识别等功能，智能建议可以单独选。")
+                }
+                .id(keyVersion)
             }
             Section {
                 SecureField(provider == .claude ? "sk-ant-…" : "sk-…", text: $apiKey)
@@ -281,6 +287,7 @@ struct AISettingsView: View {
                 Button("保存到钥匙串") {
                     KeychainStore.set(trimmedKey, for: provider.keyAccount)
                     saved = true
+                    keyVersion += 1
                 }
                 Button {
                     Task { await verify() }
@@ -298,6 +305,7 @@ struct AISettingsView: View {
                     Button("删除 Key", role: .destructive) {
                         apiKey = ""
                         KeychainStore.set(nil, for: provider.keyAccount)
+                        keyVersion += 1
                     }
                 }
                 if let url = provider == .kimi ? selectedRegion.consoleURL : provider.consoleURL {
@@ -352,11 +360,14 @@ struct AISettingsView: View {
                 LabeledContent("输出 tokens", value: m.completion.formatted() + (m.reasoning > 0 ? "（思考 \(m.reasoning.formatted())）" : ""))
                 NavigationLink("最近调用") { KimiUsageListView() }
             }
-            // 智能建议（大模型教练）入口
+            // 智能建议（大模型教练）：自己选服务商（只列出已保存 Key 的），和拍照识别分开
             Section {
-                NavigationLink { CoachView() } label: { Label("智能建议", systemImage: "wand.and.stars") }
+                CoachProviderPicker()
+                NavigationLink { CoachView() } label: { Label("智能建议详情与教练记忆", systemImage: "wand.and.stars") }
+            } header: {
+                Text("智能建议")
             } footer: {
-                Text("把训练、饮食、体重的统计摘要发给所选服务商，给出训练和饮食建议，并在本机记住长期规律。")
+                Text("把训练、饮食、体重的统计摘要发给这里选的服务商，给出训练和饮食建议，并在本机记住长期规律。可选的是已保存 Key 的服务商。")
             }
             Section {
                 Toggle("用大模型优化建议", isOn: $optimizeSuggestions)
@@ -402,7 +413,7 @@ struct AISettingsView: View {
     private func verify() async {
         let key = trimmedKey
         checking = true
-        defer { checking = false }
+        defer { checking = false; keyVersion += 1 }
         if provider == .kimi {
             if let r = await FoodAIAnalyzer.detectRegion(apiKey: key) {
                 region = r.rawValue

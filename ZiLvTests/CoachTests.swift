@@ -386,6 +386,77 @@ final class CoachTests: XCTestCase {
         XCTAssertEqual(again.state, s.state)
         XCTAssertEqual(again.result(for: .halfYear)?.diet.count, 2)
     }
+
+    // MARK: 原有建议框里的智能建议
+
+    func testMergedPutsCoachFirstAndKeepsRules() throws {
+        let rules = ["蛋白质偏低", "周末记录不完整"]
+        let s = CoachStore(url: nil)
+        // 没有分析过：原样返回规则建议
+        XCTAssertEqual(CoachAdvice.merged(rules: rules, surface: .diet, store: s, now: now).map(\.text), rules)
+        XCTAssertTrue(CoachAdvice.merged(rules: rules, surface: .diet, store: s, now: now).allSatisfy { $0.coach == nil })
+        XCTAssertTrue(CoachAdvice.merged(rules: [], surface: .diet, store: s, now: now).isEmpty)
+
+        s.apply(try CoachParser.parse(CoachStub.response), period: .month, provider: "Kimi", model: "m", snapshotHash: "", now: now)
+        let m = CoachAdvice.merged(rules: rules, surface: .diet, store: s, now: now)
+        XCTAssertEqual(m.map(\.text), ["蛋白质比目标少约 20%，优先补足。"] + rules)
+        XCTAssertEqual(m.first?.coach?.source, .surface(.diet))
+        XCTAssertEqual(m.dropFirst().map(\.coach), [nil, nil])
+        // no_change 的页面：原样返回规则建议
+        XCTAssertEqual(CoachAdvice.merged(rules: rules, surface: .barPath, store: s, now: now).map(\.text), rules)
+        // 过期：原样返回
+        XCTAssertEqual(CoachAdvice.merged(rules: rules, surface: .diet, store: s, now: now.adding(days: 40)).map(\.text), rules)
+    }
+
+    func testSurfaceFeedbackHidesLineAndBecomesMemory() throws {
+        let s = CoachStore(url: nil)
+        s.apply(try CoachParser.parse(CoachStub.response), period: .month, provider: "Kimi", model: "m", snapshotHash: "", now: now)
+        let line = try XCTUnwrap(CoachAdvice.lines(for: .weight, store: s, now: now).first)
+        s.setFeedback(.useful, line: line, now: now)
+        XCTAssertEqual(CoachAdvice.lines(for: .weight, store: s, now: now).first?.feedback, .useful)
+        XCTAssertTrue(s.activeMemory.contains { $0.fromUser && $0.kind == .preference && $0.surfaces == [.weight] })
+        // 改成不适用：替换掉「有用」的记忆，这句不再显示，规则建议照常
+        s.setFeedback(.notApplicable, reason: "数据不准", line: line, now: now)
+        XCTAssertTrue(CoachAdvice.lines(for: .weight, store: s, now: now).isEmpty)
+        XCTAssertFalse(s.activeMemory.contains { $0.fromUser && $0.kind == .preference })
+        XCTAssertTrue(s.activeMemory.contains { $0.fromUser && $0.kind == .constraint && $0.text.contains("数据不准") })
+        XCTAssertEqual(CoachAdvice.merged(rules: ["规则"], surface: .weight, store: s, now: now).map(\.text), ["规则"])
+    }
+
+    func testExerciseLinesMatchName() throws {
+        let s = CoachStore(url: nil)
+        s.apply(try CoachParser.parse(CoachStub.response), period: .month, provider: "Kimi", model: "m", snapshotHash: "", now: now)
+        let squat = CoachAdvice.exerciseLines("深蹲", store: s, now: now)
+        XCTAssertFalse(squat.isEmpty)
+        XCTAssertLessThanOrEqual(squat.count, 3)
+        XCTAssertEqual(squat.first?.source, .surface(.workoutExercise))
+        XCTAssertTrue(squat.allSatisfy { $0.text.contains("深蹲") })
+        XCTAssertTrue(CoachAdvice.exerciseLines("卧推", store: s, now: now).isEmpty)
+        // 动作页里点「不适用」：建议条目也会被过滤
+        let item = try XCTUnwrap(squat.first { if case .item = $0.source { return true }; return false })
+        s.setFeedback(.notApplicable, reason: "不适合我", line: item, now: now)
+        XCTAssertFalse(CoachAdvice.exerciseLines("深蹲", store: s, now: now).contains { $0.id == item.id })
+    }
+
+    // MARK: 智能建议的服务商
+
+    func testProviderFallback() {
+        // 选过且有 Key → 用它
+        XCTAssertEqual(CoachSettings.resolveProvider(saved: .deepseek, current: .kimi, configured: [.kimi, .deepseek]), .deepseek)
+        // 选过的没有 Key 了 → AI 设置当前的服务商
+        XCTAssertEqual(CoachSettings.resolveProvider(saved: .claude, current: .kimi, configured: [.kimi, .deepseek]), .kimi)
+        // 当前的也没有 Key → 第一个有 Key 的
+        XCTAssertEqual(CoachSettings.resolveProvider(saved: .claude, current: .openai, configured: [.qwen, .deepseek]), .qwen)
+        XCTAssertEqual(CoachSettings.resolveProvider(saved: nil, current: .openai, configured: [.deepseek]), .deepseek)
+        // 都没有 Key → 不可用
+        XCTAssertNil(CoachSettings.resolveProvider(saved: .kimi, current: .kimi, configured: []))
+    }
+
+    func testAnalyzerUsesCoachProvider() {
+        let a = CoachService.analyzer(for: .deepseek)
+        XCTAssertEqual(a.provider, .deepseek)
+        XCTAssertEqual(a.model, AIProvider.deepseek.savedModel)
+    }
 }
 
 private extension CoachStore {

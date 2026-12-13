@@ -7,8 +7,30 @@ enum CoachService {
     typealias Sender = (_ system: String, _ user: String) async throws -> String
     static let feature = "智能建议"
 
-    /// 默认通过 AIClient 发送（会记录用量）
-    static let liveSender: Sender = { try await AIClient.completeJSON(system: $0, user: $1, feature: feature) }
+    /// 默认通过 AIClient 发送给智能建议选的服务商（会记录用量）
+    static var liveSender: Sender {
+        { system, user in
+            guard let p = CoachSettings.provider else { throw CoachError.notConfigured }
+            return try await AIClient.send(analyzer(for: p), system: system, parts: [.text(user)], feature: feature, timeout: 180)
+        }
+    }
+
+    /// 用指定服务商自己的 Key 和模型发送（不影响拍照识别用的服务商）
+    static func analyzer(for p: AIProvider) -> FoodAIAnalyzer {
+        var s = FoodAIAnalyzer()
+        s.provider = p
+        s.apiKey = KeychainStore.get(p.keyAccount)
+        s.model = p.savedModel
+        return s
+    }
+
+    /// 「智能分析」按钮用的发送方式（调试假数据模式下用假回答，不联网）
+    static var currentSender: Sender {
+        #if DEBUG
+        if CoachSettings.debugStub { return CoachStub.sender }
+        #endif
+        return liveSender
+    }
 
     static var systemPrompt: String {
         let surfaces = CoachSurface.allCases.map { "  - \($0.rawValue)：\($0.promptDescription)" }.joined(separator: "\n")
@@ -54,7 +76,8 @@ enum CoachService {
     /// 分析一个时段：发送、解析、保存
     @MainActor
     static func analyze(_ period: CoachPeriod, inputs: CoachInputs, store: CoachStore, now: Date = .now,
-                        provider: String = AIProvider.current.shortName, model: String = AIProvider.current.savedModel,
+                        provider: String = (CoachSettings.provider ?? .current).shortName,
+                        model: String = (CoachSettings.provider ?? .current).savedModel,
                         send: Sender = liveSender) async throws -> CoachResult {
         let snap = CoachAggregator.snapshot(period, inputs: inputs, now: now)
         guard !snap.isEmpty else { throw CoachError.noData }
@@ -66,7 +89,7 @@ enum CoachService {
     /// 打开 App 时：开启了「每周自动更新一次」、已配置服务商、上次结果超过 7 天时自动分析一次
     @MainActor
     static func runIfDue(_ ctx: ModelContext, store: CoachStore = .shared, now: Date = .now) async {
-        guard UserDefaults.standard.bool(forKey: CoachSettings.autoWeeklyKey), FoodAIAnalyzer.isConfigured,
+        guard UserDefaults.standard.bool(forKey: CoachSettings.autoWeeklyKey), CoachSettings.isConfigured,
               let profile = (try? ctx.fetch(FetchDescriptor<UserProfile>()))?.first else { return }
         #if DEBUG
         if UserDefaults.standard.string(forKey: "debugScreen") != nil { return }

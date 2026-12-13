@@ -243,11 +243,14 @@ struct FindingRow: View {
 struct SuggestionList: View {
     var title: String
     var items: [String]
+    /// 智能建议（排在规则建议前面，星光标记）
+    var coach: [CoachLine] = []
     var body: some View {
-        if !items.isEmpty {
+        let lines = CoachAdvice.merged(rules: items, coach: coach)
+        if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Label(title, systemImage: "lightbulb").font(.subheadline.bold()).foregroundStyle(Color.brand)
-                ForEach(items, id: \.self) { s in
+                AdviceLinesView(lines: lines, font: .subheadline) { s in
                     HStack(alignment: .top, spacing: 6) {
                         Text("•")
                         Text(s).fixedSize(horizontal: false, vertical: true)

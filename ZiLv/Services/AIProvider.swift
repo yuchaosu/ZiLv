@@ -140,6 +140,15 @@ enum AIProvider: String, CaseIterable, Identifiable {
     var modelListKey: String { self == .kimi ? "ai_model_list" : "ai_model_list_\(rawValue)" }
 
     var savedModel: String { UserDefaults.standard.string(forKey: modelKey) ?? defaultModel }
+
+    /// 钥匙串里有这个服务商的 Key（自定义接口还需要地址）。各服务商的 Key 分开保存，可以同时存在
+    var hasKey: Bool {
+        guard !(KeychainStore.get(keyAccount) ?? "").isEmpty else { return false }
+        return self != .custom || !baseURL().isEmpty
+    }
+
+    /// 已保存 Key 的服务商
+    static var configured: [AIProvider] { allCases.filter(\.hasKey) }
     var savedModelList: [String] { UserDefaults.standard.stringArray(forKey: modelListKey) ?? [] }
 
     var note: String {

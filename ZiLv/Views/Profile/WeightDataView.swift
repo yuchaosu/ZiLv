@@ -197,9 +197,6 @@ struct WeightDataView: View {
 
     var body: some View {
         List {
-            if CoachAdvice.text(for: .weight) != nil {
-                Section { CoachBanner(surface: .weight, inList: true) }
-            }
             Section {
                 Picker("范围", selection: $range) {
                     ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
@@ -259,6 +256,8 @@ struct WeightDataView: View {
             let trend = WeightTrend.smoothed(rs.map { ($0.date, $0.weightKg) })
             let change = (trend.last?.trend ?? last.weightKg) - (trend.first?.trend ?? first.weightKg)
             LabeledContent("趋势变化", value: String(format: "%+.1f %@", WeightUnit.body.fromKg(change), WeightUnit.body.symbol))
+            // 趋势解读：智能建议（体重）
+            ForEach(CoachAdvice.lines(for: .weight)) { CoachLineView(line: $0, font: .subheadline) }
             let fats = rs.filter { $0.bodyFatPercent > 0 }
             if let f0 = fats.first, let f1 = fats.last, fats.count >= 2 {
                 LabeledContent("体脂率变化", value: String(format: "%.1f%% → %.1f%%", f0.bodyFatPercent, f1.bodyFatPercent))

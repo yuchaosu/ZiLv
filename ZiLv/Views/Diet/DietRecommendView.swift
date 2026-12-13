@@ -109,6 +109,7 @@ struct DietRecommendView: View {
                 }
             }
             Section {
+                ForEach(CoachAdvice.lines(for: .dietMode)) { CoachLineView(line: $0, font: .subheadline) }
                 ForEach(Array(top.enumerated()), id: \.element.id) { i, r in
                     Button { onChoose(r.mode) } label: { card(r, rank: i + 1) }
                         .buttonStyle(.plain)

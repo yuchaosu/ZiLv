@@ -33,7 +33,6 @@ struct SessionView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     header
-                    if session.isActive { CoachBanner(surface: .workoutExercise) }
                     if session.isActive { liveCard }
                     ForEach($exercises) { $ex in
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
@@ -45,7 +44,8 @@ struct SessionView: View {
                                      onScheme: { applyScheme(ex.id, $0) },
                                      advice: session.isActive
                                         ? ProgressionAdvisor.advice(for: ex.name, goal: profile.goal, sessions: sessions, excluding: session.uid)
-                                        : nil)
+                                        : nil,
+                                     coach: session.isActive ? CoachAdvice.exerciseLines(ex.baseName) : [])
                     }
                     Button { showPicker = true } label: {
                         Label("添加动作", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -408,6 +408,8 @@ struct ExerciseCard: View {
     var onScheme: ((TrainingScheme) -> Void)? = nil
     /// 力量增长建议（只是建议，可以忽略）
     var advice: ProgressionAdvice? = nil
+    /// 提到这个动作的智能建议（放在同一个建议框里，排在规则建议前面）
+    var coach: [CoachLine] = []
     @State private var adviceDismissed = false
     @Query(sort: \BarPathSession.date) private var barPaths: [BarPathSession]
     @Query private var customs: [CustomExercise]
@@ -501,7 +503,7 @@ struct ExerciseCard: View {
             }
 
             if !variantOptions.isEmpty { variantMenu }
-            if let advice, !adviceDismissed { adviceBox(advice) }
+            if !adviceDismissed, advice != nil || !coach.isEmpty { adviceBox(advice) }
             if exercise.isUnilateral {
                 HStack(spacing: 6) {
                     Label("单侧：每组分别记录左、右", systemImage: "arrow.left.arrow.right")
@@ -640,21 +642,25 @@ struct ExerciseCard: View {
         .accessibilityLabel("变体：\(exercise.effectiveVariant ?? "标准")")
     }
 
-    private func adviceBox(_ a: ProgressionAdvice) -> some View {
+    /// 只是建议：智能建议（星光）在前，规则建议（加重 / 保持 / 减量）在后；不会自动填进输入框
+    private func adviceBox(_ a: ProgressionAdvice?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(a.title, systemImage: a.kind == .deload ? "arrow.down.right.circle" : a.kind == .keep ? "checkmark.seal" : "chart.line.uptrend.xyaxis")
-                .font(.subheadline.bold())
-                .foregroundStyle(a.kind == .deload ? Color.orange : Color.brand)
-            Text(a.reason).font(.caption).foregroundStyle(.secondary)
+            ForEach(coach) { CoachLineView(line: $0) }
+            if let a {
+                Label(a.title, systemImage: a.kind == .deload ? "arrow.down.right.circle" : a.kind == .keep ? "checkmark.seal" : "chart.line.uptrend.xyaxis")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(a.kind == .deload ? Color.orange : Color.brand)
+                Text(a.reason).font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
-                if a.canApply {
+                if let a, a.canApply {
                     Button("采用") {
                         ProgressionAdvisor.apply(a, to: &exercise.sets)
                         adviceDismissed = true
                     }
                     .buttonStyle(.borderedProminent).tint(.brand)
                 }
-                Button(a.canApply ? "忽略" : "知道了") { adviceDismissed = true }.buttonStyle(.bordered)
+                Button(a?.canApply == true ? "忽略" : "知道了") { adviceDismissed = true }.buttonStyle(.bordered)
                 Spacer()
                 Text("只是建议").font(.caption2).foregroundStyle(.tertiary)
             }

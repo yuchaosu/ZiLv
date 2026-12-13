@@ -6,7 +6,7 @@ struct CoachView: View {
     var store: CoachStore = .shared
     /// 调试页：没有 Key 也显示，并用假的模型回答
     var forceConfigured = false
-    var send: CoachService.Sender = CoachService.liveSender
+    var send: CoachService.Sender = CoachService.currentSender
 
     @Environment(\.modelContext) private var context
     @Query private var profiles: [UserProfile]
@@ -19,7 +19,7 @@ struct CoachView: View {
     @State private var snapshot: CoachSnapshot?
 
     private var period: CoachPeriod { CoachPeriod(rawValue: periodRaw) ?? .month }
-    private var configured: Bool { forceConfigured || FoodAIAnalyzer.isConfigured }
+    private var configured: Bool { forceConfigured || CoachSettings.isConfigured }
     private var profile: UserProfile? { profiles.first }
 
     var body: some View {
@@ -93,6 +93,7 @@ struct CoachView: View {
                         Label("教练记忆", systemImage: "brain")
                     }
                 }
+                CoachProviderPicker()
                 Toggle("每周自动更新一次", isOn: $autoWeekly)
                 if autoWeekly {
                     Picker("自动更新的时段", selection: Binding(
@@ -140,8 +141,8 @@ struct CoachView: View {
     }
 
     private var privacyText: String {
-        let p = AIProvider.current
-        return "点「重新分析」时发送给\(p.shortName)（\(p.savedModel)）：\(period.title)的统计摘要（训练次数与天数、各部位每周组数和容量、动作库中主要动作的估算 1RM 趋势、有氧时长、日均热量与蛋白质执行率、三大营养素占比、体重 / 体脂 / 围度趋势），年龄段、性别、身高、目的、训练经验\(includeCycle ? "、经期阶段统计" : "")，以及教练记忆（含你的反馈）。不发送姓名、照片、备注、食物名称、自建动作名称、具体日期和位置。分析结果和教练记忆只保存在本机。"
+        let p = CoachSettings.provider ?? .current
+        return "点「重新分析」时发送给\(p.brandName)（\(p.savedModel)）：\(period.title)的统计摘要（训练次数与天数、各部位每周组数和容量、动作库中主要动作的估算 1RM 趋势、有氧时长、日均热量与蛋白质执行率、三大营养素占比、体重 / 体脂 / 围度趋势），年龄段、性别、身高、目的、训练经验\(includeCycle ? "、经期阶段统计" : "")，以及教练记忆（含你的反馈）。不发送姓名、照片、备注、食物名称、自建动作名称、具体日期和位置。分析结果和教练记忆只保存在本机。"
     }
 
     private var payloadText: String {
@@ -319,6 +320,188 @@ struct CoachMemoryView: View {
     }
 }
 
+// MARK: - 原有建议框里的智能建议
+
+/// 一句智能建议：星光图标 + 文字，长按「有用 / 不适用（原因）」，反馈记进教练记忆
+struct CoachLineView: View {
+    let line: CoachLine
+    var font: Font = .caption
+    var store: CoachStore = .shared
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "sparkles").font(font).foregroundStyle(.purple)
+            Text(line.text).font(font).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if line.feedback == .useful {
+                Image(systemName: "hand.thumbsup.fill").font(.caption2).foregroundStyle(.purple.opacity(0.7))
+            }
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            Section("智能建议") {
+                Button { store.setFeedback(line.feedback == .useful ? nil : .useful, line: line) } label: {
+                    Label(line.feedback == .useful ? "取消「有用」" : "有用", systemImage: "hand.thumbsup")
+                }
+                Menu {
+                    ForEach(CoachItemRow.reasons, id: \.self) { r in
+                        Button(r) { store.setFeedback(.notApplicable, reason: r, line: line) }
+                    }
+                } label: {
+                    Label("不适用", systemImage: "hand.thumbsdown")
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("智能建议：\(line.text)")
+        .accessibilityHint("长按可以反馈有用或不适用")
+    }
+}
+
+/// 建议框里的几行：智能建议（星光标记）在前，规则建议保持原来的样式
+struct AdviceLinesView<Rule: View>: View {
+    let lines: [AdviceLine]
+    var font: Font = .caption
+    @ViewBuilder var rule: (String) -> Rule
+
+    var body: some View {
+        ForEach(lines) { l in
+            if let c = l.coach { CoachLineView(line: c, font: font) } else { rule(l.text) }
+        }
+    }
+}
+
+/// 「我的」页的「智能分析」一节
+struct CoachRunSection: View {
+    let profile: UserProfile
+    var body: some View {
+        Section {
+            CoachRunButton(profile: profile)
+        } footer: {
+            Text("分析结果显示在首页、训练、日历、体重等页面原有的建议里（带星光标记），长按可以反馈。详情和教练记忆在 设置 → AI 设置。")
+        }
+    }
+}
+
+/// 「我的」页的「智能分析」：按默认时段分析一次，结果写进各页面原有的建议框
+struct CoachRunButton: View {
+    let profile: UserProfile
+    var store: CoachStore = .shared
+    @Environment(\.modelContext) private var context
+    @State private var loading = false
+    @State private var message: String?
+    @State private var error: String?
+
+    var body: some View {
+        let configured = CoachSettings.isConfigured
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button { Task { await run() } } label: {
+                    Label("智能分析", systemImage: "sparkles")
+                }
+                .buttonStyle(.borderless)
+                .disabled(!configured || loading)
+                .accessibilityIdentifier("coach-run-inline")
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.small)
+                    Text("正在分析…").font(.subheadline).foregroundStyle(.secondary)
+                } else if configured {
+                    CoachProviderMenu()
+                }
+            }
+            if !configured {
+                Text("先在 设置 → AI 设置 里配置服务商").font(.caption).foregroundStyle(.secondary)
+            } else if let error {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                    Spacer()
+                    Button("重试") { Task { await run() } }.font(.caption).buttonStyle(.borderless)
+                }
+            } else if let message {
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            } else if let r = store.result(for: CoachSettings.period) {
+                Text(CoachView.ageText(r, now: .now)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        #if DEBUG
+        .task { if UserDefaults.standard.bool(forKey: "coachAutoRun") && CoachSettings.debugStub { await run() } }
+        #endif
+    }
+
+    /// 分析后有新建议的页面数（不含综合）
+    static func updatedCount(_ store: CoachStore) -> Int {
+        CoachSurface.allCases.filter { $0 != .general && store.state.surfaces[$0]?.text != nil }.count
+    }
+
+    private func run() async {
+        loading = true
+        error = nil
+        message = nil
+        defer { loading = false }
+        let period = CoachSettings.period
+        let inputs = CoachInputs.load(context, profile: profile,
+                                      includeCycle: UserDefaults.standard.bool(forKey: CoachSettings.includeCycleKey))
+        do {
+            _ = try await CoachService.analyze(period, inputs: inputs, store: store, send: CoachService.currentSender)
+            let n = Self.updatedCount(store)
+            message = "基于\(period.title)的数据：" + (n > 0 ? "已更新 \(n) 处建议" : "各页面建议无需更新")
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - 智能建议的服务商
+
+extension AIProvider {
+    /// 选择框里显示的品牌名
+    var brandName: String { self == .custom ? "自定义接口" : shortName }
+}
+
+/// 智能建议使用的服务商（只列出已保存 Key 的；和拍照识别的服务商分开）
+struct CoachProviderPicker: View {
+    @AppStorage(CoachSettings.providerKey) private var raw = ""
+
+    var body: some View {
+        let _ = raw
+        let choices = CoachSettings.providerChoices
+        if choices.isEmpty {
+            LabeledContent("智能建议使用", value: "未配置")
+        } else {
+            Picker("智能建议使用", selection: Binding(get: { CoachSettings.provider?.rawValue ?? "" }, set: { raw = $0 })) {
+                ForEach(choices) { p in Text("\(p.brandName) · \(p.savedModel)").tag(p.rawValue) }
+            }
+            .accessibilityIdentifier("coach-provider")
+        }
+    }
+}
+
+/// 「我的」页「智能分析」旁边的紧凑菜单：「用 Kimi 分析 ⌄」
+struct CoachProviderMenu: View {
+    @AppStorage(CoachSettings.providerKey) private var raw = ""
+
+    var body: some View {
+        let _ = raw
+        let current = CoachSettings.provider
+        Menu {
+            Picker("服务商", selection: Binding(get: { current?.rawValue ?? "" }, set: { raw = $0 })) {
+                ForEach(CoachSettings.providerChoices) { p in
+                    Text("\(p.brandName) · \(p.savedModel)").tag(p.rawValue)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text("用 \(current?.brandName ?? "大模型") 分析")
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+            .font(.subheadline)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("coach-provider-menu")
+    }
+}
+
 #if DEBUG
 /// 调试页 `-debugScreen coach` 用的假回答（不联网）
 enum CoachStub {
@@ -341,7 +524,6 @@ enum CoachStub {
      ]}
     """#
 
-    @MainActor
     static func store() -> CoachStore {
         let s = CoachStore(url: nil)
         if let r = try? CoachParser.parse(response) {
@@ -371,34 +553,3 @@ enum CoachStub {
     }
 }
 #endif
-
-/// 各页面顶部的一句教练建议：只在大模型给这个页面写了新建议时显示（no_change / 过期 / 没配置时不显示，页面保留原来的规则建议）
-struct CoachBanner: View {
-    let surface: CoachSurface
-    /// 放在 List 里时用行样式，放在 ScrollView 里时用卡片样式
-    var inList = false
-    @State private var showCoach = false
-
-    var body: some View {
-        if let text = CoachAdvice.text(for: surface) {
-            Button { showCoach = true } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "wand.and.stars").foregroundStyle(Color.brand)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("智能建议").font(.caption.weight(.semibold)).foregroundStyle(Color.brand)
-                        Text(text).font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                }
-                .padding(inList ? 0 : 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    if !inList { RoundedRectangle(cornerRadius: 16).fill(Color.brand.opacity(0.08)) }
-                }
-            }
-            .buttonStyle(.plain)
-            .sheet(isPresented: $showCoach) { NavigationStack { CoachView() } }
-        }
-    }
-}

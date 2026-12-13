@@ -7,7 +7,11 @@ struct ZiLvApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     // 旧版本只有一个「重量单位」：体重 / 训练单位都从它初始化（只执行一次）
-    init() { WeightUnit.migrateIfNeeded() }
+    init() {
+        WeightUnit.migrateIfNeeded()
+        // 有氧时长提示可以换成智能建议
+        CoachAdvice.installPlanHints()
+    }
 
     // 所有数据保存在本机 App 沙盒中的 SwiftData 数据库，不上云
     // （显式创建容器，以便手表同步在后台收到训练时也能写入）
@@ -236,7 +240,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -516,6 +520,26 @@ private struct DebugScreen: ViewModifier {
                 CoachStub.Screen()
             case "coachmemory":
                 CoachStub.Screen(memory: true)
+            // 智能建议写进原有建议框（内存里的假分析结果，不读写真实的智能建议数据、不联网）
+            case "coachtoday":
+                TodayView(profile: profile)
+            case "coachprofile":
+                // 「我的」页里的「智能分析」一节（-coachAutoRun YES 时自动点一次，看分析后的结果行）
+                NavigationStack {
+                    List { CoachRunSection(profile: profile) }.navigationTitle("我的").navigationBarTitleDisplayMode(.inline)
+                }
+            case "coachsession":
+                // 内存数据库里的一场进行中的训练（深蹲 + 卧推），不写入真实数据
+                let c = try! ModelContainer(for: UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
+                                            CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
+                                            BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self,
+                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                let ex = ["深蹲", "卧推"].compactMap(ExerciseLibrary.named).map {
+                    SessionExercise(exercise: $0, sets: [WorkoutSet(weight: 80, reps: 8, done: true), WorkoutSet(), WorkoutSet()])
+                }
+                let s = WorkoutSession(title: "智能建议示例", exercises: ex, startedAt: .now.addingTimeInterval(-10 * 60))
+                let _ = c.mainContext.insert(s)
+                SessionView(session: s, profile: profile).modelContainer(c)
             case "planday":
                 if let plan = plans.first, let day = plan.days.sorted(by: { $0.weekdayIndex < $1.weekdayIndex }).first(where: { !$0.isRest }) {
                     PlanDayEditView(plan: plan, profile: profile, draft: day)

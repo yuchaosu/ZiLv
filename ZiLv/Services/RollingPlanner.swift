@@ -273,7 +273,14 @@ enum PlanHints {
     static var override: ((PlanHintKey) -> String?)? = nil
 
     static func text(_ key: PlanHintKey) -> String {
-        if let t = override?(key) { return t }
+        override?(key) ?? builtIn(key)
+    }
+
+    /// 被钩子替换的提示（没有替换时为 nil）
+    static func overridden(_ key: PlanHintKey) -> String? { override?(key) }
+
+    /// 内置的规则提示
+    static func builtIn(_ key: PlanHintKey) -> String {
         switch key {
         case .intensity(let i): return i.guide
         case .duration(let t):

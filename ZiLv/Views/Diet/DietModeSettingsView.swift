@@ -14,9 +14,6 @@ struct DietModeSettingsView: View {
         let mode = profile.dietMode
         let today = DietPlanner.day(for: profile, on: .now)
         List {
-            if CoachAdvice.text(for: .dietMode) != nil {
-                Section { CoachBanner(surface: .dietMode, inList: true) }
-            }
             if profile.goal != .loseFat {
                 Section {
                     Label("饮食模式在健身目的为「减脂」时生效。当前目的：\(profile.goal.title)。", systemImage: "info.circle")
@@ -24,6 +21,8 @@ struct DietModeSettingsView: View {
                 }
             }
             Section {
+                // 智能建议（饮食模式）放在推荐里
+                ForEach(CoachAdvice.lines(for: .dietMode)) { CoachLineView(line: $0, font: .subheadline) }
                 Button { showRecommend = true } label: {
                     Label(profile.dietQuizData == nil ? "回答几个问题，帮我推荐" : "查看推荐 / 重新回答", systemImage: "sparkles")
                 }
