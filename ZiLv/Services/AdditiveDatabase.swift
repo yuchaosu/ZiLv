@@ -41,7 +41,7 @@ struct AdditiveRecord: Identifiable, Hashable {
     let category: AdditiveCategory
     /// GB 2760 的功能栏（“防腐剂、抗氧化剂”）
     let function: String?
-    let china: RegulatoryStatus
+    var china: RegulatoryStatus
     let eu: RegulatoryStatus
     let us: RegulatoryStatus
     /// FDA 依据：“21 CFR 172.800”“GRN 790”
@@ -85,23 +85,23 @@ struct AdditiveRecord: Identifiable, Hashable {
         switch s {
         case .china:
             switch st {
-            case .permitted: parts.append("中国 GB 2760 许可的\(what)，按规定范围和限量使用。")
-            case .notListed: parts.append("未列入中国 GB 2760 的添加剂名单。")
+            case .permitted: parts.append("中国许可使用的\(what)，按规定范围和限量使用。")
+            case .notListed: parts.append("不在中国许可的添加剂名单里。")
             case .banned: parts.append("中国不许可使用。")
             case .unknown: parts.append("\(what)；中国许可状态未知。")
             }
         case .eu:
             switch st {
             case .permitted: parts.append("欧盟许可的\(what)\(codes.first.map { "（E\(Self.pretty($0))）" } ?? "")，按规定范围和限量使用。")
-            case .notListed: parts.append("不在欧盟许可的添加剂（E 编号）名单里。")
+            case .notListed: parts.append("不在欧盟许可的添加剂名单里。")
             case .banned: parts.append("欧盟已不再许可用于食品。")
             case .unknown: parts.append("\(what)；欧盟许可状态未知。")
             }
         case .fda:
             switch st {
-            case .permitted: parts.append("美国 FDA 许可或公认安全的\(what)\(cfr.first.map { "（\($0)）" } ?? "")。")
+            case .permitted: parts.append("美国 FDA 许可或公认安全的\(what)。")
             case .notListed: parts.append("美国 FDA 未许可用于食品。")
-            case .banned: parts.append("美国 FDA 禁止或已撤销用于食品\(cfr.first.map { "（\($0)）" } ?? "")。")
+            case .banned: parts.append("美国 FDA 禁止或已撤销用于食品。")
             case .unknown: parts.append("\(what)；美国许可状态未知（FDA 名单不完整）。")
             }
         }
@@ -194,6 +194,14 @@ final class AdditiveDatabase {
                                        codes: i.c ?? [], synonyms: i.s ?? [],
                                        category: AdditiveCategory(rawValue: i.cat ?? "") ?? .other, function: i.fn,
                                        china: s(0), eu: s(1), us: s(2), cfr: i.cfr ?? [], weak: i.w == 1))
+        }
+        // 人工核实过、官方清单里推不出来的状态（清单只列许可项，删除的项查不到）
+        for (idx, r) in recs.enumerated() {
+            if let o = Self.verifiedOverrides.first(where: { o in
+                !Set(o.codes).isDisjoint(with: r.codes) || (r.en.map { o.en.contains($0.lowercased()) } ?? false)
+            }) {
+                if let c = o.china { recs[idx].china = c }
+            }
         }
         for f in file.flavors where !f.isEmpty {
             recs.append(AdditiveRecord(id: "fl:" + f[0], kind: .flavoring, cn: f[0], en: nil, codes: [],
@@ -495,4 +503,13 @@ final class AdditiveDatabase {
         guard ids.count == 1, let i = hits.first else { return nil }
         return i
     }
+}
+
+
+extension AdditiveDatabase {
+    /// 人工核实的地区状态覆盖（依据见 AdditiveCatalog 的依据注释）：
+    /// - 偶氮甲酰胺 927a：GB 2760-2024 删除，2025-02-08 起中国不得使用
+    static let verifiedOverrides: [(codes: [String], en: [String], china: RegulatoryStatus?)] = [
+        (["927a"], ["azodicarbonamide"], .banned),
+    ]
 }
