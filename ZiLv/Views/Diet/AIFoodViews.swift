@@ -6,6 +6,8 @@ import PhotosUI
 struct PhotoFoodView: View {
     @State var meal: MealType
     let date: Date
+    /// 使用指南：点拍照 / 相册直接给示例识别结果（不拍照、不联网、不保存）
+    var demo = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
@@ -36,12 +38,13 @@ struct PhotoFoodView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     HStack {
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        if demo || UIImagePickerController.isSourceTypeAvailable(.camera) {
                             Button { showCamera = true } label: { Label("拍照", systemImage: "camera") }.buttonStyle(.bordered)
                         }
                         PhotosPicker(selection: $pickerItem, matching: .images) { Label("相册", systemImage: "photo") }
                             .buttonStyle(.bordered)
                     }
+                    .tourAnchor(demo ? "photo.pick" : nil)
                     TextField("补充说明（可选），如：鸡腿去皮、少油", text: $hint)
                     if image != nil {
                         Button { Task { await analyze() } } label: {
@@ -59,6 +62,7 @@ struct PhotoFoodView: View {
                 if recognized {
                     Section {
                         TextField("这餐叫什么", text: $dishName)
+                            .tourAnchor(demo ? "photo.name" : nil)
                         if !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(.secondary) }
                     }
                     IngredientListEditor(ingredients: $ingredients, title: "识别出的食材（可修改）", scrollProxy: proxy)
@@ -70,16 +74,20 @@ struct PhotoFoodView: View {
                         Toggle("合并为一条记录", isOn: $combine)
                         Toggle("同时存为自制菜谱", isOn: $saveAsRecipe)
                         Button("保存") { save() }.disabled(ingredients.isEmpty || !ingredients.allHaveAmounts || saved)
+                            .tourAnchor(demo ? "photo.save" : nil)
+                            .id("photo.save")
                     }
                 }
             }
+            .onTourRequest("photo.demoResult") { showDemoResult() }
+            .onTourRequest("photo.scroll.save") { withAnimation { proxy.scrollTo("photo.save", anchor: .center) } }
             }
             // 识别结果改过或还没保存时不允许下滑关闭（重新识别要再调用一次服务）
             .interactiveDismissDisabled(recognized && !saved)
             .navigationTitle("拍照识别")
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor(demo ? "photo.cancel" : nil) } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
             .onChange(of: pickerItem) { _, item in
                 Task {
@@ -90,10 +98,21 @@ struct PhotoFoodView: View {
             .errorAlert($error)
             .aiConsentSheet(consent)
         }
+        .tourScreen("photoFood")
+    }
+
+    /// 使用指南：示例识别结果（内置数据，不调用任何服务）
+    private func showDemoResult() {
+        guard demo else { return }
+        let r = TourDemo.photoResult
+        ingredients = FoodAIAnalyzer.toIngredients(r.ingredients)
+        dishName = r.dishName
+        notes = r.notes
+        recognized = true
     }
 
     private func analyze() async {
-        guard let image else { return }
+        guard !demo, !TutorialCenter.isActive, let image else { return }
         guard await consent.ensure(.photo, provider: AIProvider.current) else { return }
         loading = true
         defer { loading = false }
@@ -109,7 +128,7 @@ struct PhotoFoodView: View {
     }
 
     private func save() {
-        guard !saved else { return }
+        guard !demo, !TutorialCenter.isActive, !saved else { return }
         saved = true
         let name = dishName.isEmpty ? "一餐" : dishName
         if combine {

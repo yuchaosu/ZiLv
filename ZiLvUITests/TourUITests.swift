@@ -242,7 +242,7 @@ final class TourUITests: XCTestCase {
     }
 
     /// 被引导拦下的亮洞（无障碍元素的名字就是气泡标题）
-    private func tapHole(_ title: String) {
+    private func tapHoleC1(_ title: String) {
         let hole = app.buttons[title]
         XCTAssertTrue(hole.waitForExistence(timeout: 8), "没有亮洞：\(title)")
         hole.tap()
@@ -285,7 +285,7 @@ final class TourUITests: XCTestCase {
         shot("c1-barcode-usable")
         next()
         waitText("这里保存")
-        tapHole("这里保存")
+        tapHoleC1("这里保存")
         waitText("这里保存")
         next()
         waitText("点这里退出")
@@ -347,7 +347,7 @@ final class TourUITests: XCTestCase {
         let before = counts
         waitText("训练记录按天列在这")
         shot("c2-stats-record")
-        tapHole("训练记录按天列在这")
+        tapHoleC1("训练记录按天列在这")
         waitText("每个动作做了哪些组")
         next()
         waitText("改完点「保存」")
@@ -415,7 +415,7 @@ final class TourUITests: XCTestCase {
         waitText("剩下的一次吃完点这")
         next()
         waitText("这里记录这一顿")
-        tapHole("这里记录这一顿")
+        tapHoleC1("这里记录这一顿")
         waitText("这里记录这一顿")
         next()
         waitText("点这里返回")
@@ -481,5 +481,157 @@ final class TourUITests: XCTestCase {
         tapTopmost("取消")
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
+    }
+    // MARK: c4
+
+    /// 点引导拦下的亮洞（无障碍标签就是这一步的标题）
+    private func tapHoleC4(_ title: String) {
+        let hole = app.buttons[title]
+        XCTAssertTrue(hole.waitForExistence(timeout: 8), "找不到亮洞：\(title)")
+        // 亮洞在引导自己的浮层窗口里，XCTest 算不出点击位置：按它的位置点
+        let f = hole.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
+    private func navBackC4() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    func testAIChapterDemoOnly() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "ai", "-startTab", "4"])
+        let before = counts
+        waitText("点「设置」")
+        app.buttons["settings-link"].tap()
+        waitText("点「AI 设置」")
+        app.buttons["AI 设置"].tap()
+
+        waitText("选你用的服务商")
+        app.buttons["DeepSeek"].tap()
+        waitText("点这里填你自己的 Key")
+        app.secureTextFields.firstMatch.tap()
+        waitText("每家的 Key 分开存")
+        app.secureTextFields.firstMatch.typeText("sk-demo")
+        next()
+
+        waitText("发送前先征得你同意")
+        tapHoleC4("发送前先征得你同意")
+        waitText("同意后才会发送")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS '示例服务商'")).firstMatch.exists)
+        shot("ai-consent-blocked")
+        // 「同意」被拦下：点了还在这一步
+        app.buttons["同意并继续"].tap()
+        waitText("同意后才会发送")
+        next()
+        waitText("点「取消」关闭")
+        tapTopmost("取消")
+
+        waitText("填好后点这里保存")
+        next()
+        waitText("点这里返回")
+        navBackC4()
+        waitText("再返回「我的」")
+        navBackC4()
+
+        waitText("先点「饮食」")
+        app.tabBars.buttons["饮食"].tap()
+        tapHoleC4("＋里有「拍照识别」")
+        tapHoleC4("拍照或从相册选")
+        waitText("认错了就改菜名")
+        XCTAssertTrue(app.textFields["示例番茄炒蛋盖饭"].exists || app.textFields.element(boundBy: 0).exists)
+        next()
+        waitText("份量逐项改")
+        shot("ai-photo-amount")
+        next()
+        waitText("核对好点这里记录")
+        next()
+        waitText("点这里退出")
+        tapTopmost("取消")
+
+        waitText("先点「我的」")
+        app.tabBars.buttons["我的"].tap()
+        waitText("这里选用哪家分析")
+        next()
+        tapHoleC4("点「智能分析」")
+        waitText("建议写进原有建议框")
+        shot("ai-coach-box")
+        next()
+        waitText("长按反馈有用或不适用")
+        next()
+        waitText("点这里看详情")
+        app.buttons["智能建议详情与教练记忆"].tap()
+        waitText("每条建议都有依据")
+        next()
+        waitText("点「教练记忆」")
+        shot("ai-coach-memory-link")
+        let memory = app.staticTexts["教练记忆"].firstMatch
+        for _ in 0..<3 where !memory.isHittable { app.swipeUp() }
+        memory.tap()
+        waitText("模型记下的长期规律")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '示例：'")).firstMatch.waitForExistence(timeout: 3))
+        next()
+        waitText("点这里返回")
+        navBackC4()
+        waitText("再点返回")
+        navBackC4()
+        waitText("点这里关闭示例")
+        tapTopmost("关闭")
+
+        waitText("先点「日历」")
+        app.tabBars.buttons["日历"].tap()
+        waitText("日历建议也能用 AI 优化")
+        shot("ai-calendar-optimize")
+        next()
+        waitText("点「首页」结束")
+        app.tabBars.buttons["首页"].tap()
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+    }
+
+    func testDietModeChapterChangesNothing() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "dietMode", "-startTab", "4"])
+        let before = counts
+        waitText("点「饮食模式」")
+        let link = app.buttons["dietmode-link"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        let modeBefore = link.label
+        link.tap()
+        waitText("16:8、5:2、低碳……")
+        next()
+
+        waitText("不知道选哪个？")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '帮我推荐' OR label CONTAINS '重新回答'")).firstMatch.tap()
+        waitText("想减多少、用几周")
+        shot("dietmode-quiz-fast")
+        next()
+        tapHoleC4("点「查看推荐」")
+        waitText("最适合你的前三种")
+        shot("dietmode-top3")
+        next()
+        waitText("点「关闭」")
+        tapTopmost("关闭")
+
+        waitText("液断要先看完整警示")
+        shot("dietmode-vlcd-row")
+        tapHoleC4("液断要先看完整警示")
+        waitText("风险、禁忌要读完")
+        next()
+        waitText("确认后才会开启")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+        waitText("点这里返回")
+        navBackC4()
+
+        tapHoleC4("每周减多少在「编辑」里")
+        waitText("每周速度可以自己填")
+        shot("dietmode-rate-warning")
+        next()
+        waitText("太快时保存要再确认")
+        app.buttons["保存"].tap()
+        waitText("太快时保存要再确认")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+        XCTAssertEqual(app.buttons["dietmode-link"].label, modeBefore, "饮食模式不应改变")
     }
 }

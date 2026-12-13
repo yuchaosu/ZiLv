@@ -26,7 +26,8 @@ final class AIConsentPrompter {
     }
 
     func resolve(_ agreed: Bool) {
-        if agreed, let r = pending { AIConsent.grant(r.category, provider: r.provider) }
+        // 引导中只演示，不记同意
+        if agreed, !TutorialCenter.isActive, let r = pending { AIConsent.grant(r.category, provider: r.provider) }
         pending = nil
         continuation?.resume(returning: agreed)
         continuation = nil
@@ -100,12 +101,15 @@ struct AIConsentSheet: View {
                         Text("同意并继续").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tourAnchor("aiConsent.agree")
                     Button("取消") { onAnswer(false) }
+                        .tourAnchor("aiConsent.cancel")
                 }
                 .padding()
                 .background(.bar)
             }
         }
+        .tourScreen("aiConsent")
     }
 }
 
@@ -117,6 +121,7 @@ struct AIConsentListSection: View {
         Section {
             if grants.isEmpty {
                 Text("还没有同意向任何服务商发送数据").foregroundStyle(.secondary)
+                    .tourAnchor("ai.consents").id("ai.consents")
             }
             ForEach(grants) { g in
                 HStack {
@@ -127,11 +132,14 @@ struct AIConsentListSection: View {
                     }
                     Spacer()
                     Button("撤销", role: .destructive) {
+                        guard !TutorialCenter.isActive else { return }
                         AIConsent.revoke(g)
                         grants = AIConsent.grants()
                     }
                     .buttonStyle(.borderless)
                 }
+                .tourAnchor(g.id == grants.first?.id ? "ai.consents" : nil)
+                .id(g.id == grants.first?.id ? "ai.consents" : g.id)
             }
         } header: {
             Text("已同意的数据共享")

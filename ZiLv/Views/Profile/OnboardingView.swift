@@ -183,6 +183,8 @@ struct ProfileFormSections: View {
             }
             if draft.goal.rateRange != nil {
                 WeeklyRateEditor(draft: $draft)
+                    .tourAnchor("profile.rate")
+                    .id("profile.rate")
             }
             Picker("日常活动量", selection: $draft.activity) {
                 ForEach(ActivityLevel.allCases) { Text($0.title).tag($0) }

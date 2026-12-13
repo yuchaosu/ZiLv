@@ -65,6 +65,7 @@ struct CoachView: View {
                             Text("数据和上次分析时一样，不需要重新分析。").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .tourAnchor("coach.summary")
                 }
                 Button {
                     Task { await run() }
@@ -97,6 +98,7 @@ struct CoachView: View {
                         Label("教练记忆", systemImage: "brain")
                     }
                 }
+                .tourAnchor("coach.memory")
                 CoachProviderPicker()
                 Toggle("每周自动更新一次", isOn: $autoWeekly)
                 if autoWeekly {
@@ -164,7 +166,7 @@ struct CoachView: View {
     }
 
     private func run() async {
-        guard let i = inputs() else { return }
+        guard !TutorialCenter.isActive, let i = inputs() else { return }
         if !forceConfigured { guard await consent.ensureCoach() else { return } }
         loading = true
         error = nil
@@ -289,6 +291,7 @@ struct CoachMemoryView: View {
         }
         .navigationTitle("教练记忆")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("coachMemory")
         .confirmationDialog("清空全部教练记忆？", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("清空", role: .destructive) { store.clearMemory() }
         } message: {
@@ -397,9 +400,13 @@ struct CoachRunButton: View {
     @State private var message: String?
     @State private var error: String?
     @State private var consent = AIConsentPrompter()
+    /// 使用指南「AI 功能」：没配置服务商也显示成可用的样子，点按由引导拦下并弹出示例结果
+    @State private var tour = TutorialCenter.shared
+    @State private var showDemo = false
 
     var body: some View {
-        let configured = CoachSettings.isConfigured
+        let demo = tour.progress?.chapter == TourChapter.aiChapterID
+        let configured = demo || CoachSettings.isConfigured
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Button { Task { await run() } } label: {
@@ -413,6 +420,14 @@ struct CoachRunButton: View {
                 if loading {
                     ProgressView().controlSize(.small)
                     Text("正在分析…").font(.subheadline).foregroundStyle(.secondary)
+                } else if demo {
+                    HStack(spacing: 3) {
+                        Text("用 \(TourDemo.providerName) 分析")
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.tint)
+                    .tourAnchor("coach.provider")
                 } else if configured {
                     CoachProviderMenu()
                 }
@@ -432,6 +447,8 @@ struct CoachRunButton: View {
             }
         }
         .aiConsentSheet(consent)
+        .onTourRequest("coach.openDemo") { showDemo = true }
+        .sheet(isPresented: $showDemo) { TourCoachDemoSheet() }
         #if DEBUG
         .task { if UserDefaults.standard.bool(forKey: "coachAutoRun") && CoachSettings.debugStub { await run() } }
         #endif
@@ -443,6 +460,7 @@ struct CoachRunButton: View {
     }
 
     private func run() async {
+        guard !TutorialCenter.isActive else { return }
         guard await consent.ensureCoach() else { return }
         loading = true
         error = nil

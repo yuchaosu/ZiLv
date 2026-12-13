@@ -11,9 +11,17 @@ struct DietRecommendView: View {
         Group {
             if showResults { results } else { questions }
         }
+        // 使用指南：「查看推荐」由引导拦下，直接显示结果（不保存答案）
+        .onTourRequest("recommend.showResults") { withAnimation { showResults = true } }
         .navigationTitle(showResults ? "推荐的饮食模式" : "帮我推荐")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            // 使用指南：从问卷开始，填一个偏快的示例目标（答案不保存）
+            if TourDemo.dietModeActive {
+                quiz.kgToLose = TourDemo.quizKgToLose
+                quiz.weeks = TourDemo.quizWeeks
+                return
+            }
             if let q = DietQuiz.decode(profile.dietQuizData) {
                 quiz = q
                 showResults = true
@@ -29,6 +37,7 @@ struct DietRecommendView: View {
     // MARK: 问题
 
     private var questions: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
                 LabeledContent("年龄 / 性别", value: "\(profile.age) 岁 · \(profile.sex.title)")
@@ -41,12 +50,15 @@ struct DietRecommendView: View {
                             range: WeightUnit.body.range(kg: 0...100))
                 Stepper("计划 \(quiz.weeks) 周", value: $quiz.weeks, in: 2...104)
                 let pct = DietRecommender.requiredPercent(quiz, weightKg: profile.weightKg)
-                Text("相当于每周 \(WeightUnit.body.text(DietRecommender.requiredRate(quiz)))，约体重的 \(String(format: "%.1f", pct))%")
-                    .font(.caption).foregroundStyle(pct > 1 ? Color.orange : .secondary)
-                if pct > 1 {
-                    Text("每周超过体重的 1% 较难做到，也更容易掉肌肉。建议放宽到每周 0.5–1%。")
-                        .font(.caption).foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("相当于每周 \(WeightUnit.body.text(DietRecommender.requiredRate(quiz)))，约体重的 \(String(format: "%.1f", pct))%")
+                        .font(.caption).foregroundStyle(pct > 1 ? Color.orange : .secondary)
+                    if pct > 1 {
+                        Text("每周超过体重的 1% 较难做到，也更容易掉肌肉。建议放宽到每周 0.5–1%。")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                 }
+                .tourAnchor("recommend.goal")
             } header: {
                 Text("目标")
             }
@@ -74,12 +86,16 @@ struct DietRecommendView: View {
             }
             Section {
                 Button {
-                    profile.dietQuizData = quiz.encoded()
+                    if !TutorialCenter.isActive { profile.dietQuizData = quiz.encoded() }
                     withAnimation { showResults = true }
                 } label: {
                     Text("查看推荐").frame(maxWidth: .infinity).bold()
                 }
+                .tourAnchor("recommend.show")
+                .id("recommend.show")
             }
+        }
+        .onTourRequest("recommend.scroll.show") { withAnimation { proxy.scrollTo("recommend.show", anchor: .center) } }
         }
         .keyboardDoneButton()
     }
@@ -113,6 +129,7 @@ struct DietRecommendView: View {
                 ForEach(Array(top.enumerated()), id: \.element.id) { i, r in
                     Button { onChoose(r.mode) } label: { card(r, rank: i + 1) }
                         .buttonStyle(.plain)
+                        .tourAnchor(i == 0 ? "recommend.top" : nil)
                 }
             } header: {
                 Text("最适合你的前 3 种")

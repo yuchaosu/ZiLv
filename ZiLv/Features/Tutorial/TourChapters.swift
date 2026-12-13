@@ -34,6 +34,9 @@ extension TourChapter {
         calendarStats,
         dataSettings,
         widgetsWatch,
+        // MARK: c4
+        aiFeatures,
+        dietModes,
     ]
 
     static func all(_ c: Context) -> [TourChapter] { registry.compactMap { $0(c) } }

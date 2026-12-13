@@ -14,6 +14,7 @@ struct IngredientListEditor: View {
             ForEach($ingredients) { $item in
                 IngredientRow(item: $item)
                     .tourAnchor(item.id == ingredients.first?.id ? "recipe.firstIngredient" : nil)
+                    .tourAnchor(item.id == ingredients.first?.id ? "ingredients.first" : nil)
             }
             .onDelete { ingredients.remove(atOffsets: $0) }
             .onMove { ingredients.move(fromOffsets: $0, toOffset: $1) }

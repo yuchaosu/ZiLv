@@ -20,11 +20,13 @@ struct VLCDWarningView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 // LazyVStack：底部内容真正出现在屏幕上时才算「读完」
                 LazyVStack(alignment: .leading, spacing: 18) {
                     Label("请先完整阅读", systemImage: "exclamationmark.triangle.fill")
                         .font(.title3.bold()).foregroundStyle(.red)
+                        .tourAnchor("vlcd.title")
                     Text("液断 / 极低热量饮食（VLCD）指每天摄入不超过 800 千卡。它能在短期内明显减重，但风险也明显高于普通的限能量饮食。")
 
                     block("可能的风险", [
@@ -74,6 +76,7 @@ struct VLCDWarningView: View {
                     Toggle("我在医生指导下进行", isOn: $supervised).font(.headline)
 
                     Button {
+                        guard !TutorialCenter.isActive else { return }
                         profile.vlcdPlannedWeeks = weeks
                         profile.vlcdKcal = kcal
                         profile.vlcdStartDate = Date.now.startOfDay
@@ -87,16 +90,21 @@ struct VLCDWarningView: View {
                     }
                     .buttonStyle(.borderedProminent).tint(.red)
                     .disabled(!canConfirm)
+                    .tourAnchor("vlcd.confirm")
+                    .id("vlcd.confirm")
                     Text("本页内容为一般信息，仅供参考，不构成医疗建议。").font(.caption2).foregroundStyle(.secondary)
                         .onAppear { reachedBottom = true }
                 }
                 .padding()
             }
+            .onTourRequest("vlcd.scroll.confirm") { withAnimation { proxy.scrollTo("vlcd.confirm", anchor: .center) } }
+            }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("液断 / 极低热量")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("vlcd.cancel") } }
         }
+        .tourScreen("vlcd")
     }
 
     private func block(_ title: String, _ items: [String]) -> some View {

@@ -13,6 +13,7 @@ struct DietModeSettingsView: View {
     var body: some View {
         let mode = profile.dietMode
         let today = DietPlanner.day(for: profile, on: .now)
+        ScrollViewReader { proxy in
         List {
             if profile.goal != .loseFat {
                 Section {
@@ -26,6 +27,8 @@ struct DietModeSettingsView: View {
                 Button { showRecommend = true } label: {
                     Label(profile.dietQuizData == nil ? "回答几个问题，帮我推荐" : "查看推荐 / 重新回答", systemImage: "sparkles")
                 }
+                .tourAnchor("dietMode.recommend")
+                .id("dietMode.recommend")
             } footer: {
                 Text("按年龄、风险、减重目标和坚持难度排序，仅供参考，不构成医疗建议。")
             }
@@ -50,6 +53,7 @@ struct DietModeSettingsView: View {
                             .frame(width: 20)
                     }
                     .accessibilityIdentifier("dietmode-\(m.rawValue)")
+                    .tourAnchor(m == DietMode.allCases.first ? "dietMode.list" : m == .vlcd ? "dietMode.vlcd" : nil)
                 }
             } header: {
                 Text("饮食模式")
@@ -61,6 +65,8 @@ struct DietModeSettingsView: View {
 
             Section {
                 Toggle("高蛋白", isOn: $profile.dietHighProtein)
+                    // 使用指南：滚到这里时上面最后一行就是液断
+                    .id("dietMode.protein")
                 if profile.dietHighProtein || mode == .highProtein {
                     Stepper(value: $profile.dietProteinPerKg, in: 1.6...2.2, step: 0.1) {
                         LabeledContent("蛋白质", value: String(format: "%.1f g/kg · %d g", profile.dietProteinPerKg,
@@ -81,8 +87,19 @@ struct DietModeSettingsView: View {
                 Text("无论哪种模式：蛋白质吃够、每周 2–3 次力量训练，才能在减脂时保住肌肉。")
             }
         }
+        .onTourRequest("dietMode.scroll.top") { withAnimation { proxy.scrollTo("dietMode.recommend", anchor: .center) } }
+        .onTourRequest("dietMode.scroll.vlcd") {
+            // 等推荐页收起再滚
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                withAnimation { proxy.scrollTo("dietMode.protein", anchor: .center) }
+            }
+        }
+        // 只看液断警示：确认按钮在引导中不生效
+        .onTourRequest("dietMode.openVLCD") { showVLCD = true }
+        }
         .navigationTitle("饮食模式")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("dietMode")
         .sheet(item: $precheckFor) { m in
             FastingPrecheckView(mode: m) {
                 profile.fastingPrecheckDone = true
@@ -99,8 +116,9 @@ struct DietModeSettingsView: View {
                     // 等推荐页关闭后再走开启流程（断食自查 / 液断警示）
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { choose(m) }
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showRecommend = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showRecommend = false }.tourAnchor("recommend.close") } }
             }
+            .tourScreen("dietRecommend")
         }
         .onChange(of: profile.dietHighProtein) { changed() }
         .onChange(of: profile.dietProteinPerKg) { changed() }
@@ -108,13 +126,14 @@ struct DietModeSettingsView: View {
 
     /// 选择模式：液断走完整警示；断食类先做一次禁忌自查
     private func choose(_ m: DietMode) {
-        guard m != profile.dietMode else { return }
+        guard !TutorialCenter.isActive, m != profile.dietMode else { return }
         if m == .vlcd { showVLCD = true; return }
         if m.isFasting && !profile.fastingPrecheckDone { precheckFor = m; return }
         apply(m)
     }
 
     private func apply(_ m: DietMode) {
+        guard !TutorialCenter.isActive else { return }
         if profile.dietMode == .vlcd { VLCDPlan.stop(profile) }
         profile.dietMode = m
         if m == .alternateDay, profile.adfStartDate == nil { profile.adfStartDate = Date.now.startOfDay }

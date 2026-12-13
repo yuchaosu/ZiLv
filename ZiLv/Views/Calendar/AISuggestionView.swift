@@ -10,11 +10,16 @@ struct AISuggestionView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var consent = AIConsentPrompter()
+    /// 使用指南「AI 功能」：没开这项也显示按钮（示例服务商），点按由引导拦下
+    @State private var tour = TutorialCenter.shared
+
+    private var demo: Bool { tour.progress?.chapter == TourChapter.aiChapterID }
+    private var providerName: String { demo ? TourDemo.providerName : AIProvider.current.shortName }
 
     var body: some View {
-        if enabled && FoodAIAnalyzer.isConfigured {
+        if demo || (enabled && FoodAIAnalyzer.isConfigured) {
             VStack(alignment: .leading, spacing: 8) {
-                if let items {
+                if let items, !demo {
                     Label("\(AIProvider.current.shortName) 优化建议", systemImage: "sparkles").font(.subheadline.bold()).foregroundStyle(.purple)
                     ForEach(items, id: \.self) { s in
                         HStack(alignment: .top, spacing: 6) {
@@ -29,11 +34,12 @@ struct AISuggestionView: View {
                         Task { await run() }
                     } label: {
                         HStack {
-                            Label("用\(AIProvider.current.shortName)优化建议", systemImage: "sparkles")
+                            Label("用\(providerName)优化建议", systemImage: "sparkles")
                             if loading { Spacer(); ProgressView() }
                         }
                     }
                     .disabled(loading)
+                    .tourAnchor(demo && topic == .training ? "calendar.optimize" : nil)
                     if let error { Text(error).font(.caption).foregroundStyle(.red) }
                 }
             }
@@ -42,6 +48,7 @@ struct AISuggestionView: View {
                 error = nil
             }
             .aiConsentSheet(consent)
+            .id(topic == .training ? "calendar.optimize" : "calendar.optimize.\(topic)")
         }
     }
 

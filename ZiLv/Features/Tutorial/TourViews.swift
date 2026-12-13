@@ -441,7 +441,12 @@ private struct TourStepOverlay: View {
                    isLast: progress.isLast, arrow: arrow,
                    next: { center.next() }, exit: { center.finish() })
             .frame(width: min(UIScreen.main.bounds.width - 32, 340))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bubbleFrame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
+                // 位置由高度算出：浮点误差会让位置和高度来回差 0.00001，无限重新布局；变化不到半点就不更新
+                let d = bubbleFrame
+                if abs(f.minX - d.minX) > 0.5 || abs(f.minY - d.minY) > 0.5
+                    || abs(f.width - d.width) > 0.5 || abs(f.height - d.height) > 0.5 { bubbleFrame = f }
+            }
     }
 }
 

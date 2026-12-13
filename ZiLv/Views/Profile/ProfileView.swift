@@ -24,6 +24,8 @@ struct ProfileView: View {
     /// 使用指南「体重与身体数据」：没有体重记录时显示的示例（不保存）
     @State private var tourWeights: [WeightRecord]?
     @AppStorage("exercise_goal_kcal") private var exerciseGoal: Double = 300
+    /// 使用指南「饮食模式」：不是减脂目的也显示入口
+    @State private var tour = TutorialCenter.shared
 
     var body: some View {
         let body = profile.body
@@ -42,6 +44,7 @@ struct ProfileView: View {
                         }
                         Spacer()
                         Button("编辑") { showEdit = true }
+                            .tourAnchor("profile.edit")
                     }
                 }
 
@@ -59,11 +62,13 @@ struct ProfileView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(targets.protein)) / \(Int(targets.carbs)) / \(Int(targets.fat)) g")
-                    if profile.goal == .loseFat {
+                    if profile.goal == .loseFat || tour.progress?.chapter == TourChapter.dietModeChapterID {
                         NavigationLink { DietModeSettingsView(profile: profile) } label: {
                             LabeledContent("饮食模式", value: profile.dietMode.title + (profile.dietHighProtein ? " + 高蛋白" : ""))
                         }
                         .accessibilityIdentifier("dietmode-link")
+                        .tourAnchor("profile.dietMode")
+                        .id("profile.dietMode")
                     }
                     NumberField(title: "每日运动目标", value: $exerciseGoal, unit: "千卡", range: 50...3000)
                     if let e = measured {
@@ -124,6 +129,8 @@ struct ProfileView: View {
                     proxy.scrollTo("profile.weightChart", anchor: .center)
                 }
             }
+            .onTourRequest("profile.scroll.dietMode") { withAnimation { proxy.scrollTo("profile.dietMode", anchor: .center) } }
+            .onTourRequest("profile.openEdit") { showEdit = true }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
@@ -149,6 +156,7 @@ struct ProfileEditView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 ProfileFormSections(draft: $draft)
                 Section {
@@ -164,24 +172,39 @@ struct ProfileEditView: View {
                     }
                 }
             }
+            .onAppear {
+                draft = ProfileDraft(profile)
+                // 使用指南「饮食模式」：示例填一个偏快的速度（只改这一页的草稿，取消就没了）
+                if TourDemo.dietModeActive {
+                    draft.goal = .loseFat
+                    draft.weeklyRate = TourDemo.fastRateKg
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        withAnimation { proxy.scrollTo("profile.rate", anchor: .center) }
+                    }
+                }
+            }
+            }
             .keyboardDoneButton()
             .modifier(ProfileSaveGate(draft: $draft, pending: $pending) { save() })
             .navigationTitle("编辑资料")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("profileEdit.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
+                        guard !TutorialCenter.isActive else { return }
                         pending = draft.pendingConfirmations
                         if pending.isEmpty { save() }
                     }
+                    .tourAnchor("profileEdit.save")
                 }
             }
-            .onAppear { draft = ProfileDraft(profile) }
         }
+        .tourScreen("profileEdit")
     }
 
     private func save() {
+        guard !TutorialCenter.isActive else { return }
         // 速度降回安全范围、目标不再低于下限时，清除之前的确认，之后再提高会重新询问
         if draft.rateLevel == .ok { draft.rateConfirmedKg = 0 }
         if !draft.belowFloor { draft.floorOverride = false }
@@ -271,8 +294,14 @@ struct AISettingsView: View {
     @State private var modelsError: String?
     /// 保存 / 删除 Key 后刷新「已配置」标记
     @State private var keyVersion = 0
+    /// 使用指南：引导中选服务商、填 Key 都只在这一页里，不保存；同意页是示例
+    @State private var tour = TutorialCenter.shared
+    @State private var tourProvider = AIProvider.kimi.rawValue
+    @State private var consentDemo: AIConsentRequest?
+    @FocusState private var keyFocused: Bool
 
-    private var provider: AIProvider { AIProvider(rawValue: providerRaw) ?? .kimi }
+    private var inTour: Bool { tour.progress != nil }
+    private var provider: AIProvider { AIProvider(rawValue: inTour ? tourProvider : providerRaw) ?? .kimi }
     private var selectedRegion: KimiRegion { KimiRegion(rawValue: region) ?? .global }
     private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var modelChoices: [String] {
@@ -282,11 +311,16 @@ struct AISettingsView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
-                Picker("服务商", selection: $providerRaw) {
-                    ForEach(AIProvider.allCases) { p in
-                        Text(p.title + (p.hasKey ? " ✓" : "")).tag(p.rawValue)
+                if inTour {
+                    tourProviderRows
+                } else {
+                    Picker("服务商", selection: $providerRaw) {
+                        ForEach(AIProvider.allCases) { p in
+                            Text(p.title + (p.hasKey ? " ✓" : "")).tag(p.rawValue)
+                        }
                     }
                 }
                 if provider == .kimi {
@@ -316,11 +350,16 @@ struct AISettingsView: View {
                 SecureField(provider == .claude ? "sk-ant-…" : "sk-…", text: $apiKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .focused($keyFocused)
+                    .tourAnchor("ai.key")
                 Button("保存到钥匙串") {
+                    guard !TutorialCenter.isActive else { return }
                     KeychainStore.set(trimmedKey, for: provider.keyAccount)
                     saved = true
                     keyVersion += 1
                 }
+                .tourAnchor("ai.saveKey")
+                .id("ai.saveKey")
                 Button {
                     Task { await verify() }
                 } label: {
@@ -336,6 +375,7 @@ struct AISettingsView: View {
                 if !apiKey.isEmpty {
                     Button("删除 Key", role: .destructive) {
                         apiKey = ""
+                        guard !TutorialCenter.isActive else { return }
                         KeychainStore.set(nil, for: provider.keyAccount)
                         keyVersion += 1
                     }
@@ -408,18 +448,59 @@ struct AISettingsView: View {
                 Text("开启后，日历的饮食、训练建议下方出现「用大模型优化建议」，点按时发送该时段的统计数据。")
             }
         }
+        .onTourRequest("ai.scroll.key") { withAnimation { proxy.scrollTo("ai.saveKey", anchor: .center) } }
+        .onTourRequest("ai.scroll.consents") {
+            // 先收起键盘（会挡住下面的亮洞）
+            keyFocused = false
+            withAnimation { proxy.scrollTo("ai.consents", anchor: .center) }
+        }
+        }
         .navigationTitle("AI 设置")
         .alert("已保存", isPresented: $saved) { Button("好") {} }
         .onAppear(perform: loadProvider)
         .onChange(of: providerRaw) { loadProvider() }
+        .onChange(of: tourProvider) { loadProvider() }
+        // 引导结束：换回真实的服务商和 Key
+        .onChange(of: inTour) { loadProvider() }
         .onChange(of: model) { _, m in
+            guard !TutorialCenter.isActive else { return }
             UserDefaults.standard.set(m.trimmingCharacters(in: .whitespaces), forKey: provider.modelKey)
         }
+        .onChange(of: keyFocused) { _, f in if f { TourDemo.signal(TourDemo.aiKeyFocused) } }
+        .onTourRequest("ai.openConsentDemo") { consentDemo = TourDemo.consentRequest }
+        .sheet(item: $consentDemo) { r in
+            AIConsentSheet(request: r) { _ in consentDemo = nil }
+        }
+        .tourScreen("aiSettings")
+    }
+
+    /// 引导中的服务商列表：直接列出来点（菜单弹出来会被引导的浮层挡住），只换这一页显示的服务商，不保存
+    private var tourProviderRows: some View {
+        VStack(spacing: 0) {
+            ForEach(AIProvider.allCases) { p in
+                Button {
+                    tourProvider = p.rawValue
+                    TourDemo.signal(TourDemo.aiProviderPicked)
+                } label: {
+                    HStack {
+                        Text(p.title).foregroundStyle(.primary)
+                        Spacer()
+                        if p == provider { Image(systemName: "checkmark").foregroundStyle(Color.brand) }
+                    }
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if p != AIProvider.allCases.last { Divider() }
+            }
+        }
+        .tourAnchor("ai.provider")
     }
 
     /// 切换服务商：读出它自己的 Key、模型和模型列表
     private func loadProvider() {
-        apiKey = KeychainStore.get(provider.keyAccount) ?? ""
+        // 引导中不显示已存的 Key
+        apiKey = inTour ? "" : KeychainStore.get(provider.keyAccount) ?? ""
         platformModels = provider.savedModelList
         model = provider.savedModel
         checkResult = nil
@@ -427,6 +508,7 @@ struct AISettingsView: View {
     }
 
     private func fetchModels() async {
+        guard !TutorialCenter.isActive else { return }
         fetchingModels = true
         modelsError = nil
         defer { fetchingModels = false }
@@ -444,6 +526,7 @@ struct AISettingsView: View {
 
     /// 验证 Key：Kimi 自动判断平台；其他服务商先请求模型列表，不支持列表时发一个最小的请求
     private func verify() async {
+        guard !TutorialCenter.isActive else { return }
         let key = trimmedKey
         checking = true
         defer { checking = false; keyVersion += 1 }

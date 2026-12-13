@@ -76,6 +76,14 @@ struct CalendarView: View {
                 if let s = tourSaved { kind = s.0; anchor = s.1; tourSaved = nil }
                 proxy.scrollTo("calendar.top", anchor: .top)
             }
+            // 使用指南：回到本周，滚到训练建议下方的「用…优化建议」
+            .onTourRequest("calendar.showOptimize") {
+                if kind == .day { kind = .week }
+                anchor = .now
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    withAnimation { proxy.scrollTo("calendar.optimize", anchor: .center) }
+                }
+            }
             #if DEBUG
             .task {
                 // 调试：启动参数 `-calendarScrollTo diet` 直接滚动到饮食部分

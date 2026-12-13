@@ -33,6 +33,7 @@ struct SettingsView: View {
                 NavigationLink { AISettingsView() } label: {
                     Label("AI 设置", systemImage: "sparkles")
                 }
+                .tourAnchor("settings.ai")
             }
 
             if profile.sex == .female {

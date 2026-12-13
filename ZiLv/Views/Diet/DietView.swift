@@ -5,6 +5,8 @@ enum AddFoodMode: String, Identifiable {
     case search, photo, recipe, label, barcode, restaurant, manual
     /// 使用指南：示例条码结果 / 示例菜谱（不扫码、不联网、不保存）
     case barcodeDemo, recipeDemo
+    /// 使用指南：拍照识别的示例结果（不拍照、不联网、不保存）
+    case photoDemo
     var id: String { rawValue }
 }
 
@@ -147,6 +149,7 @@ struct DietView: View {
             .onTourRequest("diet.openRecipeDemo") { meal = MealType.suggested(); self.mode = .recipeDemo }
             .onTourRequest("diet.openRestaurant") { meal = MealType.suggested(); self.mode = .restaurant }
             .onTourRequest("diet.openMyFoodsDemo") { myFoodsDemo = true; showMyFoods = true }
+            .onTourRequest("diet.openPhotoDemo") { meal = MealType.suggested(); self.mode = .photoDemo }
             .sheet(item: $amountToLog) { p in
                 FoodAmountView(ingredient: p.ingredient, meal: meal, date: p.date)
                     .presentationDetents([.medium, .large])
@@ -160,6 +163,7 @@ struct DietView: View {
                 case .photo: PhotoFoodView(meal: meal, date: logDate)
                 case .recipe: RecipeListView(meal: meal, date: logDate)
                 case .label: NutritionLabelScanView { food in addCustom(food, logDate) }
+                case .photoDemo: PhotoFoodView(meal: meal, date: logDate, demo: true)
                 case .barcode: BarcodeLookupView { food in addCustom(food, logDate) }
                 case .barcodeDemo: BarcodeLookupView(onSave: { _ in }, demo: TourDemo.barcodeReading)
                 case .recipeDemo: RecipeListView(meal: meal, date: logDate, demo: TourDemo.recipe)
