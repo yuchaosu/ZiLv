@@ -69,7 +69,9 @@ struct OutdoorHomeView: View {
         List {
             Section {
                 Button { planning = true } label: { Label("规划路线", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                    .tourAnchor("outdoor.plan")
                 Button { importing = true } label: { Label("导入路线文件（GPX / KML / KMZ / TCX / GeoJSON）", systemImage: "square.and.arrow.down") }
+                    .tourAnchor("outdoor.import")
                 Button { healthImport = true } label: { Label("从「健康」导入以前的户外轨迹", systemImage: "heart.text.square") }
                 Button { freeSession = true } label: { Label("直接开始记录（不按路线）", systemImage: "record.circle") }
                 if busy { HStack { ProgressView(); Text("正在读取路线文件…").foregroundStyle(.secondary) } }
@@ -105,13 +107,16 @@ struct OutdoorHomeView: View {
                     importMessage = "已保存 \(saved.count) 条路线。"
                     pendingImport = []
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { pendingImport = [] } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { pendingImport = [] }.tourAnchor("outdoor.importCancel") } }
             }
         }
         .sheet(isPresented: $healthImport) { NavigationStack { HealthRouteImportView() } }
         .fullScreenCover(isPresented: $freeSession) {
             OutdoorSessionView(route: nil, activity: activity, profile: profile)
         }
+        .tourScreen("outdoorHome")
+        .onTourRequest("outdoor.openImportDemo") { pendingImport = [TourDemo.importedRoute] }
+        .outdoorTourDemo(profile: profile)
     }
 
     private func importFiles(_ urls: [URL]) async {
@@ -311,22 +316,27 @@ struct RouteDetailView: View {
     var body: some View {
         let e = route.expanded
         let t = route.totals
+        ScrollViewReader { proxy in
         List {
             Section {
                 OutdoorMapPanel(planned: e.points, markers: routeMarkers(route.path, mode: route.mode, turnaround: route.path.last),
                                 fitKey: route.uid + route.modeRaw)
                     .frame(height: 300)
                     .listRowInsets(EdgeInsets())
+                    .tourAnchor("route.map")
             }
             Section {
                 Picker("走法", selection: Binding(get: { route.mode }, set: { route.mode = $0 })) {
                     ForEach(RouteMode.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .tourAnchor("route.mode")
                 Picker("运动", selection: $route.activityName) {
                     ForEach(OutdoorActivities.names, id: \.self) { Text($0).tag($0) }
                 }
+                .tourAnchor("route.activity")
                 LabeledContent("距离", value: GeoMath.distanceText(t.distance))
+                    .tourAnchor("route.distance")
                 LabeledContent("累计爬升 / 下降", value: "\(Int(t.ascent)) / \(Int(t.descent)) 米")
                 if let lo = e.points.compactMap(\.ele).min(), let hi = e.points.compactMap(\.ele).max() {
                     LabeledContent("海拔", value: "\(Int(lo)) – \(Int(hi)) 米")
@@ -340,8 +350,8 @@ struct RouteDetailView: View {
                                                                                       speedKmh: OutdoorActivities.speedKmh(route.activityName))))
                 }
             }
-            Section("海拔剖面") { ElevationProfileView(points: e.points) }
-            Section("天气") { weatherSection }
+            Section("海拔剖面") { ElevationProfileView(points: e.points).tourAnchor("route.elevation").id("route.elevation") }
+            Section("天气") { weatherSection.tourAnchor("route.weather").id("route.weather") }
             Section {
                 if let pack {
                     LabeledContent("离线地图", value: "已下载 · \(pack.tiles.count) 块 · \(pack.bytes.byteText)")
@@ -352,12 +362,14 @@ struct RouteDetailView: View {
                 }
                 Button(pack == nil ? "下载沿线离线地图（地形图）" : "重新下载离线地图") { Task { await download() } }
                     .disabled(downloading)
+                    .tourAnchor("route.download")
+                    .id("route.download")
                 if let downloadError { Text(downloadError).font(.footnote).foregroundStyle(.red) }
             } footer: {
                 Text("约 \(MapTileStore.tiles(along: e.points).count) 块图块。没信号时也能看地形图；可在「我的 → 设置 → 存储管理」里删除。")
             }
             Section {
-                Button { WatchSync.shared.sendRoute(route.watchPayload(activityRaw: OutdoorActivities.healthType(route.activityName).rawValue)); sentToWatch = true } label: {
+                Button { guard !TutorialCenter.isActive else { return }; WatchSync.shared.sendRoute(route.watchPayload(activityRaw: OutdoorActivities.healthType(route.activityName).rawValue)); sentToWatch = true } label: {
                     Label(sentToWatch ? "已发送到手表" : "发送到手表", systemImage: "applewatch")
                 }
                 ShareLink(item: SafetyCheckIn.message(routeName: route.name, activity: route.activityName, start: .now,
@@ -370,16 +382,24 @@ struct RouteDetailView: View {
                 TextField("路线名称", text: $route.name)
             }
         }
+        .onTourRequest("route.scroll.elevation") { withAnimation { proxy.scrollTo("route.elevation", anchor: .center) } }
+        .onTourRequest("route.scroll.weather") { withAnimation { proxy.scrollTo("route.weather", anchor: .center) } }
+        .onTourRequest("route.scroll.download") { withAnimation { proxy.scrollTo("route.download", anchor: .center) } }
+        }
         .navigationTitle(route.name)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            Button { starting = true } label: {
+            Button { if !TutorialCenter.isActive { starting = true } } label: {
                 Label("开始\(route.activityName)", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent).tint(.brand).padding()
+            .buttonStyle(.borderedProminent).tint(.brand)
+            .tourAnchor("route.start")
+            .padding()
         }
         .fullScreenCover(isPresented: $starting) { OutdoorSessionView(route: route, activity: route.activityName, profile: profile) }
         .task {
+            // 引导的示例路线：不联网（天气、海拔），不碰离线地图
+            guard !TutorialCenter.isActive else { weatherError = "引导中不获取天气，出发前这里显示沿途天气。"; return }
             pack = MapTileStore.shared.pack(id: route.uid)
             MapTileStore.shared.touch(packID: route.uid)
             await loadWeather()
@@ -434,6 +454,7 @@ struct RouteDetailView: View {
     }
 
     private func download() async {
+        guard !TutorialCenter.isActive else { return }
         downloading = true
         downloadError = nil
         defer { downloading = false }

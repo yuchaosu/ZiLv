@@ -40,6 +40,7 @@ struct RouteImportPreviewView: View {
                     Picker("运动", selection: $d.activity) {
                         ForEach(OutdoorActivities.names, id: \.self) { Text($0).tag($0) }
                     }
+                    .tourAnchor(d.id == drafts.first?.id ? "routeImport.activity" : nil)
                     Picker("走法", selection: $d.mode) {
                         ForEach(RouteMode.allCases) { Text($0.title).tag($0) }
                     }
@@ -62,11 +63,13 @@ struct RouteImportPreviewView: View {
                     .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.borderedProminent)
+            .tourAnchor("routeImport.save")
             .disabled(preparing || saving || drafts.isEmpty || drafts.contains { $0.name.trimmingCharacters(in: .whitespaces).isEmpty })
             .padding()
             .background(.bar)
         }
         .task { await prepare() }
+        .tourScreen("routeImport")
     }
 
     private func prepare() async {
@@ -82,6 +85,7 @@ struct RouteImportPreviewView: View {
     }
 
     private func save() {
+        guard !TutorialCenter.isActive else { return }
         saving = true
         let saved = drafts.map { d in
             let route = OutdoorRoute(name: d.name.trimmingCharacters(in: .whitespaces), path: d.path, mode: d.mode,

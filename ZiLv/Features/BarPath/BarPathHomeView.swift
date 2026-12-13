@@ -42,9 +42,12 @@ struct BarPathHomeView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showNew = true } label: { Image(systemName: "plus") }
+                    .tourAnchor("barPath.add")
             }
         }
         .sheet(isPresented: $showNew) { BarPathNewView() }
+        .tourScreen("barPathHome")
+        .barPathTourDemo()
         .task {
             // 清理未保存的分析留下的视频
             BarPathStorage.removeOrphans(keeping: Set(sessions.map(\.videoFilename)))
@@ -182,6 +185,7 @@ struct BarPathNewView: View {
                         ForEach(BarPathImplement.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .tourAnchor("barPath.implement")
                     Picker("动作", selection: $lift) {
                         ForEach(implement.lifts, id: \.self) { Text($0) }
                     }
@@ -208,6 +212,7 @@ struct BarPathNewView: View {
                         if let video { BarPathStorage.delete(video.filename) }
                         dismiss()
                     }
+                    .tourAnchor("barPath.cancel")
                 }
             }
             .navigationDestination(isPresented: $showResult) {
@@ -246,7 +251,9 @@ struct BarPathNewView: View {
                 if autoDetect { detectPlate() } else { detection = .idle }
             }
             .errorAlert($error)
+            .barPathTourCamera(viewAngle: viewAngle)
         }
+        .tourScreen("barPathNew")
     }
 
     // MARK: 拍摄角度
@@ -257,6 +264,7 @@ struct BarPathNewView: View {
                 ForEach(BarPathViewAngle.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
+            .tourAnchor("barPath.angle")
         } header: {
             Text("拍摄角度")
         } footer: {
@@ -283,6 +291,7 @@ struct BarPathNewView: View {
                 if loadingVideo { ProgressView() }
             }
             .disabled(progress != nil)
+            .tourAnchor("barPath.video")
             if let info = video?.info {
                 Text(String(format: "%.0f×%.0f · %.0f fps · %.1f 秒", info.size.width, info.size.height, info.fps, info.duration)
                      + (video?.roll.map { String(format: " · 手机倾斜 %+.1f°", $0) } ?? ""))
@@ -437,7 +446,7 @@ struct BarPathNewView: View {
     }
 
     private func startTracking() {
-        guard let video else { return }
+        guard !TutorialCenter.isActive, let video else { return }
         let size = video.info.size
         // 跟踪框：圆圈的外接正方形（换算到归一化坐标）
         let w = 2 * radius, h = 2 * radius * size.width / max(size.height, 1)
@@ -473,7 +482,7 @@ struct BarPathNewView: View {
     }
 
     private func save() {
-        guard let video, let recording else { return }
+        guard !TutorialCenter.isActive, let video, let recording else { return }
         let session = BarPathSession(exerciseName: exerciseName, weightKg: weightKg, videoFilename: video.filename,
                                      fps: recording.fps, videoWidth: recording.videoSize.width,
                                      videoHeight: recording.videoSize.height,

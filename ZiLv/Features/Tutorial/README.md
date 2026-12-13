@@ -76,9 +76,18 @@
 | `settings.guide` | 设置 → 使用指南 |
 | `demo.close` | 引导自带示例弹出页的「关闭」 |
 | `.tab(0…4)` / `.navBack` | 标签栏按钮 / 最上层返回按钮（自动查找） |
+| `training.barPath` / `training.outdoor` | 训练页「轨迹分析」/「户外」行（`.tourRevealOnRequest("training.scroll.barPath")` 等 滚到可见处） |
+| `barPath.add` / `.implement` / `.angle` / `.video` / `.cancel` | 轨迹分析首页 ＋；新的分析：器械 / 拍摄角度 / 拍摄·相册行 / 取消 |
+| `barPathMock.level` / `.record` / `.close` | 录像界面示意（引导自带，不开相机）：水平仪 / 录制按钮 / 关闭 |
+| `barPath.summary` / `.path` / `.horizontal` / `.balance` / `.adjust` / `.save` | 结果页：总结卡 / 轨迹图 / 水平位移曲线 / 正面左右平衡 / 调整按钮 / 保存 |
+| `outdoor.plan` / `.import` / `.importCancel` | 户外首页：规划路线 / 导入路线文件 / 导入预览的取消 |
+| `route.map` / `.mode` / `.activity` / `.distance` / `.elevation` / `.weather` / `.download` / `.start` | 路线详情：地图 / 走法 / 运动 / 距离 / 海拔剖面 / 天气 / 下载离线地图 / 开始 |
+| `routeImport.activity` / `.save` | 导入预览：运动 / 保存路线 |
 
 页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`。
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabel`、`label.demoResult`（换成示例识别结果）、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
+页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`barPathHome`、`barPathNew`、`barPathCamera`、`barPathResult`、`outdoorHome`、`routeDetail`、`routeImport`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.scroll.barPath|outdoor`、`barPath.openCameraMock|openDemo|demoFront`、`barPath.scroll.horizontal|balance|adjust`、`outdoor.openDemo|openImportDemo`、`route.scroll.elevation|weather|download`。
 
 ## 调试
 

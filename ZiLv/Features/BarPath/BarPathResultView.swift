@@ -154,13 +154,18 @@ struct BarPathResultView: View {
     private var videoExists: Bool { FileManager.default.fileExists(atPath: recording.videoURL.path) }
 
     var body: some View {
-        ScrollView { content }
+        ScrollViewReader { proxy in
+            ScrollView { content }
+                .onTourRequest("barPath.scroll.horizontal") { withAnimation { proxy.scrollTo("barPath.horizontal", anchor: .center) } }
+                .onTourRequest("barPath.scroll.balance") { withAnimation { proxy.scrollTo("barPath.balance", anchor: .center) } }
+                .onTourRequest("barPath.scroll.adjust") { withAnimation { proxy.scrollTo("barPath.adjust", anchor: .center) } }
+        }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onSave {
-                ToolbarItem(placement: .confirmationAction) { Button("保存", action: onSave) }
+                ToolbarItem(placement: .confirmationAction) { Button("保存", action: onSave).tourAnchor("barPath.save") }
             }
         }
         .task {
@@ -191,6 +196,7 @@ struct BarPathResultView: View {
         VStack(spacing: 16) {
             // 总结在前，细节在后
             LiftSummaryCard(summary: liftSummary, analyzingPose: analyzingPose, poseProgress: poseProgress)
+                .tourAnchor("barPath.summary")
             videoSection
             summaryCard
             if recording.isFront {
@@ -198,12 +204,16 @@ struct BarPathResultView: View {
                     BarPathBalanceCard(frontal: recording.frontal, implement: recording.implement) { i in
                         if let r = analysis.reps.first(where: { $0.index == i }) { playback?.seek(to: r.start) }
                     }
+                    .tourAnchor("barPath.balance")
+                    .id("barPath.balance")
                     BarPathTiltChart(frontal: recording.frontal, analysis: analysis, time: playback?.time)
                 }
             } else if !analysis.reps.isEmpty {
                 repsCard
             }
             horizontalChartCard
+                .tourAnchor("barPath.horizontal")
+                .id("barPath.horizontal")
             chartCard
         }
         .padding()
@@ -224,7 +234,7 @@ struct BarPathResultView: View {
                         Color.black
                         overlay(time: .infinity)
                         if !videoExists {
-                            Text("视频文件不存在，仅显示轨迹").font(.caption).foregroundStyle(.white.opacity(0.7))
+                            Text(TutorialCenter.isActive ? "示例没有视频，只画轨迹" : "视频文件不存在，仅显示轨迹").font(.caption).foregroundStyle(.white.opacity(0.7))
                                 .frame(maxHeight: .infinity, alignment: .bottom).padding(8)
                         }
                     }
@@ -234,15 +244,19 @@ struct BarPathResultView: View {
             .frame(maxHeight: 460)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .tourAnchor("barPath.path")
             legend
-            if videoExists, !recording.rawPoints.isEmpty {
-                Button { showAdjust = true } label: {
+            // 引导的示例结果没有视频，也显示调整按钮（引导中点了不会打开）
+            if videoExists || TutorialCenter.isActive, !recording.rawPoints.isEmpty {
+                Button { if !TutorialCenter.isActive { showAdjust = true } } label: {
                     let what = recording.isFront ? recording.implement.title + "位置" : recording.implement.title + " / 重心位置"
                     Label(recording.adjustments.isEmpty ? "调整" + what : "调整\(what)（已调整）",
                           systemImage: "hand.draw")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .tourAnchor("barPath.adjust")
+                .id("barPath.adjust")
             }
         }
     }

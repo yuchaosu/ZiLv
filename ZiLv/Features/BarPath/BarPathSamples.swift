@@ -1,8 +1,8 @@
-#if DEBUG
+// 引导（使用指南）的示例结果也用这里的正面深蹲，Release 中也要有
 import Foundation
 import CoreGraphics
 
-/// 调试页和单元测试用的合成数据（没有视频文件）
+/// 调试页、单元测试和使用指南用的合成数据（没有视频文件）
 enum BarPathSamples {
     static let frontSize = CGSize(width: 1080, height: 1920)
 
@@ -71,4 +71,3 @@ enum BarPathSamples {
         return s
     }
 }
-#endif

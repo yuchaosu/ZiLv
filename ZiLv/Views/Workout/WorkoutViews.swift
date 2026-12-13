@@ -72,6 +72,8 @@ struct WorkoutListView: View {
                     NavigationLink { OutdoorHomeView(profile: profile) } label: {
                         Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
                     }
+                    .tourAnchor("training.outdoor")
+                    .tourRevealOnRequest("training.scroll.outdoor")
                     NavigationLink { ExerciseLibraryView(profile: profile) } label: {
                         Label("动作库", systemImage: "books.vertical")
                     }
@@ -84,6 +86,8 @@ struct WorkoutListView: View {
                     NavigationLink { BarPathHomeView() } label: {
                         Label("轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }
+                    .tourAnchor("training.barPath")
+                    .tourRevealOnRequest("training.scroll.barPath")
                 }
                 weekSummary
                 ForEach(grouped, id: \.0) { day, items in

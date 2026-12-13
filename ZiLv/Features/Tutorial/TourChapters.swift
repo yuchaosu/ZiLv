@@ -14,6 +14,9 @@ extension TourChapter {
         quickStart,
         meal,
         labelScan,
+        // MARK: c3
+        barPath,
+        outdoor,
     ]
 
     static func all(_ c: Context) -> [TourChapter] { registry.compactMap { $0(c) } }

@@ -211,8 +211,9 @@ struct OutdoorMapPanel: View {
 
     var body: some View {
         let style = Binding { MapStyleOption(rawValue: styleRaw) ?? .topo } set: { styleRaw = $0.rawValue }
+        // 引导中不显示自己的位置（不弹定位权限）
         OutdoorMapView(style: style.wrappedValue, planned: planned, track: track, markers: markers,
-                       followsUser: followsUser, fitKey: fitKey, onTap: onTap)
+                       showsUser: !TutorialCenter.isActive, followsUser: followsUser, fitKey: fitKey, onTap: onTap)
             .overlay(alignment: .topTrailing) { MapStyleMenu(style: style).padding(10) }
             .overlay(alignment: .bottomLeading) {
                 if let a = style.wrappedValue.attribution {
