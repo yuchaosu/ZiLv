@@ -25,6 +25,9 @@ extension ExerciseLibrary {
         make("V字起身", .core, .bodyweight, 4.5, [.abs]),
         make("反向卷腹", .core, .bodyweight, 3.5, [.abs]),
         make("仰卧开合", .core, .bodyweight, 3.0, [.abs, .glutes]),
+        make("站姿过头转体", .core, .dumbbell, 3.5, [.obliques, .abs, .shoulders]),
+        make("坐姿收腹举腿", .core, .bodyweight, 3.5, [.abs]),
+        make("船式", .core, .bodyweight, 3.5, [.abs], .time),
     ]
 }
 
@@ -219,6 +222,27 @@ extension ExerciseGuides {
                 "同时抬起上身和双腿，手去摸脚尖",
                 "顶端保持平衡片刻",
                 "慢慢放下，下背不要猛砸地面",
+            ], replacesSteps: true),
+        "站姿过头转体": GuideVariant(base: "俄罗斯转体", summary: "站立双手举哑铃过头，上身左右转动，练腹斜肌和躯干旋转控制",
+            keyPoints: [
+                "双脚与肩同宽站稳，膝盖微屈，双手各握一只哑铃举过头顶",
+                "收紧腹部和臀部，骨盆朝前不动",
+                "上身慢慢转向一侧，手臂保持在头顶",
+                "回到正中再转向另一侧，用轻重量控制速度",
+            ], equipment: "哑铃", cautions: ["腰部不适时减小幅度或改用更轻的重量"], replacesSteps: true),
+        "坐姿收腹举腿": GuideVariant(base: "仰卧举腿", summary: "坐在地上或凳边，上身后仰，双腿屈膝收向胸口再伸出，练下腹",
+            keyPoints: [
+                "坐在地面或长凳边缘，双手撑在身后，上身微微后仰",
+                "双腿并拢抬离地面",
+                "屈膝把膝盖收向胸口，同时上身稍微前靠",
+                "再把腿向前伸出但不落地，重复",
+            ], replacesSteps: true),
+        "船式": GuideVariant(base: "平板支撑", summary: "坐姿后仰、双腿抬起成 V 字并保持，练腹部和髋屈肌的静态力量",
+            keyPoints: [
+                "坐在地上，屈膝，双手扶在大腿后侧",
+                "上身后仰，背部挺直，双脚抬离地面",
+                "能力够就把腿伸直、手臂向前平举，身体成 V 字",
+                "保持规定时间，自然呼吸",
             ], replacesSteps: true),
         "反向卷腹": GuideVariant(base: "仰卧举腿", summary: "把骨盆卷离地面的卷腹，侧重下腹",
             keyPoints: [
