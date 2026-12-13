@@ -17,7 +17,7 @@ enum OpenFoodFacts {
         let code = barcode.filter(\.isNumber)
         var comps = URLComponents(string: "https://world.openfoodfacts.org/api/v2/product/\(code).json")!
         comps.queryItems = [URLQueryItem(name: "fields",
-                                         value: "product_name,product_name_zh,brands,nutriments,serving_quantity")]
+                                         value: "product_name,product_name_zh,brands,nutriments,serving_quantity,ingredients_text,ingredients_text_zh,ingredients_text_en,additives_tags")]
         var req = URLRequest(url: comps.url!)
         req.timeoutInterval = 20
         // Open Food Facts 要求自定义 User-Agent；这里只用通用的应用名，不含个人信息
@@ -68,9 +68,23 @@ enum OpenFoodFacts {
         r.addedSugar = num("added-sugars_100g")
         if let s = p["serving_quantity"] as? Double, s > 0 { r.servingGrams = s }
         else if let s = p["serving_quantity"] as? String, let d = Double(s), d > 0 { r.servingGrams = d }
+        r.ingredientsText = ingredientsText(p)
         for (k, label) in [("proteins_100g", "蛋白质"), ("carbohydrates_100g", "碳水"), ("fat_100g", "脂肪")] where num(k) == nil {
             r.warnings.append("数据库缺少\(label)，请对照包装核对。")
         }
         return r
+    }
+
+    /// 配料表：中文优先，其次通用、英文；都没有但有添加剂编号（additives_tags: "en:e330"）时列出编号。
+    /// 只作为补充来源：表单里已有（包装上拍的）不覆盖，见 SourceCompare.merge
+    static func ingredientsText(_ p: [String: Any]) -> String {
+        for k in ["ingredients_text_zh", "ingredients_text", "ingredients_text_en"] {
+            if let s = (p[k] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { return s }
+        }
+        let tags = (p["additives_tags"] as? [String] ?? []).compactMap { t -> String? in
+            let code = t.split(separator: ":").last.map(String.init) ?? t
+            return code.lowercased().hasPrefix("e") ? code.uppercased() : nil
+        }
+        return tags.isEmpty ? "" : "食品添加剂(" + tags.joined(separator: "、") + ")"
     }
 }

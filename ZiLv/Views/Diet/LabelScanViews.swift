@@ -121,6 +121,7 @@ struct NutritionLabelScanView: View {
                                              : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                     }
                     microSection(r)
+                    ProductIngredientsSections(edit: $edit)
                     if onCompare == nil {
                         // 加条码：随成品保存（下次扫码先找到它），也可查条码数据库对比成分
                         Section {
@@ -251,10 +252,12 @@ struct NutritionLabelScanView: View {
             rawLines = rec.lines
             if rawLines.isEmpty { error = "没有识别到文字，请重新拍摄。"; return }
             let r = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks, rows: rec.rows)
-            let keepName = edit.name, keepBarcode = edit.barcode
+            let keepName = edit.name, keepBarcode = edit.barcode, keepIngredients = edit.ingredientsText
             edit = LabelEdit(r)
             if edit.name.isEmpty { edit.name = keepName }
             if edit.barcode.isEmpty { edit.barcode = keepBarcode }
+            // 同一张照片里也拍到了配料表：一起识别（成分健康度）
+            edit.ingredientsText = IngredientParser.extractSection(lines: rec.lines) ?? keepIngredients
             reading = r
             sources = []
         } catch {
@@ -322,6 +325,8 @@ struct LabelEdit: Equatable {
     var usableAsIngredient = true
     /// 成品切到食材表单时暂存的"按每份标注"（食材表单只显示每 100），切回成品 / 保存时还原
     var hiddenPerServing = false
+    /// 配料表原文（见 ProductHealthViews）
+    var ingredientsText = ""
 
     /// 第一个常用单位（兼容只有一个常用单位时的写法）
     var commonUnit: String {
@@ -342,7 +347,7 @@ struct LabelEdit: Equatable {
     init() {}
 
     init(_ r: LabelReading) {
-        name = r.name; brand = r.brand; barcode = r.barcode
+        name = r.name; brand = r.brand; barcode = r.barcode; ingredientsText = r.ingredientsText
         perServing = r.isPerServing
         liquid = r.isLiquid
         servingGrams = r.servingGrams ?? 0

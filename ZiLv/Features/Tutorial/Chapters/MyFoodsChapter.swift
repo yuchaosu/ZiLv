@@ -55,6 +55,7 @@ extension TourDemo {
         let bar = CustomFood(name: "示例蛋白棒", brand: "示例", per100: Per100(kcal: 380, protein: 33, carbs: 38, fat: 12),
                              sodiumMg: 300, sugar: 4, unit: "根", unitGrams: 60, source: .label)
         bar.kind = .product; bar.labelPerServing = true; bar.usableAsIngredient = false
+        bar.ingredientsText = "配料：大豆分离蛋白、麦芽糖醇、可可液块、乳清蛋白粉、可可粉、食用盐、食品添加剂（单,双甘油脂肪酸酯、三氯蔗糖）"
         let list = [egg, oil, can, bar]
         list.forEach(store.mainContext.insert)
         return list

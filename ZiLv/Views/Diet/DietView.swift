@@ -269,6 +269,7 @@ struct FoodEntryEditView: View {
                 GlycemicRows(ingredients: entry.analysisIngredients)
                 MicroNutrientRows(micros: entry.micros)
             }
+            if kind == .product { EntryProductHealthSection(entry: entry) }
             if !entry.note.isEmpty {
                 Section("备注") { Text(entry.note).font(.footnote) }
             }
@@ -391,6 +392,7 @@ struct EntryDetailDebugScreen: View {
                 var i = Ingredient(name: "示例 燕麦奶", variant: "", amount: 1, unit: "瓶", unitGrams: 258,
                                    per100: Per100(kcal: 60, protein: 1, carbs: 7, fat: 3), source: .label, density: 1.03)
                 i.unitOptions = [FoodUnit(name: "瓶", grams: 258), FoodUnit(name: "杯", grams: 206)]
+                i.ingredientsText = "配料：水、燕麦（≥10%）、低芥酸菜籽油、碳酸钙、磷酸氢二钾、食用盐、维生素D2"
                 e = FoodEntry(date: .now, meal: .breakfast, name: i.name, ingredients: [i], source: .database)
             }
             container.mainContext.insert(e)

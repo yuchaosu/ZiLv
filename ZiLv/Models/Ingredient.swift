@@ -30,6 +30,8 @@ struct Ingredient: Codable, Identifiable, Hashable {
     /// 自建食物（复制自内置或手填）的 GI 与来源说明；nil = 没有（内置食物仍查 GI 表）
     var gi: Double? = nil
     var giReference: String? = nil
+    /// 成品的配料表原文（记录详情页显示成分健康度）；旧记录没有（nil）
+    var ingredientsText: String? = nil
 
     /// 毫升单位
     static let ml = "mL"
@@ -178,6 +180,8 @@ final class CustomFood {
     /// 血糖生成指数；-1 = 没有。giReference：来源（复制内置时为原表名称）
     var giValue: Double = -1
     var giReference: String = ""
+    /// 包装上的配料表原文（拍照识别 / 粘贴 / 条码数据库补充）；nil = 没有。分析结果每次现算，不存
+    var ingredientsText: String? = nil
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,
@@ -347,7 +351,8 @@ final class CustomFood {
     func ingredient(amount: Double = 1) -> Ingredient {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
                    per100: per100, source: source, extras: allMicros, density: liquidDensity,
-                   gi: glycemic?.gi, giReference: glycemic?.reference)
+                   gi: glycemic?.gi, giReference: glycemic?.reference,
+                   ingredientsText: kind == .product ? ingredientsText : nil)
     }
 }
 

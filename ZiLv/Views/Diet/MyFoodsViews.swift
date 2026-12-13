@@ -27,6 +27,7 @@ extension LabelEdit {
         moreMicros = f.moreMicros.mapValues { $0 * k }
         gi = f.giValue >= 0 ? f.giValue : nil
         giReference = f.giReference
+        ingredientsText = f.ingredientsText ?? ""
     }
 
     /// 所有数值乘以 k（未填的保持未填）
@@ -88,6 +89,8 @@ extension LabelEdit {
         f.moreMicros = moreMicros.mapValues { $0 / k }
         f.giValue = gi.map { max($0, 0) } ?? -1
         f.giReference = gi == nil ? "" : giReference
+        let ingr = ingredientsText.trimmingCharacters(in: .whitespacesAndNewlines)
+        f.ingredientsText = ingr.isEmpty ? nil : ingr
         f.kind = kind
     }
 
@@ -357,6 +360,7 @@ struct CustomFoodFormView: View {
                                   unit: unitName, liquidDensity: edit.liquid ? edit.density : nil)
             }
         }
+        ProductIngredientsSections(edit: $edit)
     }
 
     // MARK: 其他来源
@@ -675,6 +679,7 @@ struct CustomFoodRow: View {
                     Text(food.displayName).foregroundStyle(.primary)
                     if showKindTag && food.kind == .product { FoodTag(text: "成品") }
                     if !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
+                    if food.kind == .product { ProductHealthBadge(food: food) }
                 }
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }

@@ -129,6 +129,8 @@ enum SourceCompare {
         if t(e.name) { e.name = s.edit.name }
         if t(e.brand) { e.brand = s.edit.brand }
         if t(e.barcode) { e.barcode = s.edit.barcode }
+        // 配料表：包装上拍的优先；空着时才用其他来源（条码数据库）补上
+        if t(e.ingredientsText) { e.ingredientsText = s.edit.ingredientsText }
         if e.hasNoNutrition {
             e.perServing = s.edit.perServing
             if e.servingGrams <= 0 { e.servingGrams = s.edit.servingGrams }

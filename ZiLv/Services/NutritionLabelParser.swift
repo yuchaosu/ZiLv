@@ -31,6 +31,8 @@ struct LabelReading: Equatable {
     var micros: [Micro: Double] = [:]
     /// 其中按 NRV% / %DV 推算出来的项（标签只印了百分比）
     var microsFromPercent: Set<Micro> = []
+    /// 配料表原文（同一张照片里拍到的，或条码数据库提供的）
+    var ingredientsText = ""
 
     /// 标签按体积标注（每 100 mL / 每份 xx mL）：建成液体食物。per100 / servingGrams 按密度 1 g/mL 换算
     var isLiquid: Bool {
