@@ -1,7 +1,7 @@
 import XCTest
 @testable import ZiLv
 
-/// 使用指南与页面提示的状态（独立的 UserDefaults，不碰真实设置）
+/// 使用指南（引导气泡）：启动询问、章节完成情况、步骤推进（独立的 UserDefaults，不碰真实设置）
 final class TutorialStateTests: XCTestCase {
     var suite: String!
     var defaults: UserDefaults!
@@ -15,86 +15,180 @@ final class TutorialStateTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    func testFirstRunShowsFullTutorial() {
+    private let ctx = TourChapter.Context(watchSupported: true, coachConfigured: false)
+
+    // MARK: 启动时询问
+
+    func testFirstRunOffersTour() {
         let s = TutorialState(defaults: defaults)
         XCTAssertEqual(s.seenVersion, 0)
-        XCTAssertEqual(s.launchAction(), .fullTutorial)
+        XCTAssertEqual(s.launchAction(), .offerTour, "第一次使用先问要不要走引导，不直接开始")
     }
 
-    func testSkipOrFinishMarksSeen() {
+    func testDeclineOrFinishMarksSeen() {
         let s = TutorialState(defaults: defaults)
         s.markSeen()
         XCTAssertEqual(s.seenVersion, TutorialState.contentVersion)
-        XCTAssertEqual(s.launchAction(), .none)
-        // 再次启动仍然不显示
-        XCTAssertEqual(TutorialState(defaults: defaults).launchAction(), .none)
+        XCTAssertEqual(TutorialState(defaults: defaults).launchAction(), .none, "再次启动不再询问")
     }
 
-    func testReplayKeepsSeenState() {
-        let s = TutorialState(defaults: defaults)
-        s.markSeen()
-        // 设置里重看：看完再记一次，仍是当前版本，不会触发新功能
-        s.markSeen()
-        XCTAssertEqual(s.launchAction(), .none)
-        XCTAssertEqual(s.seenVersion, 1)
-    }
-
-    func testVersionBumpShowsWhatsNew() {
+    func testVersionBump() {
         TutorialState(defaults: defaults, contentVersion: 1).markSeen()
         let v3 = TutorialState(defaults: defaults, contentVersion: 3)
         XCTAssertEqual(v3.launchAction(), .whatsNew(versions: [2, 3]))
         v3.markSeen()
         XCTAssertEqual(v3.launchAction(), .none)
-        // 从没看过的人在新版本上仍看完整指南
-        let fresh = UserDefaults(suiteName: suite + "-fresh")!
-        defer { fresh.removePersistentDomain(forName: suite + "-fresh") }
-        XCTAssertEqual(TutorialState(defaults: fresh, contentVersion: 3).launchAction(), .fullTutorial)
+        // 看过旧版分页介绍（版本 1）的人升级后问一次「快速上手」
+        XCTAssertEqual(TourChapter.whatsNew([2]), [TourChapter.quickStartID])
+        XCTAssertTrue(TourChapter.whatsNew([99]).isEmpty)
     }
 
-    func testCurrentContentHasPagesAndWhatsNew() {
-        XCTAssertTrue((5...7).contains(TutorialContent.pages.count))
-        XCTAssertFalse(TutorialContent.whatsNewPages([TutorialState.contentVersion]).isEmpty)
-    }
-
-    func testTipsWaitForTutorialAndShowOnce() {
+    func testChapterDoneAndReset() {
         let s = TutorialState(defaults: defaults)
-        XCTAssertFalse(s.shouldShowTip(.dietAdd), "指南没看过时不弹提示")
+        XCTAssertFalse(s.isDone("meal"))
+        s.markDone("meal")
         s.markSeen()
-        XCTAssertTrue(s.shouldShowTip(.dietAdd))
-        s.markTipSeen(.dietAdd)
-        XCTAssertFalse(s.shouldShowTip(.dietAdd))
-        XCTAssertTrue(s.shouldShowTip(.coachRun))
-    }
-
-    func testTipOrderingOnSameScreen() {
-        let s = TutorialState(defaults: defaults)
-        s.markSeen()
-        XCTAssertFalse(s.shouldShowTip(.quickWorkout), "随时练提示排在训练计划提示之后")
-        s.markTipSeen(.trainingPlan)
-        XCTAssertTrue(s.shouldShowTip(.quickWorkout))
-    }
-
-    func testDisableTipsResetsNothingElse() {
-        let s = TutorialState(defaults: defaults)
-        s.markSeen()
-        s.markTipSeen(.dietAdd)
-        s.disableTips()
-        for t in TipID.allCases { XCTAssertFalse(s.shouldShowTip(t)) }
-        XCTAssertEqual(s.launchAction(), .none, "不再提示不影响指南状态")
-        XCTAssertTrue(s.isTipSeen(.dietAdd))
-        XCTAssertFalse(s.isTipSeen(.coachRun))
-        // 设置里重新显示页面提示
-        s.resetTips()
-        XCTAssertTrue(s.shouldShowTip(.dietAdd))
-        XCTAssertEqual(s.launchAction(), .none)
-    }
-
-    func testResetAll() {
-        let s = TutorialState(defaults: defaults)
-        s.markSeen(); s.markTipSeen(.coachRun); s.disableTips()
+        XCTAssertTrue(s.isDone("meal"))
         s.resetAll()
-        XCTAssertEqual(s.launchAction(), .fullTutorial)
-        XCTAssertFalse(s.tipsDisabled)
-        XCTAssertFalse(s.isTipSeen(.coachRun))
+        XCTAssertFalse(s.isDone("meal"))
+        XCTAssertEqual(s.launchAction(), .offerTour)
+    }
+
+    // MARK: 章节内容
+
+    func testChaptersWellFormed() {
+        let all = TourChapter.all(ctx)
+        XCTAssertEqual(all.first?.id, TourChapter.quickStartID)
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count, "章节 id 不重复")
+        for c in all {
+            XCTAssertFalse(c.steps.isEmpty, c.id)
+            XCTAssertEqual(Set(c.steps.map(\.id)).count, c.steps.count, "\(c.id) 步骤 id 不重复")
+            for s in c.steps {
+                XCTAssertLessThanOrEqual(s.title.count, 15, "\(c.id).\(s.id) 标题太长")
+                XCTAssertLessThanOrEqual(s.detail?.count ?? 0, 15, "\(c.id).\(s.id) 第二行太长")
+                for target in s.retreat.values {
+                    XCTAssertTrue(c.steps.contains { $0.id == target }, "\(c.id).\(s.id) 退回的步骤不存在")
+                }
+            }
+            // 被拦下的保存 / 开始后面紧跟一步退出（取消 / 返回）
+            for (i, s) in c.steps.enumerated() where s.kind == .blocked {
+                guard c.steps.indices.contains(i + 1), case .go = c.steps[i + 1].kind else {
+                    return XCTFail("\(c.id).\(s.id) 后面应引导退出")
+                }
+            }
+        }
+    }
+
+    // MARK: 步骤推进
+
+    private func progress(_ id: String) -> TourProgress { TourProgress(chapter: TourChapter.chapter(id, ctx)!) }
+
+    func testPointsAtTabFirst() {
+        let p = progress("meal")
+        XCTAssertEqual(p.target(currentTab: 0), .tab(2))
+        XCTAssertEqual(p.title(currentTab: 0), "先点「饮食」")
+        XCTAssertTrue(p.passesThrough(currentTab: 0), "标签栏照常可点")
+        XCTAssertEqual(p.target(currentTab: 2), "diet.add")
+        XCTAssertFalse(p.passesThrough(currentTab: 2), "＋ 由引导拦下")
+    }
+
+    func testTapOpensDemoScreenAndBlockedSaveDoesNothing() {
+        var p = progress("labelScan")
+        // 在别的标签点亮洞（其实是标签栏）不算
+        XCTAssertFalse(p.tapTarget(currentTab: 0).advanced)
+        let r = p.tapTarget(currentTab: 2)
+        XCTAssertTrue(r.advanced)
+        XCTAssertEqual(r.action, "diet.openLabelDemo", "＋ 被拦下，改由引导打开示例识别结果")
+        for _ in 0..<20 where p.current?.kind != .blocked { p.advance() }
+        XCTAssertEqual(p.current?.id, "save")
+        XCTAssertFalse(p.tapTarget(currentTab: 2).advanced, "保存被拦下：点了没反应")
+        XCTAssertTrue(p.showsNext(currentTab: 2), "只能点「下一步」")
+        p.advance()
+        XCTAssertEqual(p.current?.id, "cancel")
+        XCTAssertTrue(p.handle(.close("labelScan")))
+        XCTAssertTrue(p.isFinished)
+    }
+
+    func testRetreatWhenSheetClosedEarly() {
+        var p = progress("meal")
+        p.tapTarget(currentTab: 2)
+        XCTAssertEqual(p.current?.id, "pick")
+        // 用户下滑关掉了搜索页：回到 ＋ 重新指
+        XCTAssertTrue(p.handle(.close("foodSearch")))
+        XCTAssertEqual(p.current?.id, "add")
+        p.tapTarget(currentTab: 2)
+        XCTAssertTrue(p.handle(.open("foodAmount")))
+        XCTAssertEqual(p.current?.id, "amount")
+        XCTAssertTrue(p.handle(.close("foodAmount")))
+        XCTAssertEqual(p.current?.id, "pick")
+        XCTAssertFalse(p.handle(.open("settings")), "无关的页面变化不影响")
+    }
+
+    func testDoingNextStepEarlyKeepsUp() {
+        var p = progress(TourChapter.quickStartID)
+        for _ in 0..<20 where p.current?.id != "guide" { p.advance() }
+        // 还在讲「使用指南在这里」时就点了返回
+        XCTAssertTrue(p.handle(.close("settings")))
+        XCTAssertEqual(p.current?.id, "close")
+    }
+
+    func testMissingAnchor() {
+        var p = progress(TourChapter.quickStartID)
+        XCTAssertTrue(p.anchorMissing(), "说明步骤找不到控件就跳过")
+        XCTAssertEqual(p.current?.id, "dietAdd")
+        for _ in 0..<20 where p.current?.id != "settings" { p.advance() }
+        XCTAssertFalse(p.anchorMissing(), "要用户去点的步骤保留")
+    }
+
+    // MARK: 询问与开始
+
+    @MainActor
+    func testOfferThenStartOrDecline() {
+        let c = TutorialCenter()
+        c.state = TutorialState(defaults: defaults)
+        c.onLaunch()
+        XCTAssertEqual(c.phase, .offer([TourChapter.quickStartID]))
+        XCTAssertFalse(TutorialCenter.isActive)
+        c.declineOffer()
+        XCTAssertEqual(c.phase, .idle)
+        XCTAssertEqual(c.state.launchAction(), .none, "跳过算看过")
+        c.onLaunch()
+        XCTAssertEqual(c.phase, .idle, "跳过后再启动不再询问")
+    }
+
+    @MainActor
+    func testRunChapterToEndMarksDone() {
+        let c = TutorialCenter()
+        c.state = TutorialState(defaults: defaults)
+        c.startChapter("labelScan")
+        XCTAssertEqual(c.progress?.current?.id, "add")
+        c.tabChanged(2)
+        c.tapTarget()
+        XCTAssertEqual(c.request?.action, "diet.openLabelDemo")
+        for _ in 0..<20 where c.progress?.current?.kind != .go(.close("labelScan")) { c.next() }
+        XCTAssertEqual(c.progress?.current?.id, "cancel")
+        c.screen("labelScan", open: false)
+        XCTAssertNil(c.progress)
+        XCTAssertTrue(c.state.isDone("labelScan"))
+        XCTAssertEqual(c.state.seenVersion, TutorialState.contentVersion)
+    }
+
+    @MainActor
+    func testExitDoesNotMarkChapterDone() {
+        let c = TutorialCenter()
+        c.state = TutorialState(defaults: defaults)
+        c.startChapter("meal")
+        c.finish()
+        XCTAssertFalse(c.state.isDone("meal"))
+        XCTAssertNil(c.request)
+    }
+
+    func testDemoLabelReadingHasMisreads() {
+        let r = TourDemo.labelReading
+        XCTAssertTrue(r.name.contains("示例"))
+        XCTAssertFalse(r.found.contains("energy"), "能量没读到")
+        XCTAssertEqual(r.per100.fat, 89)
+        XCTAssertGreaterThanOrEqual(r.warnings.count, 2)
+        XCTAssertNil(LabelEdit(r).kcal)
     }
 }

@@ -17,6 +17,8 @@ targets:
     platform: iOS
     sources:
       - path: ZiLv
+        excludes:
+          - "**/*.md"
       - path: Shared
     dependencies:
       - target: ZiLvWatch

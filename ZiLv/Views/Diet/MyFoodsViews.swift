@@ -487,6 +487,8 @@ struct CustomFoodFormView: View {
     }
 
     private func save() {
+        // 使用指南进行中只演示，不保存
+        guard !TutorialCenter.isActive else { return }
         edit.prepare(for: currentKind)
         let food: CustomFood
         if let e = existing {

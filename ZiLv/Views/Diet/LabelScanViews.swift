@@ -24,6 +24,7 @@ struct NutritionLabelScanView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     if let image {
@@ -53,6 +54,7 @@ struct NutritionLabelScanView: View {
                         } header: {
                             Text("请先核对这 \(r.warnings.count) 项")
                         }
+                        .tourAnchor("label.warnings")
                     }
                     Section {
                         TextField("名称（如：全麦苏打饼干）", text: $edit.name)
@@ -84,10 +86,14 @@ struct NutritionLabelScanView: View {
                     }
                     Section {
                         EditValueRow(title: "能量", value: $edit.kJ, unit: "kJ", decimals: 0)
+                            .id("label.energy")
                         EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0,
                                      note: r.energyEstimated ? "按三大营养素推算" : nil)
+                            .tourAnchor("label.kcal")
                         EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g")
                         EditValueRow(title: "脂肪", value: $edit.fat, unit: "g")
+                            .id("label.fat")
+                            .tourAnchor("label.fat")
                         EditValueRow(title: "　饱和脂肪", value: $edit.saturatedFat, unit: "g")
                         EditValueRow(title: "　反式脂肪", value: $edit.transFat, unit: "g")
                         EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0)
@@ -105,6 +111,8 @@ struct NutritionLabelScanView: View {
                     Section {
                         Button("保存为我的成品") { askUsable = true }
                             .disabled(!edit.canSave)
+                            .id("label.save")
+                            .tourAnchor("label.save")
                     } footer: {
                         if edit.name.trimmingCharacters(in: .whitespaces).isEmpty { Text("填上名称才能保存。") }
                     }
@@ -114,10 +122,15 @@ struct NutritionLabelScanView: View {
                     }
                 }
             }
+            // 使用指南：滚到要讲的那一行
+            .onTourRequest("label.scroll.fat") { withAnimation { proxy.scrollTo("label.fat", anchor: .center) } }
+            .onTourRequest("label.scroll.energy") { withAnimation { proxy.scrollTo("label.energy", anchor: .center) } }
+            .onTourRequest("label.scroll.save") { withAnimation { proxy.scrollTo("label.save", anchor: .center) } }
+            }
             .keyboardDoneButton()
             .navigationTitle("营养成分表")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("label.cancel") } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
             .onChange(of: pickerItem) { _, item in
                 Task {
@@ -137,6 +150,7 @@ struct NutritionLabelScanView: View {
                 if let r = reading { save(r) }
             }
         }
+        .tourScreen("labelScan")
     }
 
     private var servingVolume: Binding<Double> {
@@ -162,6 +176,8 @@ struct NutritionLabelScanView: View {
     }
 
     private func save(_ r: LabelReading) {
+        // 使用指南进行中只演示（示例识别结果），不保存
+        guard !TutorialCenter.isActive else { return }
         // 液体：每 100 mL / 每份毫升按密度 1 存（每 100 g / 克数），记录时按毫升
         let food = edit.makeFood(kind: .product, source: r.source)
         context.insert(food)

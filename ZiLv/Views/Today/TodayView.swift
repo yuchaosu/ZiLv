@@ -77,6 +77,7 @@ struct TodayView: View {
                         HStack(spacing: 20) {
                             ZStack {
                                 BudgetRing(target: targets.calories, exercise: countsExercise ? burned : 0, intake: intake.calories)
+                                    .tourAnchor("today.ring")
                                 VStack(spacing: 2) {
                                     Text(remaining >= 0 ? "还可以吃" : "已超出").font(.caption).foregroundStyle(.secondary)
                                     Text("\(Int(abs(remaining)))").font(.title.bold().monospacedDigit())

@@ -5,6 +5,8 @@ import SwiftData
 @MainActor
 enum RecordStore {
     static func addFood(_ entry: FoodEntry, context: ModelContext, health: HealthKitManager) {
+        // 使用指南进行中只演示，什么都不记录（保险：页面上的保存按钮已经拦下）
+        guard !TutorialCenter.isActive else { return }
         context.insert(entry)
         Task { @MainActor in
             // 限时进食：窗口外记录给出温和提醒（仍然记录）
@@ -28,6 +30,7 @@ enum RecordStore {
     }
 
     static func addWorkout(_ record: WorkoutRecord, exercise: Exercise?, context: ModelContext, health: HealthKitManager) {
+        guard !TutorialCenter.isActive else { return }
         context.insert(record)
         // 已有对应的「健康」体能训练（实时记录或 Apple Watch 记录）时不重复写入
         guard health.autoSync, !record.importedFromHealth, record.healthWorkoutID == nil else { return }
@@ -50,6 +53,7 @@ enum RecordStore {
     }
 
     static func addWeight(_ kg: Double, date: Date, profile: UserProfile, context: ModelContext, health: HealthKitManager) {
+        guard !TutorialCenter.isActive else { return }
         let record = WeightRecord(date: date, weightKg: kg)
         context.insert(record)
         if Calendar.current.isDateInToday(date) { profile.weightKg = kg }

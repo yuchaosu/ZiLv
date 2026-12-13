@@ -3,6 +3,8 @@ import SwiftData
 
 enum AddFoodMode: String, Identifiable {
     case search, photo, recipe, label, barcode, restaurant, manual
+    /// 使用指南：示例营养成分表识别结果（不拍照、不保存）
+    case labelDemo
     var id: String { rawValue }
 }
 
@@ -132,9 +134,12 @@ struct DietView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .coachMark(.dietAdd)
+                .tourAnchor("diet.add")
             }
             .navigationDestination(isPresented: $showMyFoods) { MyFoodsView() }
+            // 使用指南让这一页打开某个记录方式
+            .onTourRequest("diet.openSearch") { meal = MealType.suggested(); self.mode = .search }
+            .onTourRequest("diet.openLabelDemo") { self.mode = .labelDemo }
             .sheet(item: $amountToLog) { p in
                 FoodAmountView(ingredient: p.ingredient, meal: meal, date: p.date)
                     .presentationDetents([.medium, .large])
@@ -148,6 +153,7 @@ struct DietView: View {
                 case .photo: PhotoFoodView(meal: meal, date: logDate)
                 case .recipe: RecipeListView(meal: meal, date: logDate)
                 case .label: NutritionLabelScanView { food in addCustom(food, logDate) }
+                case .labelDemo: NutritionLabelScanView(onSave: { _ in }, debugReading: TourDemo.labelReading)
                 case .barcode: BarcodeLookupView { food in addCustom(food, logDate) }
                 case .restaurant: RestaurantListView(meal: meal, date: logDate)
                 case .manual: ManualFoodView(meal: meal, date: logDate)

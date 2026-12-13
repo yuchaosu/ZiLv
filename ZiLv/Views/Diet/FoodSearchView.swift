@@ -10,6 +10,7 @@ struct FoodSearchView: View {
 
     var body: some View {
         FoodPickerView(dismissOnPick: false, use: .meal) { picked = $0 }
+            .tourScreen("foodSearch")
             .sheet(item: $picked, onDismiss: { if saved { dismiss() } }) { i in
                 FoodAmountView(ingredient: i, meal: meal, date: date) { saved = true }
                     .presentationDetents([.medium, .large])
@@ -34,6 +35,7 @@ struct FoodAmountView: View {
                     ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
                 Section { IngredientRow(item: $ingredient) }
+                    .tourAnchor("foodAmount.amount")
                 Section {
                     LabeledContent("热量", value: "\(Int(ingredient.nutrition.calories)) 千卡")
                     NutritionLine(n: ingredient.nutrition)
@@ -47,18 +49,22 @@ struct FoodAmountView: View {
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } .tourAnchor("foodAmount.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        guard let entry = FoodEntry.logging(ingredient, date: date, meal: meal) else { return }
+                        // 使用指南进行中只演示，不记录
+                        guard !TutorialCenter.isActive,
+                              let entry = FoodEntry.logging(ingredient, date: date, meal: meal) else { return }
                         RecordStore.addFood(entry, context: context, health: health)
                         onSaved()
                         dismiss()
                     }
                     .disabled(!ingredient.hasAmount)
+                    .tourAnchor("foodAmount.save")
                 }
             }
         }
+        .tourScreen("foodAmount")
     }
 }
 

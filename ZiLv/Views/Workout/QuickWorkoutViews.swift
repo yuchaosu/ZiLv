@@ -16,6 +16,8 @@ struct QuickStartSheet: View {
                                 pinned: QuickWorkout.recentExercises(sessions), pickTitle: "随时练 · 选动作")
                 .navigationDestination(item: $picked) { e in
                     QuickSetupView(exercise: e, sessions: sessions) { ex, n in
+                        // 使用指南进行中只演示，不开始训练
+                        guard !TutorialCenter.isActive else { return }
                         let s = QuickWorkout.makeSession(exercise: ex, sets: n)
                         context.insert(s)
                         onStart(s)

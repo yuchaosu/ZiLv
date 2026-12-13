@@ -1,0 +1,86 @@
+# 使用指南（引导气泡）
+
+在真实页面上一步步指着控件讲。**只演示，绝不产生数据**：保存 / 开始之类的按钮在引导中被拦下，示例数据从不保存，不联网、不弹权限。
+
+## 文件
+
+| 文件 | 内容 |
+|---|---|
+| `TutorialState.swift` | 「看过」版本与章节 ✓（UserDefaults）、`TourStep` / `TourChapter` / `TourProgress`（纯数据，有单元测试）、`TutorialCenter`（共享状态） |
+| `TourViews.swift` | 页面接入的修饰符、浮层窗口（亮洞、气泡、点击区域）、启动询问、示例页、设置里的章节列表 |
+| `TourChapters.swift` | 章节目录 `registry`、通用常量 |
+| `Chapters/*.swift` | 每章一个文件（步骤 + 这一章用的示例数据） |
+
+## 运行方式
+
+- 引导画在一个单独的透明窗口里（`TourWindow`），盖住标签栏、导航栏和弹出页。
+- 窗口只拦下气泡、压暗处和「被拦下的亮洞」；其余触摸交给 App（`TourHitRegion`）。
+- 第一次使用（及指南版本升级）先问「要不要跟着引导走一遍」，选「开始引导」才走「快速上手」；设置 → 使用指南 列出全部章节（已学打 ✓，可重看任意一章）。
+- 不在这一步的标签时，先指向标签栏「先点「饮食」」。
+
+## 步骤类型（`TourStep.Kind`）
+
+| 类型 | 点亮洞 | 气泡按钮 | 用在 |
+|---|---|---|---|
+| `.tap(action?)` | 引导拦下，不触发控件；进入下一步，并让页面执行 `action`（如打开示例识别结果） | 跳过这步 | 会产生数据的入口（＋、随时练、开始训练…） |
+| `.go(event)` | 交给真实控件；页面变成 `event` 后进入下一步 | 跳过这步 | 只换页面的控件：标签栏、进入设置、取消、‹ 返回、关闭 |
+| `.blocked` | 没反应 | 下一步 | 保存 / 记录 / 开始 / 完成 / 下载 / 同意… **后面必须紧跟一步 `.go(.close(...))` 引导退出**（单元测试会检查） |
+| `.info` | 进入下一步 | 下一步 | 说明；`anchor: nil` 时居中显示；找不到控件时自动跳过 |
+
+其他参数：`tab`（这一步在哪个标签）、`onEnter`（进入这一步时让页面做的事，如滚到某一行）、`retreat`（页面提前关了退回哪一步，如用户下滑关掉了弹出页）。用户提前做了下一步要的操作（如在说明步骤就点了返回）会自动跟上。
+
+文字：每行最多 15 个字，一句指令，不写功能清单（单元测试检查长度）。
+
+## 加一章
+
+1. 在 `Chapters/` 新建 `XxxChapter.swift`：
+   ```swift
+   extension TourChapter {
+       static func xxx(_ c: Context) -> TourChapter? {   // 当前环境不适用返回 nil（不显示这一章）
+           TourChapter(id: "xxx", title: "章节名", symbol: "sf.symbol", steps: [
+               TourStep("open", tab: 3, anchor: "training.quick", "点「随时练」", nil, .tap("training.openQuick")),
+               TourStep("pick", anchor: "exercise.first", "选一个动作", nil, .go(.open("quickSetup")),
+                        retreat: [.close("quickStart"): "open"]),
+               TourStep("start", anchor: "quick.start", "这里开始训练", "引导中先不开始", .blocked),
+               TourStep("back", anchor: .navBack, "点这里返回", "也可从左边缘向右滑", .go(.close("quickSetup"))),
+           ])
+       }
+   }
+   ```
+2. 把 `xxx` 加进 `TourChapters.swift` 的 `registry`（顺序 = 列表顺序）。
+3. 在相关页面上接入：
+   - `.tourAnchor("id")`：要指的控件（工具栏按钮、列表行都可以；`nil` 不登记，可用来只给第一行登记）
+   - `.tourScreen("name")`：页面打开 / 关闭时发 `.open("name")` / `.close("name")`（放在弹出页最外层，或推入的页面上；不要放在会被推走的根页面上，否则推入时会发 close）
+   - `.onTourRequest("action") { ... }`：响应 `.tap(action)` / `onEnter`（打开页面、`proxy.scrollTo`、换成示例数据）
+   - 标签栏按钮用 `.tab(i)`、最上层导航栏的返回按钮用 `.navBack`，不用登记。
+4. **保险**：这一章经过的每个保存 / 开始的实际动作开头加 `guard !TutorialCenter.isActive else { return }`。
+5. 示例数据：写在这一章的文件里（`enum TourDemo` 的扩展），名字带「示例」，不出现真实品牌；只通过 `.tap(action)` 交给页面显示，从不 `context.insert`。
+6. 单元测试 `TutorialStateTests.testChaptersWellFormed` 自动检查新章节；在 `ZiLvUITests/TourUITests` 里走一遍并断言 `tour-data-probe` 的条数不变。
+
+## 已定义的控件 id
+
+| id | 位置 |
+|---|---|
+| `today.ring` | 首页预算圆环 |
+| `diet.add` | 饮食页右上角 ＋ |
+| `food.first` | 选择食材页「食物库」第一行 |
+| `foodSearch.cancel` | 选择食材页「取消」 |
+| `foodAmount.amount` / `.save` / `.cancel` | 记录单个食物页：单位数量行 / 保存 / 取消 |
+| `label.warnings` / `.kcal` / `.fat` / `.save` / `.cancel` | 营养成分表识别结果：核对提示 / 热量 / 脂肪 / 保存为我的成品 / 取消 |
+| `training.segment` | 训练页「记录｜计划」切换 |
+| `training.quick` | 训练页「随时练」 |
+| `coach.run` | 我的 → 智能分析按钮 |
+| `profile.settings` | 我的 → 设置 |
+| `settings.guide` | 设置 → 使用指南 |
+| `demo.close` | 引导自带示例弹出页的「关闭」 |
+| `.tab(0…4)` / `.navBack` | 标签栏按钮 / 最上层返回按钮（自动查找） |
+
+页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
+
+## 调试
+
+- `-debugScreen touroffer`：显示启动询问
+- `-debugScreen tour -debugTourChapter <id> -debugTourStep N`：直接从某章第 N 步开始（配 `-startTab N`）
+- `-resetTutorial YES`：回到从没看过；`-skipTutorial YES`（以及 `-seedDemo` / `-resetData`）：不询问
+- `-tourDataProbe YES`：界面测试读各类记录条数

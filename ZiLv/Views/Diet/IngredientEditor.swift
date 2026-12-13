@@ -205,6 +205,7 @@ struct FoodPickerView: View {
                             row(f.name, detail: f.hasVariants ? f.variants.map(\.label).joined(separator: " / ") : f.servingText,
                                 kcal: f.kcal, liquidDensity: f.density, builtInTag: copies.byName[f.name] != nil)
                         }
+                        .tourAnchor(f.id == builtIns.first?.id ? "food.first" : nil)
                         .builtInFoodEditActions(f) { t in
                             // 已经复制过这一条：直接编辑那份副本
                             if let c = customFoods.first(where: { $0.basedOnBuiltInKey == t.id }) { editing = c } else { builtInEdit = t }
@@ -215,7 +216,7 @@ struct FoodPickerView: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "鸡蛋、鸡腿、米饭…")
             .navigationTitle("选择食材")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("foodSearch.cancel") } }
             .sheet(isPresented: $showLabel) { NutritionLabelScanView { pick($0.ingredient(for: use)) } }
             .sheet(isPresented: $showBarcode) { BarcodeLookupView { pick($0.ingredient(for: use)) } }
             .sheet(item: $manualKind) { k in CustomFoodFormView(initialName: query, kind: k) { pick($0.ingredient(for: use)) } }

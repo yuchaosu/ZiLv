@@ -27,6 +27,7 @@ struct ProfileView: View {
         let body = profile.body
         let targets = CalorieCalculator.targets(for: profile)
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
                     HStack {
@@ -99,7 +100,12 @@ struct ProfileView: View {
                         Label("设置", systemImage: "gearshape")
                     }
                     .accessibilityIdentifier("settings-link")
+                    .tourAnchor("profile.settings")
+                    .id("profile.settings")
                 }
+            }
+            // 使用指南：滚到「设置」
+            .onTourRequest("profile.scroll.settings") { withAnimation { proxy.scrollTo("profile.settings", anchor: .center) } }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)

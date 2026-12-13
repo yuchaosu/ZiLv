@@ -120,10 +120,10 @@ struct MainTabView: View {
             Tab("我的", systemImage: "person.crop.circle", value: 4) { ProfileView(profile: profile) }
         }
         .watchSyncPrompt()
-        // 第一次使用：建好资料后显示使用指南；指南内容有新版本时显示新功能
-        .modifier(TutorialLaunchModifier())
         // 限时进食：窗口外记录饮食时的温和提醒
         .modifier(DietNoticeOverlay())
+        // 第一次使用：建好资料后问要不要走引导气泡（盖住标签栏和导航栏）；指南内容有新版本时只走新步骤
+        .modifier(TourHost(tab: $tab))
         // 在其他 App（AllTrails、两步路、Strava…）里分享 / 用「紫律」打开路线文件
         .onOpenURL { url in
             Task {
@@ -247,10 +247,10 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|tutorial|whatsnew`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
-    @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
+    @State private var screen = UserDefaults.standard.string(forKey: "debugScreen").flatMap { TutorialCenter.debugTourScreens.contains($0) ? nil : $0 }
     @Query private var sessions: [WorkoutSession]
     @Query(sort: \OutdoorRoute.createdAt, order: .reverse) private var outdoorRoutes: [OutdoorRoute]
     @Query private var recipes: [Recipe]
@@ -508,12 +508,6 @@ private struct DebugScreen: ViewModifier {
                 }
             case "settings":
                 NavigationStack { SettingsView(profile: profile) }
-            case "tutorial":
-                // 使用指南（不改变「看过」状态）；-debugTutorialPage N 直接翻到第 N 页（从 0 开始）
-                TutorialView(pages: TutorialContent.pages,
-                             initialIndex: UserDefaults.standard.integer(forKey: "debugTutorialPage")) { screen = nil }
-            case "whatsnew":
-                TutorialView(pages: TutorialContent.whatsNewPages([TutorialState.contentVersion]), header: "新功能", finishTitle: "知道了") { screen = nil }
             case "notifications":
                 NavigationStack { NotificationSettingsView(profile: profile) }
             case "copyright":

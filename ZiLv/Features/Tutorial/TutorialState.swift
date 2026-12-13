@@ -1,20 +1,17 @@
 import Foundation
 import Observation
+import WatchConnectivity
 
-/// 使用指南（首次使用的教学）与页面提示的状态，全部存在 UserDefaults：
+/// 使用指南（引导气泡）的状态，存在 UserDefaults：
 /// - `tutorialSeenVersion`：看过（或跳过）的指南内容版本，0 = 从没看过
-/// - `tip.<id>.seen`：某个页面提示已经显示过
-/// - `tipsDisabled`：点过「不再提示」，之后不再显示任何页面提示（不影响指南）
 ///
-/// 以后指南内容有更新时把 `contentVersion` 加 1，并在 `TutorialContent.whatsNew` 里写上新版本的内容：
-/// 看过旧版本的人下次打开时只看「新功能」，没看过的人看完整指南。
+/// 以后指南内容有更新时把 `contentVersion` 加 1，并在 `TourStep.whatsNew` 里写上新版本要走的步骤：
+/// 看过旧版本的人下次打开时只走新步骤，没看过的人走完整引导。
 struct TutorialState {
-    /// 当前指南内容版本
-    static let contentVersion = 1
+    /// 当前指南内容版本。1 = 分页介绍（已换成引导气泡），2 = 引导气泡
+    static let contentVersion = 2
 
     static let seenVersionKey = "tutorialSeenVersion"
-    static let tipsDisabledKey = "tipsDisabled"
-    static func tipKey(_ tip: TipID) -> String { "tip.\(tip.rawValue).seen" }
 
     let defaults: UserDefaults
     var contentVersion: Int
@@ -24,12 +21,12 @@ struct TutorialState {
         self.contentVersion = contentVersion
     }
 
-    /// 启动时该显示什么
+    /// 启动时该显示什么（都会先问一句要不要走引导，选了「开始引导」才开始）
     enum LaunchAction: Equatable {
         case none
-        /// 完整指南
-        case fullTutorial
-        /// 只显示这些版本的新功能（看过旧版本的指南）
+        /// 完整引导
+        case offerTour
+        /// 只走这些版本的新步骤（看过旧版本的指南）
         case whatsNew(versions: [Int])
     }
 
@@ -37,176 +34,382 @@ struct TutorialState {
 
     func launchAction() -> LaunchAction {
         let seen = seenVersion
-        if seen <= 0 { return .fullTutorial }
+        if seen <= 0 { return .offerTour }
         if seen < contentVersion { return .whatsNew(versions: Array((seen + 1)...contentVersion)) }
         return .none
     }
 
-    /// 看完或跳过：都算看过当前版本
+    /// 走完、跳过或退出：都算看过当前版本
     func markSeen() { defaults.set(contentVersion, forKey: Self.seenVersionKey) }
 
-    // MARK: 页面提示
+    // MARK: 章节完成情况（使用指南列表里打 ✓）
 
-    var tipsDisabled: Bool { defaults.bool(forKey: Self.tipsDisabledKey) }
+    static func chapterKey(_ id: String) -> String { "tour.done.\(id)" }
+    func isDone(_ chapter: String) -> Bool { defaults.bool(forKey: Self.chapterKey(chapter)) }
+    func markDone(_ chapter: String) { defaults.set(true, forKey: Self.chapterKey(chapter)) }
 
-    func isTipSeen(_ tip: TipID) -> Bool { defaults.bool(forKey: Self.tipKey(tip)) }
+    /// 调试：回到从没看过
+    func resetAll() {
+        defaults.removeObject(forKey: Self.seenVersionKey)
+        for c in TourChapter.allIDs { defaults.removeObject(forKey: Self.chapterKey(c)) }
+    }
+}
 
-    /// 这个提示现在能不能显示：没关掉提示、指南已看过、自己没显示过、排在它前面的提示已显示过
-    func shouldShowTip(_ tip: TipID) -> Bool {
-        guard !tipsDisabled, seenVersion > 0, !isTipSeen(tip) else { return false }
-        if let before = tip.after, !isTipSeen(before) { return false }
+
+// MARK: - 引导步骤
+
+/// 引导要指向的控件。在控件上加 `.tourAnchor("diet.add")` 登记位置；标签栏按钮和导航栏返回按钮由 `BarLocator` 找
+struct TourAnchor: Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
+    let id: String
+    init(_ id: String) { self.id = id }
+    init(stringLiteral value: String) { id = value }
+    static func tab(_ i: Int) -> TourAnchor { TourAnchor("tab.\(i)") }
+    /// 当前最上层页面导航栏左上角的返回按钮
+    static let navBack = TourAnchor("nav.back")
+    var tabIndex: Int? { id.hasPrefix("tab.") ? Int(id.dropFirst(4)) : nil }
+    var description: String { id }
+}
+
+/// 页面变化（打开 / 关闭某个页面、切标签），由页面上的 `.tourScreen(...)` 报告。只换页面，不产生数据
+struct TourEvent: Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
+    let id: String
+    init(_ id: String) { self.id = id }
+    init(stringLiteral value: String) { id = value }
+    static func open(_ screen: String) -> TourEvent { TourEvent(screen + ".open") }
+    static func close(_ screen: String) -> TourEvent { TourEvent(screen + ".close") }
+    static func tab(_ i: Int) -> TourEvent { TourEvent("tab.\(i)") }
+    var description: String { id }
+}
+
+/// 引导让页面做的事（打开某个页面、滚到某一行、换成演示数据），页面用 `.onTourRequest(...)` 响应
+struct TourAction: Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
+    let id: String
+    init(_ id: String) { self.id = id }
+    init(stringLiteral value: String) { id = value }
+    var description: String { id }
+}
+
+/// 引导的一步：一句话指令，指向真实控件。
+///
+/// 引导只是演示，绝不产生数据：
+/// - `.tap`：点亮洞由引导拦下，不触发控件；可以顺带让页面打开某个页面（如打开演示的识别结果）
+/// - `.go`：只换页面的控件（标签栏、进入设置、取消、返回、关闭）照常生效，页面换过来后进入下一步
+/// - `.blocked`：保存 / 开始之类的按钮：点了没反应，气泡里只有「下一步」，接着引导用户退出
+/// - `.info`：说明，点「下一步」
+struct TourStep: Equatable, Identifiable {
+    enum Kind: Equatable {
+        case tap(TourAction?)
+        case go(TourEvent)
+        case blocked
+        case info
+    }
+
+    let id: String
+    /// 这一步在哪个标签；不在这个标签时先指向标签栏
+    var tab: Int?
+    /// nil = 居中显示
+    var anchor: TourAnchor?
+    let title: String
+    var detail: String?
+    var kind: Kind
+    /// 进入这一步时让页面做的事（如滚到这一行）
+    var onEnter: TourAction?
+    /// 页面提前关了（如用户下滑关掉了弹出页）：回到哪一步重新指
+    var retreat: [TourEvent: String] = [:]
+
+    init(_ id: String, tab: Int? = nil, anchor: TourAnchor? = nil, _ title: String, _ detail: String? = nil,
+         _ kind: Kind = .info, onEnter: TourAction? = nil, retreat: [TourEvent: String] = [:]) {
+        self.id = id; self.tab = tab; self.anchor = anchor; self.title = title; self.detail = detail
+        self.kind = kind; self.onEnter = onEnter; self.retreat = retreat
+    }
+
+    /// 点亮洞时交给真实控件
+    var passesThrough: Bool { if case .go = kind { true } else { false } }
+    /// 气泡显示「下一步」（否则显示「跳过这步」，等用户去点）
+    var showsNext: Bool { kind == .info || kind == .blocked }
+}
+
+/// 使用指南的一章
+struct TourChapter: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let symbol: String
+    let steps: [TourStep]
+}
+
+/// 引导进行到哪一步（纯数据，便于测试）
+struct TourProgress: Equatable {
+    var chapter: String
+    var steps: [TourStep]
+    var index = 0
+
+    init(chapter: TourChapter, index: Int = 0) {
+        self.chapter = chapter.id
+        self.steps = chapter.steps
+        self.index = index
+    }
+
+    var current: TourStep? { steps.indices.contains(index) ? steps[index] : nil }
+    var isFinished: Bool { index >= steps.count }
+    var isLast: Bool { index == steps.count - 1 }
+    /// 「2/7」
+    var counter: String { "\(min(index + 1, steps.count))/\(steps.count)" }
+
+    /// 当前要先切到的标签（nil = 已在正确的标签）
+    func pendingTab(currentTab: Int) -> Int? {
+        guard let t = current?.tab, t != currentTab else { return nil }
+        return t
+    }
+
+    /// 现在该指向的控件：不在这一步的标签时先指向标签栏
+    func target(currentTab: Int) -> TourAnchor? {
+        if let t = pendingTab(currentTab: currentTab) { return .tab(t) }
+        return current?.anchor
+    }
+
+    /// 点亮洞时是否交给真实控件（切标签、换页面）；否则由引导拦下
+    func passesThrough(currentTab: Int) -> Bool {
+        pendingTab(currentTab: currentTab) != nil || (current?.passesThrough ?? false)
+    }
+
+    func showsNext(currentTab: Int) -> Bool {
+        pendingTab(currentTab: currentTab) == nil && (current?.showsNext ?? false)
+    }
+
+    /// 气泡标题：要先切标签时是「先点「训练」」
+    func title(currentTab: Int) -> String {
+        if let t = pendingTab(currentTab: currentTab) { return "先点「\(TourChapter.tabNames[t])」" }
+        return current?.title ?? ""
+    }
+
+    func detail(currentTab: Int) -> String? {
+        if pendingTab(currentTab: currentTab) != nil { return current?.title }
+        return current?.detail
+    }
+
+    /// 点了被引导拦下的亮洞。返回要让页面做的事
+    mutating func tapTarget(currentTab: Int) -> (advanced: Bool, action: TourAction?) {
+        guard !passesThrough(currentTab: currentTab), let s = current else { return (false, nil) }
+        switch s.kind {
+        case .tap(let a): index += 1; return (true, a)
+        case .info: index += 1; return (true, nil)
+        case .blocked, .go: return (false, nil)   // 保存 / 开始：点了没反应
+        }
+    }
+
+    /// 页面变化：是这一步要的就进入下一步；用户提前做了下一步要的也跟上；页面提前关了就退回去重新指
+    @discardableResult
+    mutating func handle(_ event: TourEvent) -> Bool {
+        guard let s = current else { return false }
+        if s.kind == .go(event) { index += 1; return true }
+        if steps.indices.contains(index + 1), steps[index + 1].kind == .go(event) { index += 2; return true }
+        if let back = s.retreat[event], let i = steps.firstIndex(where: { $0.id == back }) { index = i; return true }
+        return false
+    }
+
+    /// 「下一步」/「跳过这步」
+    @discardableResult
+    mutating func advance() -> Bool {
+        guard !isFinished else { return false }
+        index += 1
         return true
     }
 
-    func markTipSeen(_ tip: TipID) { defaults.set(true, forKey: Self.tipKey(tip)) }
-
-    /// 「不再提示」：只关掉页面提示，指南状态不变
-    func disableTips() { defaults.set(true, forKey: Self.tipsDisabledKey) }
-
-    /// 设置里「重新显示页面提示」
-    func resetTips() {
-        defaults.removeObject(forKey: Self.tipsDisabledKey)
-        for t in TipID.allCases { defaults.removeObject(forKey: Self.tipKey(t)) }
-    }
-
-    /// 调试：指南和提示都回到从没看过
-    func resetAll() {
-        defaults.removeObject(forKey: Self.seenVersionKey)
-        resetTips()
+    /// 一直找不到要指向的控件：说明步骤跳过；其他步骤保留（显示不挡操作的小气泡）
+    @discardableResult
+    mutating func anchorMissing() -> Bool {
+        guard let s = current, s.kind == .info, s.anchor != nil else { return false }
+        index += 1
+        return true
     }
 }
 
-/// 页面提示（第一次进入某些页面时在按钮旁边弹出的小气泡）
-enum TipID: String, CaseIterable, Identifiable {
-    case dietAdd, trainingPlan, quickWorkout, coachRun
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .dietAdd: "从这里记饮食"
-        case .trainingPlan: "训练计划在这里"
-        case .quickWorkout: "随时练"
-        case .coachRun: "智能分析"
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .dietAdd: "搜索食物库、扫条码、拍营养成分表、自制菜谱都在 ＋ 里。数量由你自己填。"
-        case .trainingPlan: "切到「计划」看滚动计划：今天休息、跳过、换成别的，出差时也能临时调整。"
-        case .quickWorkout: "不在计划里？练一两个动作几组就走，照常记进历史，不打乱计划。"
-        case .coachRun: "点一下分析最近的饮食和训练，结果显示在各页面原有的建议里。"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .dietAdd: "plus.circle"
-        case .trainingPlan: "calendar.badge.clock"
-        case .quickWorkout: "bolt.fill"
-        case .coachRun: "sparkles"
-        }
-    }
-
-    /// 同一页有多个提示时，等前一个显示过再显示这个
-    var after: TipID? {
-        switch self {
-        case .quickWorkout: .trainingPlan
-        default: nil
-        }
-    }
+/// 页面请求：引导让某个页面做某件事（打开、滚动、换成演示数据）
+struct TourRequest: Equatable {
+    let id = UUID()
+    let action: TourAction
 }
 
-/// 界面用的共享状态：指南是否正在显示、哪个提示正在显示（同一时间最多一个）
+/// 界面用的共享状态
+@MainActor
 @Observable
 final class TutorialCenter {
     static let shared = TutorialCenter()
 
     var state = TutorialState()
-    /// 指南 / 新功能正在全屏显示（这时不弹页面提示）
-    var presenting: TutorialPresentation?
-    /// 正在显示的页面提示
-    var activeTip: TipID?
-    /// 变化时让各页面重新判断提示
-    private(set) var revision = 0
 
-    enum TutorialPresentation: Identifiable, Equatable {
-        case full(replay: Bool)
-        case whatsNew([Int])
-        var id: String {
-            switch self {
-            case .full(let r): "full-\(r)"
-            case .whatsNew(let v): "new-\(v.map(String.init).joined(separator: ","))"
-            }
-        }
+    enum Phase: Equatable {
+        case idle
+        /// 先问要不要走引导（「快速上手」）
+        case offer([String])
+        case running(TourProgress)
     }
 
-    /// 启动参数里要求跳过指南和页面提示（界面测试、调试截图）
+    var phase: Phase = .idle
+    /// 主界面当前标签（MainTabView 同步过来）
+    private(set) var tab = 0
+    /// 登记的控件位置（窗口坐标）
+    var anchors: [TourAnchor: CGRect] = [:]
+    /// 正在显示的页面（`.tourScreen`）
+    private(set) var openScreens: Set<String> = []
+    /// 等页面响应的请求
+    var request: TourRequest?
+    /// 演示页（教怎么关闭弹出的页面）
+    var demoSheet = false
+    /// 浮层可以点的区域（浮层窗口据此决定触摸给浮层还是给下面的 App）
+    @ObservationIgnored var hitRegion = TourHitRegion()
+
+    var progress: TourProgress? {
+        if case .running(let p) = phase { return p }
+        return nil
+    }
+
+    /// 引导进行中：保存 / 开始之类的操作一律不执行（保险）
+    static var isActive: Bool { shared.progress != nil }
+
+    /// 启动参数里要求跳过引导（界面测试、调试截图）
     static var launchSuppressed: Bool {
         #if DEBUG
         let d = UserDefaults.standard
-        // `-debugTip dietAdd|trainingPlan|quickWorkout|coachRun`：截图时强制显示这个提示
-        if d.string(forKey: "debugTip") != nil { return false }
+        if let s = d.string(forKey: "debugScreen") { return !debugTourScreens.contains(s) }
         return d.bool(forKey: "skipTutorial") || d.bool(forKey: "seedDemo") || d.bool(forKey: "resetData")
-            || d.string(forKey: "debugScreen") != nil
         #else
         return false
         #endif
     }
 
-    /// 主界面出现时调用：第一次使用显示完整指南，指南有新版本时显示新功能
+    /// 由引导自己处理、不走调试全屏页的 `-debugScreen`
+    nonisolated static let debugTourScreens: Set<String> = ["tour", "touroffer", "tourlist"]
+
+    static var context: TourChapter.Context {
+        TourChapter.Context(watchSupported: WCSession.isSupported(), coachConfigured: CoachSettings.isConfigured)
+    }
+
+    /// 主界面出现时调用：第一次使用 / 指南有新版本时先问要不要走引导
     func onLaunch() {
         #if DEBUG
-        // `-resetTutorial YES`：指南和提示都回到从没看过
-        if UserDefaults.standard.bool(forKey: "resetTutorial") { state.resetAll() }
-        if let raw = UserDefaults.standard.string(forKey: "debugTip"), let tip = TipID(rawValue: raw) {
-            state.markSeen()
-            state.defaults.removeObject(forKey: TutorialState.tipsDisabledKey)
-            state.defaults.removeObject(forKey: TutorialState.tipKey(tip))
-            if let before = tip.after { state.markTipSeen(before) }
-            revision += 1
+        let d = UserDefaults.standard
+        // `-resetTutorial YES`：回到从没看过
+        if d.bool(forKey: "resetTutorial") { state.resetAll() }
+        switch d.string(forKey: "debugScreen") {
+        case "touroffer":
+            phase = .offer([TourChapter.quickStartID]); return
+        case "tour":
+            // `-debugTourChapter <id>`（默认快速上手）`-debugTourStep N`：直接从这一章第 N 步开始（从 0 开始）
+            let id = d.string(forKey: "debugTourChapter") ?? TourChapter.quickStartID
+            if let c = TourChapter.chapter(id, Self.context) {
+                start(TourProgress(chapter: c, index: min(max(0, d.integer(forKey: "debugTourStep")), c.steps.count - 1)))
+            }
             return
+        default: break
         }
         #endif
-        guard !Self.launchSuppressed, presenting == nil else { return }
+        guard !Self.launchSuppressed, phase == .idle else { return }
         switch state.launchAction() {
         case .none: break
-        case .fullTutorial: presenting = .full(replay: false)
-        case .whatsNew(let v): presenting = .whatsNew(v)
+        case .offerTour: phase = .offer([TourChapter.quickStartID])
+        case .whatsNew(let v):
+            let ids = TourChapter.whatsNew(v)
+            if ids.isEmpty { state.markSeen() } else { phase = .offer(ids) }
         }
     }
 
-    func replay() { presenting = .full(replay: true) }
+    /// 「开始引导」
+    func acceptOffer() {
+        guard case .offer(let ids) = phase, let id = ids.first, let c = TourChapter.chapter(id, Self.context) else { return finish() }
+        start(TourProgress(chapter: c))
+    }
 
-    /// 看完 / 跳过 / 关闭
+    /// 「跳过」：算看过，以后在设置里可以再看
+    func declineOffer() { finish() }
+
+    /// 使用指南里点某一章
+    func startChapter(_ id: String) {
+        guard let c = TourChapter.chapter(id, Self.context) else { return }
+        start(TourProgress(chapter: c))
+    }
+
+    func tabChanged(_ t: Int) {
+        tab = t
+        event(.tab(t))
+    }
+
+    func screen(_ name: String, open: Bool) {
+        if open { openScreens.insert(name) } else { openScreens.remove(name) }
+        if name == TourChapter.demoSheetScreen, !open { demoSheet = false }
+        event(open ? .open(name) : .close(name))
+    }
+
+    func isOpen(_ screen: String) -> Bool { openScreens.contains(screen) }
+
+    private func event(_ e: TourEvent) { update { $0.handle(e) } }
+
+    /// 点了被引导拦下的亮洞
+    func tapTarget() {
+        guard var p = progress else { return }
+        let r = p.tapTarget(currentTab: tab)
+        guard r.advanced else { return }
+        if let a = r.action { request = TourRequest(action: a) }
+        apply(p)
+    }
+
+    /// 「下一步」/「跳过这步」
+    func next() { update { $0.advance() } }
+
+    func anchorMissing() { update { $0.anchorMissing() } }
+
+    /// 走完：这一章打 ✓
+    private func complete(_ p: TourProgress) {
+        state.markDone(p.chapter)
+        finish()
+    }
+
+    /// 「退出引导」/ 走完
     func finish() {
         state.markSeen()
-        presenting = nil
-        revision += 1
+        phase = .idle
+        demoSheet = false
+        request = nil
+        hitRegion = TourHitRegion()
     }
 
-    func canShow(_ tip: TipID) -> Bool {
-        _ = revision
-        if presenting != nil || Self.launchSuppressed { return false }
-        if let activeTip, activeTip != tip { return false }
-        return state.shouldShowTip(tip)
+    private func start(_ p: TourProgress) { apply(p) }
+
+    private func update(_ change: (inout TourProgress) -> Bool) {
+        guard var p = progress, change(&p) else { return }
+        apply(p)
     }
 
-    func dismissTip(_ tip: TipID) {
-        state.markTipSeen(tip)
-        if activeTip == tip { activeTip = nil }
-        revision += 1
+    private func apply(_ p: TourProgress) {
+        if p.isFinished { complete(p); return }
+        phase = .running(p)
+        guard let s = p.current else { return }
+        if let a = s.onEnter { request = TourRequest(action: a) }
+        if s.onEnter == TourChapter.openDemoSheet { demoSheet = true }
+        // 这一步要的页面已经是那样了（比如已经在设置页、已经关了）：直接进入下一步
+        if case .go(let e) = s.kind, alreadySatisfied(e) { update { $0.advance() } }
     }
 
-    func disableTips() {
-        if let activeTip { state.markTipSeen(activeTip) }
-        state.disableTips()
-        activeTip = nil
-        revision += 1
+    private func alreadySatisfied(_ e: TourEvent) -> Bool {
+        if e.id.hasPrefix("tab."), let t = Int(e.id.dropFirst(4)) { return tab == t }
+        if e.id.hasSuffix(".open") { return openScreens.contains(String(e.id.dropLast(5))) }
+        return false
     }
+}
 
-    func resetTips() {
-        state.resetTips()
-        revision += 1
+/// 浮层窗口的点击区域（窗口坐标）
+struct TourHitRegion: Equatable {
+    /// 压暗了整屏（亮洞以外的地方点了没反应）
+    var dimmed = false
+    var hole: CGRect?
+    /// 亮洞交给下面的真实控件
+    var holePassesThrough = false
+    var bubble: CGRect?
+
+    /// 这一点的触摸归浮层（true）还是交给下面的 App（false）
+    func blocks(_ p: CGPoint) -> Bool {
+        if bubble?.contains(p) == true { return true }
+        if let hole, hole.contains(p) { return !holePassesThrough }
+        return dimmed
     }
 }
