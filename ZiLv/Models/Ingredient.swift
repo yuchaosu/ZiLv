@@ -262,6 +262,21 @@ final class CustomFood {
         return out.filter { !$0.foods.isEmpty }
     }
 
+    /// 在某一栏（食材 / 成品）里删除：数据只存一份，同时出现在两栏的「可作食材的成品」只从这一栏移走
+    enum Removal: Equatable { case removeIngredientRole, convertToIngredient, delete }
+    func removal(from tab: FoodKind) -> Removal {
+        guard kind == .product, usableAsIngredient else { return .delete }
+        return tab == .ingredient ? .removeIngredientRole : .convertToIngredient
+    }
+    /// 食材栏删 → 不再作为食材（成品保留）；成品栏删 → 改成食材（食材栏保留）；只在一栏的 → 真正删除
+    func remove(from tab: FoodKind, in context: ModelContext) {
+        switch removal(from: tab) {
+        case .removeIngredientRole: usableAsIngredient = false
+        case .convertToIngredient: kind = .ingredient; usableAsIngredient = false
+        case .delete: context.delete(self)
+        }
+    }
+
     /// 管理页每个标签页列出的：食材页 = 食材 + 可作食材的成品；成品页 = 全部成品
     static func managed(_ foods: [CustomFood], tab: FoodKind) -> [CustomFood] {
         tab == .ingredient ? foods.filter(\.showsAsIngredient) : foods.filter { $0.kind == .product }

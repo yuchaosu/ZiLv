@@ -249,9 +249,25 @@ struct CustomFoodFormView: View {
                 }
             }
             .confirmationDialog("删除「\(edit.name)」？", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("删除", role: .destructive) {
-                    if let existing, !TutorialCenter.isActive { context.delete(existing) }
-                    dismiss()
+                if let existing, existing.removal(from: .ingredient) != .delete {
+                    // 同时在食材、成品两栏：可以只从一栏移走
+                    Button("只从「食材」中移除", role: .destructive) {
+                        if !TutorialCenter.isActive { existing.remove(from: .ingredient, in: context) }
+                        dismiss()
+                    }
+                    Button("只从「成品」中移除", role: .destructive) {
+                        if !TutorialCenter.isActive { existing.remove(from: .product, in: context) }
+                        dismiss()
+                    }
+                    Button("全部删除", role: .destructive) {
+                        if !TutorialCenter.isActive { context.delete(existing) }
+                        dismiss()
+                    }
+                } else {
+                    Button("删除", role: .destructive) {
+                        if let existing, !TutorialCenter.isActive { context.delete(existing) }
+                        dismiss()
+                    }
                 }
             } message: { Text("已记录的饮食和菜谱不受影响。") }
             .sheet(item: $sheet) { s in
@@ -809,12 +825,12 @@ struct CustomFoodSections: View {
                     ForEach(list) { c in
                         Button { onPick(c) } label: { CustomFoodRow(food: c, showKindTag: kind == .ingredient) }
                             .swipeActions {
-                                Button("删除", role: .destructive) { context.delete(c) }
+                                Button("删除", role: .destructive) { c.remove(from: kind, in: context) }
                                 Button("编辑") { editing = c }.tint(.brand)
                             }
                             .contextMenu {
                                 Button { editing = c } label: { Label("编辑", systemImage: "pencil") }
-                                Button(role: .destructive) { context.delete(c) } label: { Label("删除", systemImage: "trash") }
+                                Button(role: .destructive) { c.remove(from: kind, in: context) } label: { Label("删除", systemImage: "trash") }
                             }
                     }
                 } header: {
@@ -879,7 +895,7 @@ struct MyFoodsView: View {
                 }
                 .onDelete { idx in
                     guard shownDemo == nil else { return }
-                    for i in idx { context.delete(list[i]) }
+                    for i in idx { list[i].remove(from: current, in: context) }
                 }
                 if list.isEmpty && query.isEmpty {
                     Button { creating = current } label: {
