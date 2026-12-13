@@ -85,7 +85,7 @@ struct PlanListView: View {
         }
     }
 
-    /// 滚动计划：今天练什么（可直接开始），或休息 / 出差
+    /// 滚动计划：今天练什么（可直接开始），或休息 / 出行
     @ViewBuilder private func todaySection(_ plan: WatchPlanPayload) -> some View {
         if let t = plan.today, !t.exercises.isEmpty {
             NavigationLink(value: t) {
@@ -95,7 +95,7 @@ struct PlanListView: View {
                 }
             }
         } else {
-            Label(plan.todayLabel ?? "今天休息", systemImage: plan.todayLabel == "出差中" ? "airplane" : "bed.double.fill")
+            Label(plan.todayLabel ?? "今天休息", systemImage: plan.todayLabel == "出行中" ? "airplane" : "bed.double.fill")
                 .font(.headline)
                 .foregroundStyle(.secondary)
         }

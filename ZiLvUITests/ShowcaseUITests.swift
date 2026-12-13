@@ -315,7 +315,7 @@ final class ShowcaseUITests: XCTestCase {
         if debugScene("今天练什么：从这天继续", "rollingtoday") { pause(3); browse(1, each: 2) }
         if debugScene("调整过去的日子：补记或改成休息", "rollingpast") { pause(3) }
         if debugScene("接入现在的进度", "rollingjoin") { pause(3) }
-        if debugScene("出差模式：临时换成能练的动作", "rollingtravel") { pause(3); browse(1, each: 2) }
+        if debugScene("出行模式：临时换成能练的动作", "rollingtravel") { pause(3); browse(1, each: 2) }
         if debugScene("安排：按星期固定或按循环", "rollingsettings") { pause(3); browse(1, each: 2) }
         if debugScene("自定义计划编辑：训练日、模板", "customplan") { pause(3); browse(1, each: 2) }
         if scene("开始训练：选训练方式", tab: 3) {

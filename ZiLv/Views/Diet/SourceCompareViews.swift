@@ -12,11 +12,14 @@ struct SourceCompareSection: View {
             let differing = rows.filter(\.differs)
             Section {
                 if differing.isEmpty {
-                    Label("\(sources.map(\.name).joined(separator: "、"))的数值一致", systemImage: "checkmark.circle")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    Label("\(sources.map(\.name).joined(separator: "、"))的数值一致", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+                        .listRowBackground(Color.green.opacity(0.12))
                 } else {
-                    Label(sources.count == 2 ? "两个来源数值不同，请选择" : "几个来源数值不同，请选择", systemImage: "info.circle")
-                        .font(.subheadline)
+                    Label(sources.count == 2 ? "两个来源数值不同，请选择" : "几个来源数值不同，请选择", systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .labelStyle(SourceWarningLabelStyle())
+                        .listRowBackground(Color.yellow.opacity(0.18))
                         .tourAnchor("sources.differ")
                     ForEach(differing) { row in
                         SourceChoiceRow(row: row, sources: sources, basis: basis, edit: $edit)
@@ -34,7 +37,8 @@ struct SourceCompareSection: View {
                                 Text(row.field.title).gridColumnAlignment(.leading)
                                 ForEach(Array(row.values.enumerated()), id: \.offset) { _, v in
                                     Text(v.map { Self.format($0, row.field) } ?? "—")
-                                        .foregroundStyle(row.differs ? Color.brand : .primary)
+                                        .foregroundStyle(row.differs ? Color.orange : .primary)
+                                        .fontWeight(row.differs ? .bold : .regular)
                                 }
                             }
                             .font(.caption.monospacedDigit())
@@ -54,6 +58,16 @@ struct SourceCompareSection: View {
 
     static func format(_ v: Double, _ f: NutrientField) -> String {
         f == .kcal || f.unit == "mg" ? String(format: "%.0f", v) : String(format: "%.1f", v)
+    }
+}
+
+/// 黄色警告三角 + 正文色文字（黄色文字在浅色背景上看不清）
+private struct SourceWarningLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon.foregroundStyle(Color.yellow)
+            configuration.title.foregroundStyle(Color.primary)
+        }
     }
 }
 

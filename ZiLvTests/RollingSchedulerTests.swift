@@ -77,7 +77,7 @@ final class RollingSchedulerTests: XCTestCase {
         XCTAssertEqual(r.today.dayID, push.id, "顺延：循环没动")
     }
 
-    // MARK: 出差：多天暂停，不占预算
+    // MARK: 出行：多天暂停，不占预算
 
     func testMultiDayTravelPausesWithoutBudget() {
         var s = settings()
@@ -90,7 +90,7 @@ final class RollingSchedulerTests: XCTestCase {
 
         let during = run(ppl, s, events: [done(push, 7)], workoutDays: [7], today: 9)
         XCTAssertEqual(during.today.status, .travel)
-        XCTAssertEqual(during.today.dayID, pull.id, "出差时仍提示下一次练什么")
+        XCTAssertEqual(during.today.dayID, pull.id, "出行时仍提示下一次练什么")
         XCTAssertEqual(during.projection[1].status, .travel)
     }
 
@@ -298,7 +298,7 @@ extension RollingSchedulerTests {
         XCTAssertEqual(r.today.status, .train, "周六变训练日")
         XCTAssertEqual(r.today.dayID, push.id, "休息 / 顺延不推进循环")
 
-        // 标成出差：不占预算，周六照常休息
+        // 标成出行：不占预算，周六照常休息
         let travel = RollingEdits.applying([dec(9): PastDayMark(state: .travel)], to: [], calendar: cal)
         let t = run(ppl, s, events: travel, today: 12, start: 12)
         XCTAssertEqual(t.history.first?.status, .travel)

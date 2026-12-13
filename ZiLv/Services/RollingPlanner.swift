@@ -79,7 +79,7 @@ enum RollingPlanner {
     static func label(_ day: ScheduledDay, plan: WorkoutPlan) -> String {
         let cycle = plan.cycleDays
         switch day.status {
-        case .travel: return "出差中"
+        case .travel: return "出行中"
         case .rest(let r): return r == .explicit ? "今天休息" : "休息" + (day.addOns.isEmpty ? "" : " · 低强度" + day.addOns.map(\.title).joined(separator: " / "))
         case .recovery: return "恢复日 · 低强度"
         case .addOnDay(let k): return k.title + "日"
@@ -242,7 +242,7 @@ extension WorkoutPlan {
         }
     }
 
-    /// 滚动计划某天练什么（今天及以后 7 天内）；休息 / 出差等返回 nil
+    /// 滚动计划某天练什么（今天及以后 7 天内）；休息 / 出行等返回 nil
     func rollingDay(for date: Date) -> PlanDay? {
         guard let r = RollingPlanner.result(plan: self) else { return nil }
         let cal = Calendar.mondayFirst
@@ -303,7 +303,7 @@ enum PlanHints {
     }
 }
 
-/// 快速记录（出差 / 只做有氧）的类型
+/// 快速记录（出行 / 只做有氧）的类型
 enum QuickWorkoutType: String, CaseIterable, Identifiable, Codable {
     case cardio, bodyweight, hotelGym, custom
     var id: String { rawValue }

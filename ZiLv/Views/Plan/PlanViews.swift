@@ -53,7 +53,7 @@ struct PlanSetupView: View {
                             }
                         }
                     } header: { Text("有氧附加") } footer: {
-                        Text("隔天有氧从实际最近一次有氧算起。HIIT、柔韧和出差可在生成后的「安排」里设置。")
+                        Text("隔天有氧从实际最近一次有氧算起。HIIT、柔韧和出行可在生成后的「安排」里设置。")
                     }
                 }
             }

@@ -3,7 +3,7 @@ import SwiftData
 
 // MARK: - 首页：滚动计划的今日卡片
 
-/// 今天练什么（或休息 / 出差），以及今天休息 / 跳过 / 换成… / 只做有氧，和本周预览
+/// 今天练什么（或休息 / 出行），以及今天休息 / 跳过 / 换成… / 只做有氧，和本周预览
 struct RollingTodayCard: View {
     let plan: WorkoutPlan
     @Bindable var profile: UserProfile
@@ -108,8 +108,8 @@ struct RollingTodayCard: View {
             }
         case .travel:
             VStack(alignment: .leading, spacing: 6) {
-                Label("出差中", systemImage: "airplane").font(.headline)
-                Text("循环暂停，不占休息预算。可以记录一次出差训练；练了循环里的日子照常推进。")
+                Label("出行中", systemImage: "airplane").font(.headline)
+                Text("循环暂停，不占休息预算。可以记录一次出行训练；练了循环里的日子照常推进。")
                     .font(.caption).foregroundStyle(.secondary)
                 if let id = today.dayID, let d = cycle.first(where: { $0.id == id }) {
                     NavigationLink {
@@ -120,7 +120,7 @@ struct RollingTodayCard: View {
                     }
                 }
                 Button(role: .destructive) { endTravelToday() } label: {
-                    Label("结束出差（从今天起恢复安排）", systemImage: "airplane.arrival").font(.subheadline)
+                    Label("结束出行（从今天起恢复安排）", systemImage: "airplane.arrival").font(.subheadline)
                 }
                 .buttonStyle(.borderless)
             }
@@ -212,7 +212,7 @@ struct RollingTodayCard: View {
             if markedToday { undo }
         case .travel:
             HStack {
-                chip("记录出差训练", "plus.circle") { quick = .travel }
+                chip("记录出行训练", "plus.circle") { quick = .travel }
                 if markedToday { undo }
             }
         case .rest(.explicit), .cardioOnly:
@@ -251,7 +251,7 @@ struct RollingTodayCard: View {
         WatchSync.shared.pushPlan(context: context)
     }
 
-    /// 结束出差：今天在某段出差里时，把它截到昨天；今天才开始的那段直接删除
+    /// 结束出行：今天在某段出行里时，把它截到昨天；今天才开始的那段直接删除
     private func endTravelToday() {
         guard !TutorialCenter.isActive else { return }
         let cal = Calendar.mondayFirst
@@ -314,7 +314,7 @@ struct WeekPreviewRows: View {
     }
 }
 
-// MARK: - 快速记录：出差训练 / 今天只做有氧
+// MARK: - 快速记录：出行训练 / 今天只做有氧
 
 struct QuickWorkoutSheet: View {
     enum Mode: String, Identifiable { case travel, cardioOnly; var id: String { rawValue } }
@@ -365,11 +365,11 @@ struct QuickWorkoutSheet: View {
                     .pickerStyle(.segmented)
                     Text(PlanHints.text(.intensity(intensity ?? .moderate))).font(.caption).foregroundStyle(.secondary)
                 } footer: {
-                    Text(mode == .travel ? "出差期间循环暂停、不占休息预算；这次训练只记录消耗，不推进循环。"
+                    Text(mode == .travel ? "出行期间循环暂停、不占休息预算；这次训练只记录消耗，不推进循环。"
                                          : "今天只做有氧：循环顺延，不占休息预算。")
                 }
             }
-            .navigationTitle(mode == .travel ? "出差训练" : "今天只做有氧")
+            .navigationTitle(mode == .travel ? "出行训练" : "今天只做有氧")
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -386,8 +386,8 @@ struct QuickWorkoutSheet: View {
     private var name: String {
         switch type {
         case .custom: return customName.trimmingCharacters(in: .whitespaces).isEmpty ? "自定义训练" : customName
-        case .cardio: return mode == .travel ? "出差 · 有氧" : "有氧"
-        default: return "出差 · " + type.title
+        case .cardio: return mode == .travel ? "出行 · 有氧" : "有氧"
+        default: return "出行 · " + type.title
         }
     }
 
@@ -692,7 +692,7 @@ struct RollingSettingsView: View {
 // MARK: - 计划页：附加项目的具体内容（动作、时长）
 
 /// 有氧 / HIIT / 柔韧附加项目具体做什么、做多久；频率和安排在哪天在「安排」里设
-/// 直接读写计划里的设置（不缓存副本）：在「安排」里开关项目、首页结束出差后回到这里立即是最新的，
+/// 直接读写计划里的设置（不缓存副本）：在「安排」里开关项目、首页结束出行后回到这里立即是最新的，
 /// 也不会用旧副本把别处的修改覆盖回去
 struct PlanAddOnItemsSection: View {
     let plan: WorkoutPlan
@@ -736,13 +736,13 @@ struct PlanAddOnItemsSection: View {
     }
 }
 
-// MARK: - 计划页：出差
+// MARK: - 计划页：出行
 
 struct PlanTravelSection: View {
     let plan: WorkoutPlan
     @Environment(\.modelContext) private var context
 
-    /// 直接读写计划里的出差（首页「结束出差」后这里立即更新）
+    /// 直接读写计划里的出行（首页「结束出行」后这里立即更新）
     private var travel: Binding<[TravelRange]> {
         Binding(get: { plan.rollingSettings.travel },
                 set: { list in plan.updateRollingSettings(context: context) { $0.travel = list.map(\.normalized) } })
@@ -763,7 +763,7 @@ struct PlanTravelSection: View {
                             Label("删除", systemImage: "trash").labelStyle(.iconOnly)
                         }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("删除这段出差")
+                        .accessibilityLabel("删除这段出行")
                     }
                 }
             }
@@ -771,11 +771,11 @@ struct PlanTravelSection: View {
             Button {
                 let start = Calendar.current.startOfDay(for: .now)
                 travel.wrappedValue.append(TravelRange(start: start, end: start.adding(days: 2)))
-            } label: { Label("添加出差", systemImage: "airplane").fullRowLabel() }
+            } label: { Label("添加出行", systemImage: "airplane").fullRowLabel() }
             .id("plan.travel")
             .tourAnchor("plan.travel")
-        } header: { Text("出差") } footer: {
-            Text("出差期间循环暂停、不占休息预算，首页显示「出差中」；可以记录出差训练，练了循环里的日子照常推进。点垃圾桶或左滑删除，删除后那几天按正常安排重新计算。")
+        } header: { Text("出行") } footer: {
+            Text("出行期间循环暂停、不占休息预算，首页显示「出行中」；可以记录出行训练，练了循环里的日子照常推进。点垃圾桶或左滑删除，删除后那几天按正常安排重新计算。")
         }
     }
 }

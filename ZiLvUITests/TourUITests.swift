@@ -866,10 +866,10 @@ final class TourUITests: XCTestCase {
 
         wait("附加项目：有氧等")
         nx()
-        wait("出差点这里添加")
+        wait("出行点这里添加")
         // 保存被拦下：点了还在这一步
-        tapAt("添加出差")
-        wait("出差点这里添加")
+        tapAt("添加出行")
+        wait("出行点这里添加")
         nx()
         wait("点「安排」")
         tapWhenHittable(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '安排：'")), "安排")

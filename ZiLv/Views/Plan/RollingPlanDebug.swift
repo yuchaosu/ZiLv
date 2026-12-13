@@ -3,7 +3,7 @@ import SwiftUI
 import SwiftData
 
 /// 调试截图：滚动计划示例（内存数据库，不动真实数据）。
-/// `-debugScreen rollingtoday`：首页卡片；`rollingplan`：计划页；`rollingtravel`：出差中；`rollingsettings`：安排设置；
+/// `-debugScreen rollingtoday`：首页卡片；`rollingplan`：计划页；`rollingtravel`：出行中；`rollingsettings`：安排设置；
 /// `rollingpast`：调整过去的日子；`customplan`：自定义计划编辑页；`rollingjoin`：接入现在的进度（刚生成的计划，本周有几条运动记录）
 enum RollingPlanDemo {
     @MainActor static let container: ModelContainer = {
@@ -58,7 +58,7 @@ enum RollingPlanDemo {
         try? c.mainContext.fetch(FetchDescriptor<WorkoutPlan>()).first
     }
 
-    /// 三分化 + 隔日有氧 + 每周休 1 天：本周一推、周二拉、周三（浮动）休息、周四腿 + 有氧，下周二到周四出差
+    /// 三分化 + 隔日有氧 + 每周休 1 天：本周一推、周二拉、周三（浮动）休息、周四腿 + 有氧，下周二到周四出行
     @MainActor private static func seed(_ ctx: ModelContext, travelToday: Bool) {
         let profile = UserProfile()
         ctx.insert(profile)

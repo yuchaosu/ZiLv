@@ -235,9 +235,9 @@ struct WatchPlanPayload: Codable, Sendable {
     var deload: Bool? = nil
     /// 滚动计划：days 是循环（weekdayIndex = 在循环里的位置），不按星期几显示
     var cycle: Bool? = nil
-    /// 滚动计划今天要练的（循环日 + 附加项目）；休息 / 出差时为 nil
+    /// 滚动计划今天要练的（循环日 + 附加项目）；休息 / 出行时为 nil
     var today: WatchPlanDay? = nil
-    /// 今天的安排文字：「第 3 天 · 腿 + 有氧」「今天休息」「出差中」
+    /// 今天的安排文字：「第 3 天 · 腿 + 有氧」「今天休息」「出行中」
     var todayLabel: String? = nil
     /// 「随时练」可选的动作（最近练过的 + 计划里的力量动作；组数 / 次数都为 0，手表上按上次成绩或留空）。旧版本没有
     var quick: [WatchPlanExercise]? = nil

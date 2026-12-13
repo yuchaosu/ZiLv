@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import ZiLv
 
-/// 编辑流程里的细节逻辑：默认标题跟随类型、新训练日取消不留空日、计划页分区不用旧副本覆盖设置、出差日期、教练记忆未改不标记
+/// 编辑流程里的细节逻辑：默认标题跟随类型、新训练日取消不留空日、计划页分区不用旧副本覆盖设置、出行日期、教练记忆未改不标记
 @MainActor
 final class EditFlowTests: XCTestCase {
     func testDefaultTitleFollowsKind() {
@@ -43,7 +43,7 @@ final class EditFlowTests: XCTestCase {
         s.cardio.n = 2
         plan.rollingSettings = s
         XCTAssertTrue(plan.rollingSettings.cardio.isOn)
-        // 计划页只改出差：不能把有氧的开关改回去
+        // 计划页只改出行：不能把有氧的开关改回去
         let start = Calendar.current.startOfDay(for: .now)
         plan.updateRollingSettings(context: context) { $0.travel = [TravelRange(start: start, end: start.adding(days: 1))] }
         XCTAssertTrue(plan.rollingSettings.cardio.isOn)

@@ -275,7 +275,7 @@ final class WorkoutPlan {
     /// 已完成训练的日期（yyyy-MM-dd）
     var completedDays: [String]
     var isActive: Bool
-    /// 安排方式、休息预算、有氧附加、出差等（RollingSettings JSON）；旧计划没有 = 按星期固定
+    /// 安排方式、休息预算、有氧附加、出行等（RollingSettings JSON）；旧计划没有 = 按星期固定
     var scheduleData: Data? = nil
     /// 滚动计划的记录：完成 / 跳过 / 休息 / 额外训练（[CycleEvent] JSON）
     var cycleLogData: Data? = nil

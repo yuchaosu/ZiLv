@@ -133,7 +133,7 @@ struct AddOnRule: Codable, Hashable {
     }
 }
 
-/// 出差（日期都按当天 0 点存）
+/// 出行（日期都按当天 0 点存）
 struct TravelRange: Codable, Hashable, Identifiable {
     var id = UUID()
     var start: Date
@@ -145,7 +145,7 @@ struct TravelRange: Codable, Hashable, Identifiable {
         return d >= calendar.startOfDay(for: start) && d <= calendar.startOfDay(for: end)
     }
 
-    /// 开始日改到结束日之后时，结束日跟着挪到开始日（否则这段出差一天都不算）
+    /// 开始日改到结束日之后时，结束日跟着挪到开始日（否则这段出行一天都不算）
     var normalized: TravelRange {
         var r = self
         if r.end < r.start { r.end = r.start }
@@ -230,7 +230,7 @@ struct CycleEvent: Codable, Hashable, Identifiable {
         case extra
         /// 今天只做有氧（不推进）
         case cardioOnly
-        /// 这天出差（补记过去的日子用；循环暂停，不占预算）
+        /// 这天出行（补记过去的日子用；循环暂停，不占预算）
         case travel
         /// 做了附加项目（addOn 指明哪种），只用于算「隔 N 天」等间隔，不影响循环
         case addOn

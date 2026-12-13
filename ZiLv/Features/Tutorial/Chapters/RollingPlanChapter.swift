@@ -4,7 +4,7 @@ extension TourChapter {
     static let rollingPlanID = "rollingPlan"
 
     /// 滚动计划：计划列表（新建 / 使用中 / 滑动操作）→ 示例计划（本周预览、循环、从这天继续）→ 调整过去的日子 →
-    /// 接入现在的进度 → 附加项目 / 出差 → 安排 → 首页今日训练卡片。全程用内存里的示例计划，不保存、不改使用中的计划
+    /// 接入现在的进度 → 附加项目 / 出行 → 安排 → 首页今日训练卡片。全程用内存里的示例计划，不保存、不改使用中的计划
     static func rollingPlan(_ c: Context) -> TourChapter? {
         let custom = "customPlan", past = "pastDays", join = "joinProgress", settings = "planSettings"
         let mark = Weekday.names[TourDemo.rollingMarkWeekday()]
@@ -54,10 +54,10 @@ extension TourChapter {
             TourStep("joinSave", anchor: "join.save", "点「完成」保存", "引导中先不保存", .blocked,
                      retreat: [.close(join): "join"]),
             TourStep("joinSkip", anchor: "join.skip", "点「跳过」退出", "进度不会改", .go(.close(join))),
-            // 附加项目、出差、安排
+            // 附加项目、出行、安排
             TourStep("addOns", tab: 3, anchor: "plan.addOns", "附加项目：有氧等", "动作和时长填在这",
                      onEnter: "plan.scroll.addOns"),
-            TourStep("travel", tab: 3, anchor: "plan.travel", "出差点这里添加", "引导中先不添加", .blocked,
+            TourStep("travel", tab: 3, anchor: "plan.travel", "出行点这里添加", "引导中先不添加", .blocked,
                      onEnter: "plan.scroll.travel"),
             TourStep("settings", tab: 3, anchor: "plan.settings", "点「安排」", "怎么排都在这里",
                      .go(.open(settings)), onEnter: "plan.scroll.settings"),

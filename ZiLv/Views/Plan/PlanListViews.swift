@@ -279,7 +279,7 @@ struct CustomPlanEditorView: View {
                                 ForEach(AddOnPlacement.allCases) { Text($0.title).tag($0) }
                             }
                         }
-                    } header: { Text("有氧附加") } footer: { Text("HIIT、柔韧、减量周和出差可在创建后的「安排」里设置。") }
+                    } header: { Text("有氧附加") } footer: { Text("HIIT、柔韧、减量周和出行可在创建后的「安排」里设置。") }
                 }
                 Section {
                     Toggle("设为使用中", isOn: $activate).disabled(mustActivate)

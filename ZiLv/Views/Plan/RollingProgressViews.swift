@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 // MARK: - 调整过去的日子 / 接入现在的进度
-// 只写计划里的标记（休息、练了第 N 天、有氧、出差、从第 N 天继续），不生成运动记录。
+// 只写计划里的标记（休息、练了第 N 天、有氧、出行、从第 N 天继续），不生成运动记录。
 
 /// 过去一天：选状态；有真实运动记录时列出来（只读）
 struct PastDayRow: View {
@@ -27,7 +27,7 @@ struct PastDayRow: View {
                 }
                 Text("只做了有氧").tag(PastDayMark.State.cardio)
                 Text("练了别的（不算进循环）").tag(PastDayMark.State.extra)
-                Text("出差").tag(PastDayMark.State.travel)
+                Text("出行").tag(PastDayMark.State.travel)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Weekday.names[Weekday.index(of: date)] + " · " + date.formatted(.dateTime.month(.defaultDigits).day()))
@@ -67,7 +67,7 @@ private struct ProgressDraft {
         case .rest: return "系统判断：自动算休息（占本周预算）"
         case .deferred: return "系统判断：顺延（预算已用完，循环不动）"
         case .extra: return "系统判断：有运动记录，不算进循环"
-        case .travel: return "系统判断：出差"
+        case .travel: return "系统判断：出行"
         case .done: return "系统判断：" + RollingPlanner.label(d, plan: plan)
         default: return "系统判断：" + RollingPlanner.label(d, plan: plan)
         }
@@ -80,7 +80,7 @@ private struct ProgressDraft {
     }
 }
 
-/// 调整过去的日子：本周一到昨天（可加上周），每天标成休息 / 练了第 N 天 / 有氧 / 出差 / 未标记
+/// 调整过去的日子：本周一到昨天（可加上周），每天标成休息 / 练了第 N 天 / 有氧 / 出行 / 未标记
 struct PastDaysEditorView: View {
     let plan: WorkoutPlan
     @Query(sort: \WorkoutRecord.date) private var records: [WorkoutRecord]
