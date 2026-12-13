@@ -7,6 +7,8 @@ struct InProgressTraining: Codable {
     var uid = UUID().uuidString
     var title: String
     var weekdayIndex: Int?
+    /// 计划日 id（滚动计划）
+    var planDayID: String? = nil
     var activityTypeRaw: UInt
     var startedAt: Date
     var exercises: [WatchFinishedExercise]
@@ -191,7 +193,9 @@ final class WatchStore {
         let t = InProgressTraining(title: plan?.deload == true ? day.title + "（减量）" : day.title, weekdayIndex: day.weekdayIndex,
                                    activityTypeRaw: day.activityTypeRaw,
                                    startedAt: .now, exercises: list, plan: day.exercises, previousSets: previous)
-        training = t
+        var started = t
+        started.planDayID = day.planDayID
+        training = started
         saveNow()
         Task {
             await workout.start(activityRaw: t.activityTypeRaw, at: t.startedAt)
@@ -229,7 +233,8 @@ final class WatchStore {
         let f = WatchFinishedSession(uid: t.uid, title: t.title, planWeekdayIndex: t.weekdayIndex,
                                      startedAt: t.startedAt, endedAt: max(result.endDate, t.startedAt),
                                      exercises: exercises, healthWorkoutUUID: result.workoutUUID?.uuidString,
-                                     activeEnergyKcal: result.activeEnergyKcal, averageHeartRate: result.averageHeartRate)
+                                     activeEnergyKcal: result.activeEnergyKcal, averageHeartRate: result.averageHeartRate,
+                                     planDayID: t.planDayID)
         if !exercises.isEmpty {
             PhoneConnector.shared.send(f)
             // 手机还没回传新计划前，下次训练也能看到这次的成绩

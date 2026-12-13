@@ -263,6 +263,10 @@ final class WorkoutPlan {
     /// 已完成训练的日期（yyyy-MM-dd）
     var completedDays: [String]
     var isActive: Bool
+    /// 安排方式、休息预算、有氧附加、出差等（RollingSettings JSON）；旧计划没有 = 按星期固定
+    var scheduleData: Data? = nil
+    /// 滚动计划的记录：完成 / 跳过 / 休息 / 额外训练（[CycleEvent] JSON）
+    var cycleLogData: Data? = nil
 
     init(goal: FitnessGoal, title: String, summary: String, days: [PlanDay]) {
         self.createdAt = .now
@@ -281,7 +285,9 @@ final class WorkoutPlan {
         set { daysData = (try? JSONEncoder().encode(newValue)) ?? Data() }
     }
 
+    /// 某天按计划练什么。按星期固定：看星期几；滚动计划：今天 / 未来 7 天看排程，其他日子返回 nil
     func day(for date: Date) -> PlanDay? {
+        if rollingSettings.mode != .weekday { return rollingDay(for: date) }
         let idx = Weekday.index(of: date)
         return days.first { $0.weekdayIndex == idx }
     }
@@ -293,13 +299,15 @@ final class WorkoutPlan {
 
 /// 训练日类型
 enum DayKind: String, Codable, CaseIterable, Identifiable {
-    case strength, cardio, rest
+    case strength, cardio, rest, hiit, mobility
     var id: String { rawValue }
     var title: String {
         switch self {
         case .strength: return "力量日"
         case .cardio: return "有氧日"
         case .rest: return "休息日"
+        case .hiit: return "HIIT 日"
+        case .mobility: return "柔韧日"
         }
     }
     var shortTitle: String {
@@ -307,6 +315,8 @@ enum DayKind: String, Codable, CaseIterable, Identifiable {
         case .strength: return "力量"
         case .cardio: return "有氧"
         case .rest: return "休息"
+        case .hiit: return "HIIT"
+        case .mobility: return "柔韧"
         }
     }
     var symbol: String {
@@ -314,8 +324,12 @@ enum DayKind: String, Codable, CaseIterable, Identifiable {
         case .strength: return "dumbbell.fill"
         case .cardio: return "figure.run"
         case .rest: return "bed.double.fill"
+        case .hiit: return "bolt.heart.fill"
+        case .mobility: return "figure.flexibility"
         }
     }
+    /// 循环里可以用的类型（休息由每周休息预算决定，不放进循环）
+    static let cycleKinds: [DayKind] = [.strength, .cardio, .hiit, .mobility]
 }
 
 struct PlanDay: Codable, Identifiable, Hashable {

@@ -410,7 +410,7 @@ enum DietPlanner {
         if let ctx = p.modelContext,
            let plan = ((try? ctx.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? [])
             .max(by: { $0.createdAt < $1.createdAt }) {
-            return Set(plan.days.filter { !$0.isRest }.map(\.weekdayIndex))
+            return plan.trainingWeekdaySet
         }
         return defaultTrainingWeekdays(p.trainingDaysPerWeek)
     }

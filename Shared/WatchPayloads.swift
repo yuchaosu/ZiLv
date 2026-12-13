@@ -198,6 +198,8 @@ struct WatchPlanDay: Codable, Hashable, Identifiable, Sendable {
     var focus: String
     var isRest: Bool
     var exercises: [WatchPlanExercise]
+    /// 计划日的 id（滚动计划用来对应循环里的哪一天；旧版本没有）
+    var planDayID: String? = nil
 
     /// 手表上 HKWorkoutSession 的运动类型：有力量动作（组数 > 0）就记为传统力量训练，否则取第一个动作的类型
     var activityTypeRaw: UInt {
@@ -223,6 +225,12 @@ struct WatchPlanPayload: Codable, Sendable {
     var bodyWeightUnit: WeightUnit? = nil
     /// 减量周进行中
     var deload: Bool? = nil
+    /// 滚动计划：days 是循环（weekdayIndex = 在循环里的位置），不按星期几显示
+    var cycle: Bool? = nil
+    /// 滚动计划今天要练的（循环日 + 附加项目）；休息 / 出差时为 nil
+    var today: WatchPlanDay? = nil
+    /// 今天的安排文字：「第 3 天 · 腿 + 有氧」「今天休息」「出差中」
+    var todayLabel: String? = nil
 
     var sortedDays: [WatchPlanDay] { days.sorted { $0.weekdayIndex < $1.weekdayIndex } }
 }
@@ -273,6 +281,8 @@ struct WatchFinishedSession: Codable, Identifiable, Sendable {
     var healthWorkoutUUID: String?
     var activeEnergyKcal: Double
     var averageHeartRate: Double?
+    /// 计划日的 id（滚动计划；旧版本没有）
+    var planDayID: String? = nil
 
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }

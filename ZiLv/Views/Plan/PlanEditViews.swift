@@ -50,6 +50,11 @@ struct PlanDayEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showPicker = false
 
+    /// 按星期的计划显示星期几；滚动计划显示「第 N 天」
+    private var dayName: String {
+        plan.isRolling ? "第 \(draft.weekdayIndex + 1) 天" : Weekday.names[min(6, max(0, draft.weekdayIndex))]
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -63,11 +68,13 @@ struct PlanDayEditView: View {
                             if DayKind.allCases.map(\.title).contains(draft.title) || draft.title == "训练日" { draft.title = k.title }
                             draft.kind = k
                         })) {
-                        ForEach(DayKind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(plan.isRolling ? DayKind.cycleKinds : [.strength, .cardio, .hiit, .mobility, .rest]) {
+                            Label($0.title, systemImage: $0.symbol).tag($0)
+                        }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                 } header: {
-                    Text(Weekday.names[draft.weekdayIndex])
+                    Text(dayName)
                 }
 
                 Section {
@@ -96,7 +103,7 @@ struct PlanDayEditView: View {
                     }
                 }
             }
-            .navigationTitle("编辑 · \(Weekday.names[draft.weekdayIndex])")
+            .navigationTitle("编辑 · \(dayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -105,6 +112,7 @@ struct PlanDayEditView: View {
                         if draft.title.trimmingCharacters(in: .whitespaces).isEmpty {
                             draft.title = draft.kind.title
                         }
+                        if plan.isRolling, draft.kind == .rest { draft.kind = .strength }
                         plan.update(draft, context: context)
                         dismiss()
                     }

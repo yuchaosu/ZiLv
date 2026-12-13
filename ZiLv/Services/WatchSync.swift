@@ -50,7 +50,7 @@ enum WatchPayloadMapper {
 
     static func day(_ d: PlanDay) -> WatchPlanDay {
         WatchPlanDay(weekdayIndex: d.weekdayIndex, title: d.title, focus: d.focus, isRest: d.isRest,
-                     exercises: d.isRest ? [] : d.exercises.compactMap(exercise))
+                     exercises: d.isRest ? [] : d.exercises.compactMap(exercise), planDayID: d.id.uuidString)
     }
 
     /// 各动作上次（最近一次已结束的训练）完成的组
@@ -63,8 +63,9 @@ enum WatchPayloadMapper {
         return result
     }
 
-    static func payload(plan: WorkoutPlan, sessions: [WorkoutSession], now: Date = .now) -> WatchPlanPayload {
-        var days = plan.days.map(day)
+    static func payload(plan: WorkoutPlan, sessions: [WorkoutSession], now: Date = .now,
+                        rolling: RollingResult? = nil) -> WatchPlanPayload {
+        var days = (plan.isRolling ? plan.cycleDays : plan.days).map(day)
         // 附上每个动作的个人纪录和力量增长建议
         let records = Dictionary(PersonalRecords.all(sessions).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         for d in days.indices {
@@ -82,11 +83,25 @@ enum WatchPayloadMapper {
                 days[d].exercises[e].adviceExtraSets = a.extraSets
             }
         }
-        let names = Set(days.flatMap { $0.exercises.map(\.name) })
+        // 滚动计划：今天练的（循环日 + 附加项目）
+        var today: WatchPlanDay?
+        var todayLabel: String?
+        if plan.isRolling, let r = rolling {
+            todayLabel = RollingPlanner.label(r.today, plan: plan)
+            if r.today.status == .train || r.today.status == .travel,
+               let id = r.today.dayID, var d = days.first(where: { $0.planDayID == id.uuidString }) {
+                let settings = plan.rollingSettings
+                d.exercises += r.today.addOns.compactMap { RollingPlanner.addOnExercise($0, settings: settings) }.compactMap(exercise)
+                today = d
+            }
+        }
+        let names = Set((days + [today].compactMap { $0 }).flatMap { $0.exercises.map(\.name) })
+        let deload = DeloadPlanner.isActive || (rolling?.today.deload ?? false)
         return WatchPlanPayload(planTitle: plan.title, generatedAt: now, days: days,
                                 previousSets: previousSets(for: names, sessions: sessions),
                                 weightUnit: WeightUnit.training, bodyWeightUnit: WeightUnit.body,
-                                deload: DeloadPlanner.isActive ? true : nil)
+                                deload: deload ? true : nil,
+                                cycle: plan.isRolling ? true : nil, today: today, todayLabel: todayLabel)
     }
 
     static func dto(_ s: WorkoutSet) -> WatchSetDTO {
@@ -265,7 +280,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
         contextPlan = nil
         if let plan = plans.first {
             let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
-            contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions))
+            contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions,
+                                                                       rolling: plan.isRolling ? RollingPlanner.result(plan: plan) : nil))
         }
         updateContext()
     }
@@ -344,16 +360,24 @@ final class WatchSync: NSObject, WCSessionDelegate {
             _ = SessionStore.finish(s, profile: profile, sessions: sessions, context: context, health: health)
         }
 
-        // 标记计划中这一天已完成
-        if f.planWeekdayIndex != nil,
-           let plan = ((try? context.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? [])
+        // 标记计划中这一天已完成（滚动计划：按计划日 id，旧版手表按循环位置）
+        if let plan = ((try? context.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? [])
             .max(by: { $0.createdAt < $1.createdAt }) {
-            let key = DayKey.string(from: f.startedAt)
-            if !plan.completedDays.contains(key) { plan.completedDays.append(key) }
+            Self.markCompleted(f, plan: plan)
         }
         try? context.save()
         // 上次成绩变了，重新推送
         pushPlan(context: context)
+    }
+
+    /// 手表完成的计划训练 → 计划里对应的一天
+    static func markCompleted(_ f: WatchFinishedSession, plan: WorkoutPlan) {
+        guard f.planWeekdayIndex != nil || f.planDayID != nil else { return }
+        var dayID = f.planDayID.flatMap(UUID.init(uuidString:))
+        if plan.isRolling, dayID == nil || !plan.cycleDays.contains(where: { $0.id == dayID }), let i = f.planWeekdayIndex {
+            dayID = plan.cycleDays.first { $0.weekdayIndex == i }?.id
+        }
+        plan.recordCompletion(dayID: dayID, date: f.startedAt)
     }
 
     /// 收到手表测量的腕部轨迹：保存为一条杠铃轨迹记录（按 uid 去重）

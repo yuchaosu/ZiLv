@@ -1,0 +1,627 @@
+import SwiftUI
+import SwiftData
+
+// MARK: - 首页：滚动计划的今日卡片
+
+/// 今天练什么（或休息 / 出差），以及今天休息 / 跳过 / 换成… / 只做有氧，和本周预览
+struct RollingTodayCard: View {
+    let plan: WorkoutPlan
+    @Bindable var profile: UserProfile
+    let records: [WorkoutRecord]
+    var showsPreview = true
+    @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
+    @Environment(\.modelContext) private var context
+    @State private var swapDay: PlanDay?
+    @State private var quick: QuickWorkoutSheet.Mode?
+
+    var body: some View {
+        let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
+        let cycle = plan.cycleDays
+        let today = r.today
+        VStack(spacing: 12) {
+            Card {
+                header(r)
+                if r.needsMatchPrompt, let id = today.dayID ?? r.nextDayID, let d = cycle.first(where: { $0.id == id }) {
+                    matchPrompt(d)
+                }
+                content(r, cycle: cycle)
+                if let note = today.note {
+                    Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                }
+                actions(r, cycle: cycle)
+            }
+            if showsPreview {
+                Card {
+                    Text("本周预览").font(.headline)
+                    WeekPreviewRows(plan: plan, days: Array(r.projection.dropFirst()))
+                    Text("本周休息预算：已用 \(r.restUsedThisWeek) / \(r.restBudget) 天" + (plan.rollingSettings.mode == .fixedDays ? "（固定训练日模式不按预算）" : ""))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .navigationDestination(item: $swapDay) { d in
+            PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
+        }
+        .sheet(item: $quick) { m in QuickWorkoutSheet(plan: plan, profile: profile, mode: m) }
+    }
+
+    private func header(_ r: RollingResult) -> some View {
+        HStack(spacing: 6) {
+            Text("今日训练").font(.caption).foregroundStyle(.secondary)
+            if r.today.deload {
+                Text("减量周 60%").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                    .padding(.horizontal, 6).padding(.vertical, 2).background(Color.orange.opacity(0.14), in: Capsule())
+            }
+            Spacer()
+            Text(plan.rollingSettings.mode.title).font(.caption2).foregroundStyle(.tertiary)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ r: RollingResult, cycle: [PlanDay]) -> some View {
+        let today = r.today
+        let label = RollingPlanner.label(today, plan: plan)
+        switch today.status {
+        case .train:
+            if let id = today.dayID, let d = cycle.first(where: { $0.id == id }) {
+                let extras = today.addOns.compactMap { RollingPlanner.addOnExercise($0, settings: plan.rollingSettings) }
+                NavigationLink {
+                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile, extras: extras, deload: today.deload)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(label).font(.headline).foregroundStyle(.primary)
+                            Text("\(d.exercises.count + extras.count) 个动作 · 约 \(Int(PlanGenerator.estimatedCalories(for: d, body: profile.body))) 千卡"
+                                 + (today.doneAddOns.isEmpty ? "" : " · " + today.doneAddOns.map { $0.title + "已做" }.joined(separator: "、")))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("循环里还没有训练日，到「训练 → 计划」添加").font(.subheadline).foregroundStyle(.secondary)
+            }
+        case .done:
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label).font(.headline)
+                    nextLine(r, cycle: cycle)
+                }
+                Spacer()
+                Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(Color.brand)
+            }
+        case .travel:
+            VStack(alignment: .leading, spacing: 6) {
+                Label("出差中", systemImage: "airplane").font(.headline)
+                Text("循环暂停，不占休息预算。可以记录一次出差训练；练了循环里的日子照常推进。")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let id = today.dayID, let d = cycle.first(where: { $0.id == id }) {
+                    NavigationLink {
+                        PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
+                    } label: {
+                        Label("照常练「第 \(d.weekdayIndex + 1) 天 · \(d.title)」", systemImage: "dumbbell")
+                            .font(.subheadline)
+                    }
+                }
+            }
+        case .addOnDay(let k):
+            if let pe = RollingPlanner.addOnExercise(k, settings: plan.rollingSettings) {
+                let d = PlanDay(weekdayIndex: 0, title: k.title, focus: PlanHints.text(.addOn(k, low: false)), isRest: false, exercises: [pe])
+                NavigationLink {
+                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(label).font(.headline)
+                            Text("循环顺延一天，\(pe.displayName)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        default:
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(today.status == .rest(.planned) ? "今天休息" : label).font(.headline)
+                    if !today.addOns.isEmpty {
+                        Text(today.addOns.map { "低强度" + $0.title }.joined(separator: "、") + "（可选）· " + PlanHints.text(.addOn(today.addOns[0], low: true)))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if today.status == .recovery {
+                        Text("避免连续练同一部位 / 高强度：低强度有氧或拉伸").font(.caption).foregroundStyle(.secondary)
+                    }
+                    nextLine(r, cycle: cycle)
+                }
+                Spacer()
+                Image(systemName: today.status == .cardioOnly ? "figure.run" : "bed.double.fill")
+                    .font(.title2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nextLine(_ r: RollingResult, cycle: [PlanDay]) -> some View {
+        if let id = r.nextDayID, let d = cycle.first(where: { $0.id == id }) {
+            Text("下一次：第 \(d.weekdayIndex + 1) 天 · \(d.title)").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func matchPrompt(_ d: PlanDay) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("今天已有运动记录，算作完成「\(d.title)」吗？").font(.subheadline.weight(.semibold))
+            HStack {
+                Button("算作完成") { act { plan.recordCompletion(dayID: d.id, date: .now) } }
+                    .buttonStyle(.borderedProminent)
+                Button("不算，记为额外") { act { plan.logEvent(.extra) } }
+                    .buttonStyle(.bordered)
+            }
+            .font(.subheadline)
+        }
+        .padding(10)
+        .background(Color.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder
+    private func actions(_ r: RollingResult, cycle: [PlanDay]) -> some View {
+        let today = r.today
+        let marks: Set<CycleEvent.Kind> = [.rest, .skipped, .cardioOnly, .extra]
+        let markedToday = plan.cycleEvents.contains { marks.contains($0.kind) && Calendar.current.isDateInToday($0.date) }
+        switch today.status {
+        case .train, .rest(.planned), .recovery, .addOnDay:
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                Group {
+                    if today.status != .rest(.planned) {
+                        chip("今天休息", "bed.double") { act { plan.logEvent(.rest) } }
+                    }
+                    if today.status == .train, let id = today.dayID {
+                        chip("跳过这一天", "forward.end") { act { plan.logEvent(.skipped, dayID: id) } }
+                    }
+                    Menu {
+                        ForEach(cycle) { d in
+                            Button("第 \(d.weekdayIndex + 1) 天 · \(d.title)") { swapDay = d }
+                        }
+                    } label: {
+                        chipLabel(today.status == .rest(.planned) ? "今天也练…" : "换成…", "arrow.triangle.swap")
+                    }
+                    chip("今天只做有氧", "figure.run") { quick = .cardioOnly }
+                }
+            }
+            if markedToday { undo }
+        case .travel:
+            HStack {
+                chip("记录出差训练", "plus.circle") { quick = .travel }
+                if markedToday { undo }
+            }
+        case .rest(.explicit), .cardioOnly:
+            undo
+        default:
+            if markedToday { undo }
+        }
+    }
+
+    private var undo: some View {
+        Button {
+            act { plan.removeEvents(on: .now, kinds: [.rest, .skipped, .cardioOnly, .extra]) }
+        } label: {
+            Label("撤销今天的标记", systemImage: "arrow.uturn.backward").font(.caption)
+        }
+    }
+
+    private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chipLabel(title, icon) }.buttonStyle(.plain)
+    }
+
+    private func chipLabel(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.caption.weight(.medium))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .foregroundStyle(Color.brand)
+            .background(Color.brand.opacity(0.12), in: Capsule())
+    }
+
+    private func act(_ f: () -> Void) {
+        f()
+        try? context.save()
+        WatchSync.shared.pushPlan(context: context)
+    }
+}
+
+/// 预测的几天：周几 + 日期 + 安排
+struct WeekPreviewRows: View {
+    let plan: WorkoutPlan
+    let days: [ScheduledDay]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(days) { d in
+                HStack(spacing: 10) {
+                    VStack(spacing: 0) {
+                        Text(Weekday.names[Weekday.index(of: d.date)]).font(.caption.bold())
+                        Text(d.date, format: .dateTime.month(.defaultDigits).day()).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 44)
+                    Image(systemName: symbol(d)).frame(width: 20).foregroundStyle(color(d))
+                    Text(RollingPlanner.label(d, plan: plan)).font(.subheadline)
+                        .foregroundStyle(d.isRest || d.status == .travel ? .secondary : .primary)
+                    Spacer()
+                    if d.deload { Text("减量").font(.caption2).foregroundStyle(.orange) }
+                }
+            }
+        }
+    }
+
+    private func symbol(_ d: ScheduledDay) -> String {
+        switch d.status {
+        case .rest: return "bed.double.fill"
+        case .travel: return "airplane"
+        case .recovery: return "leaf"
+        case .addOnDay(let k): return k.symbol
+        case .done: return "checkmark.circle.fill"
+        default: return "dumbbell.fill"
+        }
+    }
+
+    private func color(_ d: ScheduledDay) -> Color {
+        switch d.status {
+        case .rest, .travel: return .secondary
+        case .recovery, .addOnDay: return .orange
+        default: return .brand
+        }
+    }
+}
+
+// MARK: - 快速记录：出差训练 / 今天只做有氧
+
+struct QuickWorkoutSheet: View {
+    enum Mode: String, Identifiable { case travel, cardioOnly; var id: String { rawValue } }
+
+    let plan: WorkoutPlan
+    @Bindable var profile: UserProfile
+    let mode: Mode
+    @Environment(\.modelContext) private var context
+    @Environment(HealthKitManager.self) private var health
+    @Environment(\.dismiss) private var dismiss
+    @State private var type: QuickWorkoutType = .cardio
+    @State private var customName = ""
+    /// 不预填建议值：只带上次填的，没有就空着
+    @State private var minutes: Int?
+    @State private var intensity: QuickIntensity?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if mode == .travel {
+                    Section {
+                        Picker("类型", selection: $type) {
+                            ForEach(QuickWorkoutType.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        if type == .custom {
+                            TextField("名称，如：游泳", text: $customName)
+                        }
+                    }
+                }
+                Section {
+                    LabeledContent("时长") {
+                        HStack {
+                            TextField("分钟", value: $minutes, format: .number)
+                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            Text("分钟").foregroundStyle(.secondary)
+                        }
+                    }
+                    Text(PlanHints.text(.duration(type))).font(.caption).foregroundStyle(.secondary)
+                    Picker("强度", selection: $intensity) {
+                        Text("未选").tag(QuickIntensity?.none)
+                        ForEach(QuickIntensity.allCases) { Text($0.title).tag(QuickIntensity?.some($0)) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(PlanHints.text(.intensity(intensity ?? .moderate))).font(.caption).foregroundStyle(.secondary)
+                } footer: {
+                    Text(mode == .travel ? "出差期间循环暂停、不占休息预算；这次训练只记录消耗，不推进循环。"
+                                         : "今天只做有氧：循环顺延，不占休息预算。")
+                }
+            }
+            .navigationTitle(mode == .travel ? "出差训练" : "今天只做有氧")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }.bold().disabled((minutes ?? 0) <= 0 || intensity == nil)
+                }
+            }
+            .onAppear { loadPrevious() }
+            .onChange(of: type) { loadPrevious() }
+        }
+    }
+
+    private var name: String {
+        switch type {
+        case .custom: return customName.trimmingCharacters(in: .whitespaces).isEmpty ? "自定义训练" : customName
+        case .cardio: return mode == .travel ? "出差 · 有氧" : "有氧"
+        default: return "出差 · " + type.title
+        }
+    }
+
+    private static func key(_ t: QuickWorkoutType) -> String { "quick_workout_prev_" + t.rawValue }
+
+    private func loadPrevious() {
+        let d = UserDefaults.standard.dictionary(forKey: Self.key(type))
+        minutes = d?["minutes"] as? Int
+        intensity = (d?["intensity"] as? String).flatMap(QuickIntensity.init(rawValue:))
+    }
+
+    private func save() {
+        guard let m = minutes, m > 0, let i = intensity else { return }
+        UserDefaults.standard.set(["minutes": m, "intensity": i.rawValue], forKey: Self.key(type))
+        let met = type.met(i)
+        let kcal = CalorieCalculator.exerciseCalories(met: met, minutes: Double(m), body: profile.body)
+        let record = WorkoutRecord(date: Date.now.addingTimeInterval(-Double(m) * 60), exerciseName: name,
+                                   category: type.category, durationMinutes: Double(m), met: met, calories: kcal,
+                                   note: "强度：\(i.title)")
+        let hk = ExerciseLibrary.named(type == .cardio ? "椭圆机" : "力量训练（综合）")
+        RecordStore.addWorkout(record, exercise: hk, context: context, health: health)
+        plan.logEvent(mode == .travel ? .extra : .cardioOnly, note: name)
+        try? context.save()
+        WatchSync.shared.pushPlan(context: context)
+        dismiss()
+    }
+}
+
+// MARK: - 计划页：滚动计划
+
+struct RollingPlanSections: View {
+    let plan: WorkoutPlan
+    @Bindable var profile: UserProfile
+    @Query(sort: \WorkoutRecord.date) private var records: [WorkoutRecord]
+    @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
+    @Environment(\.modelContext) private var context
+    @Binding var editDay: PlanDay?
+
+    var body: some View {
+        let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
+        let cycle = plan.cycleDays
+        let pending = Set(r.queue)
+        Section {
+            WeekPreviewRows(plan: plan, days: r.projection)
+        } header: {
+            Text("本周预览")
+        } footer: {
+            Text(plan.rollingSettings.mode == .rolling
+                 ? "每周休息 \(r.restBudget) 天，本周已用 \(r.restUsedThisWeek) 天。没练也没标记的日子自动算休息，预算用完则顺延。"
+                 : "固定在 \(plan.rollingSettings.trainingWeekdays.sorted().map { Weekday.names[$0] }.joined(separator: "、")) 训练，错过顺延。")
+        }
+        Section {
+            ForEach(cycle) { day in
+                NavigationLink {
+                    PlanDayDetailView(plan: plan, day: day, date: .now, profile: profile)
+                } label: {
+                    HStack(spacing: 12) {
+                        Text("\(day.weekdayIndex + 1)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(day.id == r.nextDayID ? Color.white : .primary)
+                            .frame(width: 36, height: 36)
+                            .background(day.id == r.nextDayID ? Color.brand : Color(.tertiarySystemFill), in: Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(day.title)
+                                DayKindTag(kind: day.kind)
+                            }
+                            Text(day.id == r.nextDayID ? "下一次" : "\(day.exercises.count) 个动作 · 约 \(Int(day.exercises.reduce(0) { $0 + $1.durationMinutes })) 分钟")
+                                .font(.caption).foregroundStyle(day.id == r.nextDayID ? Color.brand : .secondary)
+                        }
+                        Spacer()
+                        if !pending.contains(day.id) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.brand)
+                        }
+                    }
+                }
+                .swipeActions(edge: .trailing) {
+                    Button("编辑") { editDay = day }.tint(Color.brand)
+                    Button("删除", role: .destructive) { remove(day) }
+                }
+            }
+            .onMove { from, to in
+                var list = cycle
+                list.move(fromOffsets: from, toOffset: to)
+                plan.days = RollingPlanner.renumber(list)
+                save()
+            }
+            Button { addDay() } label: { Label("添加训练日", systemImage: "plus.circle.fill") }
+        } header: {
+            HStack {
+                Text("循环（\(cycle.count) 天）")
+                Spacer()
+                if cycle.count > 1 { EditButton().font(.caption) }
+            }
+        } footer: {
+            Text("勾 = 本轮已练。练完一天才往下走；可在首页「换成…」先练别的日子。")
+        }
+        Section {
+            NavigationLink {
+                RollingSettingsView(plan: plan)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("安排：\(plan.rollingSettings.mode.title)")
+                    Text(settingsSummary).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var settingsSummary: String {
+        let s = plan.rollingSettings
+        var parts: [String] = []
+        if s.mode == .rolling {
+            parts.append("每周休 \(s.restBudget) 天" + (s.restWeekdays.isEmpty ? "" : "（默认 " + s.restWeekdays.sorted().map { Weekday.names[$0] }.joined(separator: "、") + "）"))
+        }
+        for r in s.addOns where r.isOn { parts.append(r.kind.title + " " + r.summary) }
+        if s.deloadEveryWeeks > 0 { parts.append("每 \(s.deloadEveryWeeks) 周减量") }
+        let cal = Calendar.mondayFirst
+        let upcoming = s.travel.filter { cal.startOfDay(for: $0.end) >= cal.startOfDay(for: .now) }
+        if !upcoming.isEmpty { parts.append("出差 \(upcoming.count) 段") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func addDay() {
+        var d = PlanDay(weekdayIndex: plan.cycleDays.count, title: "训练日 \(plan.cycleDays.count + 1)", focus: "", isRest: false, exercises: [])
+        d.kind = .strength
+        plan.days = RollingPlanner.renumber(plan.cycleDays + [d])
+        save()
+        editDay = d
+    }
+
+    private func remove(_ day: PlanDay) {
+        plan.days = RollingPlanner.renumber(plan.cycleDays.filter { $0.id != day.id })
+        save()
+    }
+
+    private func save() {
+        try? context.save()
+        WatchSync.shared.pushPlan(context: context)
+    }
+}
+
+// MARK: - 安排设置：方式、休息、附加项目、减量、出差
+
+struct RollingSettingsView: View {
+    let plan: WorkoutPlan
+    @Environment(\.modelContext) private var context
+    @State private var s = RollingSettings()
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("安排方式", selection: Binding(get: { s.mode }, set: { m in
+                    RollingPlanner.convert(plan, to: m)
+                    s = plan.rollingSettings
+                    save()
+                })) {
+                    ForEach(SchedulingMode.allCases) { Text($0.title).tag($0) }
+                }
+            } footer: { Text(s.mode.detail) }
+
+            if s.mode == .rolling {
+                Section {
+                    Stepper("每周休息 \(s.restBudget) 天", value: Binding(get: { s.restBudget }, set: { n in
+                        s.restBudget = n
+                        s.restWeekdays = RollingSettings.defaultRestWeekdays(n)
+                    }), in: 0...3)
+                    weekdayToggles(selection: $s.restWeekdays, limit: s.restBudget)
+                } header: { Text("休息") } footer: {
+                    Text("默认休息日可改。哪天点了「今天休息」或没练也没标记，都会占用本周预算，默认休息日就变成训练日；预算用完还没练则顺延。")
+                }
+            }
+            if s.mode == .fixedDays {
+                Section("训练日") { weekdayToggles(selection: $s.trainingWeekdays, limit: 7) }
+            }
+            if s.mode != .weekday {
+                addOnSection($s.cardio)
+                addOnSection($s.hiit)
+                addOnSection($s.mobility)
+                Section {
+                    Picker("减量周", selection: $s.deloadEveryWeeks) {
+                        Text("关").tag(0)
+                        ForEach(4...6, id: \.self) { Text("每 \($0) 周一次").tag($0) }
+                    }
+                } footer: { Text("减量周训练量约 60%，帮助恢复。") }
+                travelSection
+            }
+        }
+        .navigationTitle("安排")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if !loaded { s = plan.rollingSettings; loaded = true } }
+        .onChange(of: s) { save() }
+    }
+
+    private func weekdayToggles(selection: Binding<[Int]>, limit: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(0..<7, id: \.self) { i in
+                let on = selection.wrappedValue.contains(i)
+                Button {
+                    var v = selection.wrappedValue
+                    if on { v.removeAll { $0 == i } } else {
+                        v.append(i)
+                        if v.count > limit { v.removeFirst(v.count - limit) }
+                    }
+                    selection.wrappedValue = v.sorted()
+                } label: {
+                    Text(String(Weekday.names[i].suffix(1)))
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .foregroundStyle(on ? Color.white : .primary)
+                        .background(on ? Color.brand : Color(.tertiarySystemFill), in: Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func addOnSection(_ rule: Binding<AddOnRule>) -> some View {
+        Section {
+            Picker("频率", selection: rule.frequency) {
+                ForEach(AddOnFrequency.allCases) { Text($0.title).tag($0) }
+            }
+            if rule.wrappedValue.frequency == .everyNDays {
+                Stepper("隔 \(rule.wrappedValue.n) 天", value: rule.n, in: 1...6)
+            }
+            if rule.wrappedValue.frequency == .perWeek {
+                Stepper("每周 \(rule.wrappedValue.n) 次", value: rule.n, in: 1...7)
+            }
+            if rule.wrappedValue.isOn {
+                Picker("安排在", selection: rule.placement) {
+                    ForEach(AddOnPlacement.allCases.filter { rule.wrappedValue.kind != .hiit || $0 != .restDayLow }) { Text($0.title).tag($0) }
+                }
+                LabeledContent("动作") {
+                    TextField(AddOnRule(kind: rule.wrappedValue.kind).effectiveExerciseName, text: rule.exerciseName)
+                        .multilineTextAlignment(.trailing)
+                }
+                LabeledContent("时长") {
+                    HStack {
+                        TextField("自己定", value: rule.minutes, format: .number)
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        Text("分钟").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            Label(rule.wrappedValue.kind.title, systemImage: rule.wrappedValue.kind.symbol)
+        } footer: {
+            if rule.wrappedValue.isOn {
+                Text((rule.wrappedValue.frequency == .everyNDays ? "从实际最近一次做的日期算起。" : "") + PlanHints.text(.addOn(rule.wrappedValue.kind, low: rule.wrappedValue.placement == .restDayLow)))
+            }
+        }
+    }
+
+    private var travelSection: some View {
+        Section {
+            ForEach($s.travel) { $t in
+                VStack(alignment: .leading) {
+                    DatePicker("开始", selection: $t.start, displayedComponents: .date)
+                    DatePicker("结束", selection: $t.end, in: t.start..., displayedComponents: .date)
+                    TextField("备注（可选）", text: $t.note)
+                }
+            }
+            .onDelete { s.travel.remove(atOffsets: $0) }
+            Button {
+                let start = Calendar.current.startOfDay(for: .now)
+                s.travel.append(TravelRange(start: start, end: start.adding(days: 2)))
+            } label: { Label("添加出差", systemImage: "airplane") }
+        } header: { Text("出差") } footer: {
+            Text("出差期间循环暂停、不占休息预算，首页显示「出差中」；可以记录出差训练，练了循环里的日子照常推进。")
+        }
+    }
+
+    private func save() {
+        guard loaded else { return }
+        if s.mode == plan.rollingSettings.mode { plan.rollingSettings = s }
+        try? context.save()
+        WatchSync.shared.pushPlan(context: context)
+    }
+}

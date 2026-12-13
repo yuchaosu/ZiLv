@@ -19,7 +19,7 @@ struct PlanView: View {
                     ContentUnavailableView {
                         Label("还没有训练计划", systemImage: "calendar.badge.plus")
                     } description: {
-                        Text("根据你的目标（\(profile.goal.title)）、训练经验和可用时间生成一周计划")
+                        Text("根据你的目标（\(profile.goal.title)）、训练经验和可用时间生成训练循环")
                     } actions: {
                         Button("生成计划") { showSetup = true }.buttonStyle(.borderedProminent)
                         Button("自定义") { createBlank() }
@@ -53,7 +53,8 @@ struct PlanView: View {
 
     private func createBlank() {
         for p in plans { p.isActive = false }
-        context.insert(WorkoutPlan.blank(goal: profile.goal))
+        // 新计划默认滚动安排
+        context.insert(RollingPlanner.blank(goal: profile.goal))
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
     }
@@ -68,6 +69,8 @@ struct PlanSetupView: View {
     @State private var days = 3
     @State private var minutes = 45
     @State private var gym = true
+    @State private var mode: SchedulingMode = .rolling
+    @State private var cardio = AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength)
 
     var body: some View {
         NavigationStack {
@@ -87,6 +90,31 @@ struct PlanSetupView: View {
                     Stepper("每次 \(minutes) 分钟", value: $minutes, in: 20...120, step: 5)
                     Toggle("可以去健身房", isOn: $gym)
                 }
+                Section {
+                    Picker("安排方式", selection: $mode) {
+                        ForEach(SchedulingMode.allCases) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    Text(mode == .rolling && days <= 3
+                         ? "每周 \(days) 天时休息超过 3 天，会改为「固定训练日 + 滚动内容」。"
+                         : mode.detail + (mode == .rolling ? " 每周休息 \(7 - days) 天，之后可改。" : ""))
+                }
+                if mode != .weekday {
+                    Section {
+                        Picker("有氧", selection: $cardio.frequency) {
+                            ForEach(AddOnFrequency.allCases) { Text($0.title).tag($0) }
+                        }
+                        if cardio.frequency == .everyNDays { Stepper("隔 \(cardio.n) 天", value: $cardio.n, in: 1...6) }
+                        if cardio.frequency == .perWeek { Stepper("每周 \(cardio.n) 次", value: $cardio.n, in: 1...7) }
+                        if cardio.isOn {
+                            Picker("安排在", selection: $cardio.placement) {
+                                ForEach(AddOnPlacement.allCases) { Text($0.title).tag($0) }
+                            }
+                        }
+                    } header: { Text("有氧附加") } footer: {
+                        Text("隔天有氧从实际最近一次有氧算起。HIIT、柔韧和出差可在生成后的「安排」里设置。")
+                    }
+                }
             }
             .navigationTitle("生成计划")
             .navigationBarTitleDisplayMode(.inline)
@@ -100,10 +128,10 @@ struct PlanSetupView: View {
                         profile.trainingDaysPerWeek = days
                         profile.minutesPerSession = minutes
                         profile.hasGymAccess = gym
-                        let plan = PlanGenerator.generate(
+                        let plan = RollingPlanner.generate(
                             options: PlanOptions(goal: goal, experience: experience, daysPerWeek: days,
                                                  minutesPerSession: minutes, hasGym: gym),
-                            profile: profile)
+                            profile: profile, mode: mode, cardio: cardio)
                         onCreate(plan)
                         dismiss()
                     }
@@ -152,6 +180,9 @@ struct PlanOverview: View {
                 }
                 .buttonStyle(.plain)
             }
+            if plan.isRolling {
+                RollingPlanSections(plan: plan, profile: profile, editDay: $editDay)
+            } else {
             Section("本周") {
                 ForEach(plan.days.sorted { $0.weekdayIndex < $1.weekdayIndex }) { day in
                     let date = weekStart.adding(days: day.weekdayIndex)
@@ -185,6 +216,15 @@ struct PlanOverview: View {
                     }
                 }
             }
+            Section {
+                NavigationLink { RollingSettingsView(plan: plan) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("安排：\(SchedulingMode.weekday.title)")
+                        Text("可改为滚动：按循环依次练，错过不跳过内容").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            }
         }
         .sheet(isPresented: $editInfo) { PlanInfoEditView(plan: plan) }
         .sheet(item: $editDay) { d in PlanDayEditView(plan: plan, profile: profile, draft: d) }
@@ -205,14 +245,31 @@ struct PlanDayDetailView: View {
     @State private var session: WorkoutSession?
     @State private var editing = false
 
-    init(plan: WorkoutPlan, day: PlanDay, date: Date, profile: UserProfile) {
+    /// 滚动计划今天附加的项目（如力量后的有氧）
+    let extras: [PlanExercise]
+    /// 滚动计划的减量周
+    let planDeload: Bool
+
+    init(plan: WorkoutPlan, day: PlanDay, date: Date, profile: UserProfile, extras: [PlanExercise] = [], deload: Bool = false) {
         self.plan = plan
         self.initialDay = day
         self.date = date
         self.profile = profile
+        self.extras = extras
+        self.planDeload = deload
     }
 
-    private var day: PlanDay { plan.days.first { $0.id == initialDay.id } ?? initialDay }
+    private var day: PlanDay {
+        var d = plan.days.first { $0.id == initialDay.id } ?? initialDay
+        d.exercises += extras
+        return d
+    }
+    private var deload: Bool { DeloadPlanner.isActive || planDeload }
+    /// 滚动计划：这一天在这个日期完成过没有；按星期的计划看日期
+    private var isDone: Bool {
+        guard plan.isRolling else { return plan.isCompleted(date) }
+        return plan.cycleEvents.contains { $0.kind == .completed && $0.dayID == initialDay.id && Calendar.current.isDate($0.date, inSameDayAs: date) }
+    }
 
     var body: some View {
         List {
@@ -254,7 +311,7 @@ struct PlanDayDetailView: View {
             }
             if !day.isRest && !day.exercises.isEmpty {
                 Section {
-                    if plan.isCompleted(date) {
+                    if isDone {
                         Label("这天的训练已完成", systemImage: "checkmark.seal.fill").foregroundStyle(Color.brand)
                     } else {
                         Button { startSession() } label: {
@@ -311,7 +368,11 @@ struct PlanDayDetailView: View {
                 }
                 return se
             }
-            // 有氧/拉伸：一组，按计划时长
+            // 有氧/拉伸：一组，按计划时长；计划没写时长（滚动计划的附加有氧）就带上次的，没有上次就留空
+            if pe.durationMinutes <= 0 {
+                let last = SessionStore.history(of: ex.name, in: sessions).first?.exercise.doneSets.first
+                return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: last?.seconds ?? 0, distanceKm: last?.distanceKm ?? 0)])
+            }
             return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)])
         }
         // 计划里单独设置了单侧模式时按计划
@@ -320,7 +381,7 @@ struct PlanDayDetailView: View {
         for i in list.indices where planned.indices.contains(i) {
             if let u = planned[i].unilateralRaw { list[i].isUnilateral = u }
         }
-        if DeloadPlanner.isActive {
+        if deload {
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
                 let ex = ExerciseLibrary.named(list[i].name)
                 list[i].sets = DeloadPlanner.apply(list[i].sets,
@@ -328,9 +389,10 @@ struct PlanDayDetailView: View {
                                                         unit: list[i].weightUnit)
             }
         }
-        let s = WorkoutSession(title: DeloadPlanner.isActive ? day.title + "（减量）" : day.title, exercises: list)
+        let s = WorkoutSession(title: deload ? day.title + "（减量）" : day.title, exercises: list)
         context.insert(s)
-        plan.completedDays.append(DayKey.string(from: date))
+        plan.recordCompletion(dayID: initialDay.id, date: date)
+        WatchSync.shared.pushPlan(context: context)
         session = s
     }
 
@@ -355,7 +417,8 @@ struct PlanDayDetailView: View {
                                    note: chosen.map { "\($0.displayName)（\($0.prescription)）" }.joined(separator: "\n"))
         let hkExercise = strength ? ExerciseLibrary.named("力量训练（综合）") : exercise
         RecordStore.addWorkout(record, exercise: hkExercise, context: context, health: health)
-        plan.completedDays.append(DayKey.string(from: date))
+        plan.recordCompletion(dayID: initialDay.id, date: date)
+        WatchSync.shared.pushPlan(context: context)
         dismiss()
     }
 }

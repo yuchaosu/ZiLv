@@ -14,21 +14,23 @@ struct PlanListView: View {
                 ScrollViewReader { proxy in
                     List {
                         if store.pendingSyncCount > 0 { Section { pendingBanner } }
+                        if plan.cycle == true { Section { todaySection(plan) } header: { Text("今天") } }
                         Section { outdoorLink }
                         Section {
                             ForEach(plan.sortedDays) { day in
-                                NavigationLink(value: day) { row(day) }
+                                NavigationLink(value: day) { row(day, cycle: plan.cycle == true) }
                                     .disabled(day.isRest || day.exercises.isEmpty)
                                     .id(day.weekdayIndex)
                             }
                         } header: {
-                            Text(plan.planTitle).lineLimit(2)
+                            Text(plan.cycle == true ? plan.planTitle + " · 循环" : plan.planTitle).lineLimit(2)
                         }
                     }
-                    .onAppear { proxy.scrollTo(today, anchor: .center) }
+                    .onAppear { if plan.cycle != true { proxy.scrollTo(today, anchor: .center) } }
                 }
                 .navigationDestination(for: WatchPlanDay.self) { day in
-                    DayDetailView(store: store, day: day, isToday: day.weekdayIndex == today)
+                    DayDetailView(store: store, day: day,
+                                  isToday: plan.cycle == true ? day == plan.today : day.weekdayIndex == today)
                 }
             } else {
                 ScrollView {
@@ -76,10 +78,26 @@ struct PlanListView: View {
         }
     }
 
-    private func row(_ day: WatchPlanDay) -> some View {
-        let isToday = day.weekdayIndex == today
+    /// 滚动计划：今天练什么（可直接开始），或休息 / 出差
+    @ViewBuilder private func todaySection(_ plan: WatchPlanPayload) -> some View {
+        if let t = plan.today, !t.exercises.isEmpty {
+            NavigationLink(value: t) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.todayLabel ?? t.title).font(.headline).lineLimit(2)
+                    Text("\(t.exercises.count) 个动作 · 点按开始").font(.footnote).foregroundStyle(Color.brand)
+                }
+            }
+        } else {
+            Label(plan.todayLabel ?? "今天休息", systemImage: plan.todayLabel == "出差中" ? "airplane" : "bed.double.fill")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func row(_ day: WatchPlanDay, cycle: Bool = false) -> some View {
+        let isToday = !cycle && day.weekdayIndex == today
         return HStack(spacing: 8) {
-            Text(Self.weekdayNames[day.weekdayIndex])
+            Text(cycle ? "D\(day.weekdayIndex + 1)" : Self.weekdayNames[min(6, max(0, day.weekdayIndex))])
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(isToday ? Color.black : (day.isRest ? Color.secondary : Color.primary))
                 .frame(width: 36, height: 36)
