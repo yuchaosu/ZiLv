@@ -197,6 +197,9 @@ struct WeightDataView: View {
 
     var body: some View {
         List {
+            if CoachAdvice.text(for: .weight) != nil {
+                Section { CoachBanner(surface: .weight, inList: true) }
+            }
             Section {
                 Picker("范围", selection: $range) {
                     ForEach(Range.allCases) { Text($0.rawValue).tag($0) }

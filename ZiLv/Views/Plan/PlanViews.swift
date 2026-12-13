@@ -165,6 +165,9 @@ struct PlanOverview: View {
         let today = Weekday.index(of: .now)
         let weekStart = Date.now.adding(days: -today)
         List {
+            if CoachAdvice.text(for: .plan) != nil {
+                Section { CoachBanner(surface: .plan, inList: true) }
+            }
             Section {
                 Button { editInfo = true } label: {
                     VStack(alignment: .leading, spacing: 4) {

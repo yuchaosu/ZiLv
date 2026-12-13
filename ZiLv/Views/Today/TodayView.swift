@@ -134,6 +134,8 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     }
 
+                    if isToday { CoachBanner(surface: .today) }
+
                     if let plan = plans.first, plan.isRolling {
                         // 滚动计划：今天看排程（今天休息 / 跳过 / 换成… / 只做有氧 + 本周预览）
                         if isToday { RollingTodayCard(plan: plan, profile: profile, records: workouts) }

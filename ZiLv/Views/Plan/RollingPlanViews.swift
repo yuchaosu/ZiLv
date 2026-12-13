@@ -296,6 +296,9 @@ struct QuickWorkoutSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if CoachAdvice.text(for: .cardio) != nil {
+                    Section { CoachBanner(surface: .cardio, inList: true) }
+                }
                 if mode == .travel {
                     Section {
                         Picker("类型", selection: $type) {

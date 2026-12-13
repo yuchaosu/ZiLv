@@ -371,3 +371,34 @@ enum CoachStub {
     }
 }
 #endif
+
+/// 各页面顶部的一句教练建议：只在大模型给这个页面写了新建议时显示（no_change / 过期 / 没配置时不显示，页面保留原来的规则建议）
+struct CoachBanner: View {
+    let surface: CoachSurface
+    /// 放在 List 里时用行样式，放在 ScrollView 里时用卡片样式
+    var inList = false
+    @State private var showCoach = false
+
+    var body: some View {
+        if let text = CoachAdvice.text(for: surface) {
+            Button { showCoach = true } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "wand.and.stars").foregroundStyle(Color.brand)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("智能建议").font(.caption.weight(.semibold)).foregroundStyle(Color.brand)
+                        Text(text).font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                }
+                .padding(inList ? 0 : 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    if !inList { RoundedRectangle(cornerRadius: 16).fill(Color.brand.opacity(0.08)) }
+                }
+            }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $showCoach) { NavigationStack { CoachView() } }
+        }
+    }
+}

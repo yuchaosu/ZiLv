@@ -14,6 +14,9 @@ struct DietModeSettingsView: View {
         let mode = profile.dietMode
         let today = DietPlanner.day(for: profile, on: .now)
         List {
+            if CoachAdvice.text(for: .dietMode) != nil {
+                Section { CoachBanner(surface: .dietMode, inList: true) }
+            }
             if profile.goal != .loseFat {
                 Section {
                     Label("饮食模式在健身目的为「减脂」时生效。当前目的：\(profile.goal.title)。", systemImage: "info.circle")

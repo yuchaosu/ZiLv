@@ -9,6 +9,7 @@ struct LiftSummaryCard: View {
     var poseProgress: Double?
 
     var body: some View {
+        CoachBanner(surface: .barPath)
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text("总结").font(.headline)

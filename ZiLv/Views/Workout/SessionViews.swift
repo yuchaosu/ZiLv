@@ -33,6 +33,7 @@ struct SessionView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     header
+                    if session.isActive { CoachBanner(surface: .workoutExercise) }
                     if session.isActive { liveCard }
                     ForEach($exercises) { $ex in
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
