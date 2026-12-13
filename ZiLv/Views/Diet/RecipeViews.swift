@@ -245,12 +245,10 @@ struct BatchEditorView: View {
             .tourAnchor("batch.weight")
             Section("营养") {
                 LabeledContent("整锅", value: "\(Int(total.calories)) 千卡")
-                LabeledContent("每 100 克", value: "\(Int(total.calories * per100)) 千卡")
-                NutritionLine(n: total.scaled(per100))
             }
-            Section("每 100 克营养素") {
+            Section("每 100 克营养") {
+                MicroNutrientRows(micros: ingredients.totalMicros.scaled(per100), macros: total.scaled(per100))
                 GlycemicRows(ingredients: ingredients.map { $0.scaled(per100) })
-                MicroNutrientRows(micros: ingredients.totalMicros.scaled(per100))
             }
             if !isEdit {
                 Section {

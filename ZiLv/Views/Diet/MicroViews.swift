@@ -9,13 +9,23 @@ struct MicroNutrientRows: View {
     var only: [Micro]? = nil
     var allTargets: [HealthStandard: [Micro: MicroReference.Target]]? = nil
     var primary: HealthStandard = .current
+    /// 三大营养素：给了时按营养成分表的层级排（脂肪 → 饱和脂肪，碳水 → 糖、膳食纤维）
+    var macros: Nutrition? = nil
     @State private var open: Set<Micro.Group> = []
 
     var body: some View {
         if let only {
             ForEach(only) { row($0) }
         } else {
-            ForEach(Micro.Group.general.members) { row($0) }
+            ForEach(Array(NutritionFactsLayout.rows(withMacros: macros != nil).enumerated()), id: \.offset) { _, r in
+                switch r.item {
+                case .micro(let m): row(m, indent: r.indent)
+                case .energy: macroRow("热量", "\(Int((macros?.calories ?? 0).rounded())) 千卡")
+                case .protein: macroRow("蛋白质", String(format: "%.1f g", macros?.protein ?? 0))
+                case .fat: macroRow("脂肪", String(format: "%.1f g", macros?.fat ?? 0))
+                case .carbs: macroRow("碳水化合物", String(format: "%.1f g", macros?.carbs ?? 0))
+                }
+            }
             ForEach([Micro.Group.vitamin, .mineral], id: \.self) { g in
                 DisclosureGroup(isExpanded: Binding(get: { open.contains(g) },
                                                     set: { if $0 { open.insert(g) } else { open.remove(g) } })) {
@@ -38,14 +48,22 @@ struct MicroNutrientRows: View {
         }
     }
 
-    @ViewBuilder private func row(_ m: Micro) -> some View {
+    private func macroRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).font(.subheadline)
+            Spacer()
+            Text(value).font(.subheadline.monospacedDigit())
+        }
+    }
+
+    @ViewBuilder private func row(_ m: Micro, indent: Bool = false) -> some View {
         if let allTargets {
             VStack(alignment: .leading, spacing: 3) {
-                singleRow(m)
+                singleRow(m, indent: indent)
                 referenceColumns(MicroReferenceTable.row(m, intake: micros[m], all: allTargets, primary: primary))
             }
         } else {
-            singleRow(m)
+            singleRow(m, indent: indent)
         }
     }
 
@@ -72,9 +90,9 @@ struct MicroNutrientRows: View {
         .accessibilityIdentifier("micro-ref-\(r.micro.rawValue)")
     }
 
-    private func singleRow(_ m: Micro) -> some View {
+    private func singleRow(_ m: Micro, indent: Bool = false) -> some View {
         HStack(spacing: 10) {
-            Text(m.title).font(.subheadline)
+            Text(NutritionFactsLayout.title(m.title, indent: indent)).font(.subheadline)
             Spacer()
             if let v = micros[m] {
                 let t = targets?[m]
@@ -113,7 +131,8 @@ struct DayMicroCard: View {
         let micros = entries.reduce(Micros()) { $0 + $1.micros }
         let targets = MicroReference.targets(for: profile)
         NavigationLink {
-            DayMicroDetailView(micros: micros, gl: GlycemicLoad(entries.flatMap(\.analysisIngredients)).gl, profile: profile)
+            DayMicroDetailView(micros: micros, gl: GlycemicLoad(entries.flatMap(\.analysisIngredients)).gl, profile: profile,
+                               macros: entries.reduce(Nutrition()) { $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat) })
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("营养素").font(.subheadline.bold())
@@ -147,6 +166,7 @@ struct DayMicroDetailView: View {
     let micros: Micros
     let gl: Double
     let profile: UserProfile
+    var macros: Nutrition? = nil
     @AppStorage(HealthStandard.storageKey) private var stdRaw = HealthStandard.china.rawValue
     @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
 
@@ -166,7 +186,7 @@ struct DayMicroDetailView: View {
             Section {
                 MicroNutrientRows(micros: micros, targets: targets,
                                   allTargets: showAll ? MicroReferenceTable.targets(sex: profile.sex, age: profile.age, kcal: kcal) : nil,
-                                  primary: primary)
+                                  primary: primary, macros: macros)
             } footer: {
                 Text(footer(primary))
             }
@@ -194,12 +214,9 @@ struct EntryIngredientsView: View {
             IngredientListEditor(ingredients: $ingredients, title: "这道菜的食材", scrollProxy: proxy)
                 .onChange(of: ingredients) { _, new in if loaded { entry.ingredients = new } }
             Section("营养") {
-                LabeledContent("热量", value: "\(Int(entry.calories)) 千卡")
-                NutritionLine(n: Nutrition(calories: entry.calories, protein: entry.protein, carbs: entry.carbs, fat: entry.fat))
-            }
-            Section("营养素") {
+                MicroNutrientRows(micros: ingredients.totalMicros,
+                                  macros: Nutrition(calories: entry.calories, protein: entry.protein, carbs: entry.carbs, fat: entry.fat))
                 GlycemicRows(ingredients: ingredients)
-                MicroNutrientRows(micros: ingredients.totalMicros)
             }
         }
         }

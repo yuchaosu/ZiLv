@@ -71,6 +71,8 @@ struct FoodLibraryItemRow: View {
             FoodThumbnail(foodName: c.name, variant: c.variant, source: c.source, photo: c.photoData, size: 44)
         case .restaurant(_, let item):
             FoodThumbnail(dishName: item.name, category: item.category, size: 44)
+        case .recipe(let r):
+            FoodThumbnail(dishName: r.name, size: 44)
         default:
             FoodThumbnail(foodName: ingredient.name, variant: ingredient.variant, source: ingredient.source, size: 44)
         }
@@ -83,6 +85,7 @@ struct FoodLibraryItemRow: View {
         case .builtIn: return "内置"
         case .custom: return "自定义"
         case .restaurant: return "快餐"
+        case .recipe: return "菜谱"
         case nil: return ingredient.source == .photoAI ? "识别估算" : "不在食物库"
         }
     }
@@ -134,6 +137,7 @@ struct EntryFoodLibrarySection: View {
 struct FoodInfoSheet: View {
     let target: FoodInfoTarget
     @Environment(\.dismiss) private var dismiss
+    @Query private var customFoods: [CustomFood]
     /// 内置食物：看哪个状态（只是查看，不改任何数据）
     @State private var variant: String?
 
@@ -164,10 +168,8 @@ struct FoodInfoSheet: View {
                     }
                 }
                 Section {
-                    LabeledContent("热量", value: "\(Int(info.per100.kcal.rounded())) 千卡")
-                    LabeledContent("蛋白质", value: String(format: "%.1f g", info.per100.protein))
-                    LabeledContent("碳水", value: String(format: "%.1f g", info.per100.carbs))
-                    LabeledContent("脂肪", value: String(format: "%.1f g", info.per100.fat))
+                    MicroNutrientRows(micros: info.micros, macros: info.per100.nutrition(grams: 100))
+                    GlycemicRows(ingredients: info.glycemic)
                 } header: {
                     Text(info.liquidDensity == nil ? "营养（每 100 g）" : "营养（每 100 g，密度 \(info.liquidDensity!.cleanString) g/mL）")
                 }
@@ -179,9 +181,12 @@ struct FoodInfoSheet: View {
                         }
                     }
                 }
-                Section("营养素（每 100 g）") {
-                    GlycemicRows(ingredients: [info.sample])
-                    MicroNutrientRows(micros: info.micros)
+                if !info.recipeIngredients.isEmpty {
+                    Section("食材（当前用量）") {
+                        ForEach(info.recipeIngredients) { i in
+                            FoodLibraryItemRow(ingredient: i, target: FoodInfoResolver.resolve(i, customFoods: customFoods), showAmount: true)
+                        }
+                    }
                 }
                 if let text = info.ingredientsText {
                     Section("配料表") { Text(text).font(.footnote).textSelection(.enabled) }
@@ -209,6 +214,7 @@ struct FoodInfoSheet: View {
         case .builtIn(let f, _): FoodThumbnail(foodName: f.name, source: .database, size: 96)
         case .custom(let c): FoodThumbnail(foodName: c.name, variant: c.variant, source: c.source, photo: c.photoData, size: 96)
         case .restaurant(_, let item): FoodThumbnail(dishName: item.name, category: item.category, size: 96)
+        case .recipe(let r): FoodThumbnail(dishName: r.name, size: 96)
         }
     }
 }

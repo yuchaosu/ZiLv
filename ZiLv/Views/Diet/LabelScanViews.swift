@@ -112,7 +112,7 @@ struct NutritionLabelScanView: View {
                         EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g")
                         EditValueRow(title: "　糖", value: $edit.sugar, unit: "g")
                         EditValueRow(title: "　添加糖", value: $edit.addedSugar, unit: "g")
-                        EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g")
+                        EditValueRow(title: "　膳食纤维", value: $edit.fiber, unit: "g")
                         EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0)
                     } header: {
                         Text("识别结果（\(edit.basisTitle)，可逐行对照包装修改）")
@@ -137,6 +137,7 @@ struct NutritionLabelScanView: View {
                                 if BarcodeScanSheet.isSupported {
                                     Button { dismissKeyboard(); showBarcodeScanner = true } label: {
                                         Image(systemName: "barcode.viewfinder").frame(minWidth: 44, minHeight: 36).contentShape(Rectangle())
+                                            .overlay(alignment: .topTrailing) { if edit.barcodeChecked { ScanDoneMark(small: true) } }
                                     }
                                     .buttonStyle(.borderless).accessibilityLabel("扫条码")
                                 }
@@ -147,7 +148,8 @@ struct NutritionLabelScanView: View {
                             } label: {
                                 HStack {
                                     Label("按条码查询并对比", systemImage: "barcode")
-                                    if lookingUp { Spacer(); ProgressView() }
+                                    Spacer()
+                                    if lookingUp { ProgressView() } else if edit.barcodeChecked { ScanDoneMark() }
                                 }
                             }
                             .disabled(edit.barcode.filter(\.isNumber).count < 8 || lookingUp)
@@ -197,6 +199,7 @@ struct NutritionLabelScanView: View {
                 BarcodeScanSheet { code in
                     let result = BarcodeScanResult.apply(code, to: &edit.barcode)
                     scanNote = result.note
+                    edit.barcodeChecked = true
                     // 同一个号也查：云端数据可能更新了
                     Task { await lookupBarcode() }
                 }
@@ -257,12 +260,16 @@ struct NutritionLabelScanView: View {
             rawLines = rec.lines
             if rawLines.isEmpty { error = "没有识别到文字，请重新拍摄。"; return }
             let r = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks, rows: rec.rows)
-            let keepName = edit.name, keepBarcode = edit.barcode, keepIngredients = edit.ingredientsText
+            let keep = edit
             edit = LabelEdit(r)
-            if edit.name.isEmpty { edit.name = keepName }
-            if edit.barcode.isEmpty { edit.barcode = keepBarcode }
+            if edit.name.isEmpty { edit.name = keep.name }
+            if edit.barcode.isEmpty { edit.barcode = keep.barcode }
+            edit.labelScanned = true
+            edit.barcodeChecked = keep.barcodeChecked
             // 同一张照片里也拍到了配料表：一起识别（成分健康度）
-            edit.ingredientsText = IngredientParser.extractSection(lines: rec.lines) ?? keepIngredients
+            let section = IngredientParser.extractSection(lines: rec.lines)
+            edit.ingredientsText = section ?? keep.ingredientsText
+            edit.ingredientsScanned = section != nil || keep.ingredientsScanned
             reading = r
             sources = []
         } catch {
@@ -277,7 +284,10 @@ struct NutritionLabelScanView: View {
         defer { lookingUp = false }
         let r = await SourceLookup.byBarcode(edit.barcode, foods: customFoods)
         sourceNote = r.message
-        if let s = r.source { SourceCompare.add(s, to: &sources, edit: &edit, ownName: "成分表") }
+        if let s = r.source {
+            SourceCompare.add(s, to: &sources, edit: &edit, ownName: "成分表")
+            edit.barcodeChecked = true
+        }
     }
 
     private func save(_ r: LabelReading) {
@@ -332,6 +342,10 @@ struct LabelEdit: Equatable {
     var hiddenPerServing = false
     /// 配料表原文（见 ProductHealthViews）
     var ingredientsText = ""
+    /// 这条食物扫过 / 查过条码、拍过营养成分表、拍过配料表（按钮后面的绿色对钩；保存时记下时间）
+    var barcodeChecked = false
+    var labelScanned = false
+    var ingredientsScanned = false
 
     /// 第一个常用单位（兼容只有一个常用单位时的写法）
     var commonUnit: String {
@@ -366,6 +380,9 @@ struct LabelEdit: Equatable {
         saturatedFat = p(r.saturatedFat); transFat = p(r.transFat); cholesterolMg = p(r.cholesterolMg)
         sugar = p(r.sugar); addedSugar = p(r.addedSugar); fiber = p(r.fiber); sodiumMg = p(r.sodiumMg)
         moreMicros = r.micros.filter { !Micro.dedicatedOnCustomFood.contains($0.key) }.mapValues { r.printed($0) }
+        labelScanned = r.source == .label
+        barcodeChecked = r.source == .barcode
+        ingredientsScanned = r.source == .label && !r.ingredientsText.isEmpty
     }
 
     var basisTitle: String {

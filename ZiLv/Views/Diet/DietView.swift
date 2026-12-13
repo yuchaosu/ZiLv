@@ -278,14 +278,9 @@ struct FoodEntryEditView: View {
                 }
             }
             Section("营养") {
-                LabeledContent("热量", value: "\(Int(entry.calories)) 千卡")
-                LabeledContent("蛋白质", value: String(format: "%.1f g", entry.protein))
-                LabeledContent("碳水", value: String(format: "%.1f g", entry.carbs))
-                LabeledContent("脂肪", value: String(format: "%.1f g", entry.fat))
-            }
-            Section("营养素") {
+                MicroNutrientRows(micros: entry.micros,
+                                  macros: Nutrition(calories: entry.calories, protein: entry.protein, carbs: entry.carbs, fat: entry.fat))
                 GlycemicRows(ingredients: entry.analysisIngredients)
-                MicroNutrientRows(micros: entry.micros)
             }
             EntryAnalysisSection(entry: entry)
             if !entry.note.isEmpty {

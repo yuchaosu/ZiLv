@@ -14,7 +14,7 @@ struct ProductIngredientsSections: View {
     @State private var nutriCategory: NutriCategory?
 
     var body: some View {
-        IngredientsCaptureSection(text: $edit.ingredientsText)
+        IngredientsCaptureSection(text: $edit.ingredientsText, scanned: $edit.ingredientsScanned)
         let std = HealthStandard(rawValue: healthStdRaw) ?? .china
         let model = edit.healthModel(primary: std, showAll: showAll, nutriCategory: nutriCategory)
         if !model.isEmpty {
@@ -30,8 +30,23 @@ struct ProductIngredientsSections: View {
 }
 
 /// 拍包装上的配料表：本机 Vision 识别文字，找出「配料」一段；也可以粘贴、直接修改
+/// 扫描 / 拍照按钮后面的绿色对钩：这条食物已经扫过条码 / 拍过营养成分表 / 拍过配料表
+struct ScanDoneMark: View {
+    var small = false
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(small ? .caption2 : .body)
+            .foregroundStyle(.green)
+            .background(small ? Circle().fill(Color(.systemBackground)) : nil)
+            .accessibilityLabel("已扫描")
+            .accessibilityIdentifier("scan.done")
+    }
+}
+
 struct IngredientsCaptureSection: View {
     @Binding var text: String
+    /// 拍过配料表（识别成功后置 true，按钮后面显示绿色对钩）
+    var scanned: Binding<Bool>? = nil
     @State private var image: UIImage?
     @State private var pickerItem: PhotosPickerItem?
     @State private var showCamera = false
@@ -56,6 +71,7 @@ struct IngredientsCaptureSection: View {
                     PhotosPicker(selection: $pickerItem, matching: .images) { Label("配料表照片", systemImage: "photo") }
                         .buttonStyle(.borderedProminent)
                 }
+                if scanned?.wrappedValue == true { ScanDoneMark() }
                 PasteButton(payloadType: String.self) { strings in
                     guard let s = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return }
                     Task { @MainActor in text = s; note = nil }
@@ -91,8 +107,10 @@ struct IngredientsCaptureSection: View {
             let rec = try await TextRecognizer.recognize(in: img)
             if let s = IngredientParser.extractSection(lines: rec.lines) {
                 text = s; note = nil
+                scanned?.wrappedValue = true
             } else if !rec.lines.isEmpty {
                 text = IngredientParser.joinLines(rec.lines)
+                scanned?.wrappedValue = true
                 note = "没找到「配料」字样，已放入全部识别文字，请删掉不是配料的部分。"
             } else {
                 error = "没有识别到文字，请正对配料表重新拍摄。"

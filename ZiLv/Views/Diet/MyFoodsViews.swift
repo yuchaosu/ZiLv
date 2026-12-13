@@ -29,6 +29,9 @@ extension LabelEdit {
         gi = f.giValue >= 0 ? f.giValue : nil
         giReference = f.giReference
         ingredientsText = f.ingredientsText ?? ""
+        barcodeChecked = f.hasBarcodeCheck
+        labelScanned = f.hasLabelScan
+        ingredientsScanned = f.hasIngredientsScan
     }
 
     /// 所有数值乘以 k（未填的保持未填）
@@ -93,6 +96,10 @@ extension LabelEdit {
         let ingr = ingredientsText.trimmingCharacters(in: .whitespacesAndNewlines)
         f.ingredientsText = ingr.isEmpty ? nil : ingr
         f.kind = kind
+        // 扫描过的记下时间（已有的保留第一次的时间）
+        if barcodeChecked, f.barcodeCheckedAt == nil { f.barcodeCheckedAt = .now }
+        if labelScanned, f.labelScannedAt == nil { f.labelScannedAt = .now }
+        if ingredientsScanned, f.ingredientsScannedAt == nil { f.ingredientsScannedAt = .now }
     }
 
     /// 内置食物（原始数据）的某个状态
@@ -114,6 +121,9 @@ extension LabelEdit {
             giReference = g.reference
         }
     }
+
+    /// 「微量营养素」折叠里已填的项数（维生素、矿物质、GI）
+    var filledMicroCount: Int { moreMicros.count + (gi == nil ? 0 : 1) }
 
     func makeFood(kind: FoodKind, source: IngredientSource) -> CustomFood {
         let f = CustomFood(name: name, per100: Per100(kcal: 0, protein: 0, carbs: 0, fat: 0), source: source)
@@ -274,7 +284,11 @@ struct CustomFoodFormView: View {
                 switch s {
                 case .label:
                     // 拍营养成分表：识别结果带回这里对比，不单独保存
-                    NutritionLabelScanView(onSave: { _ in }, onCompare: { e in addSource(NutritionSource(name: "成分表", edit: e)) })
+                    NutritionLabelScanView(onSave: { _ in }, onCompare: { e in
+                        addSource(NutritionSource(name: "成分表", edit: e))
+                        edit.labelScanned = true
+                        if e.ingredientsScanned, edit.ingredientsText.isEmpty || edit.ingredientsText == e.ingredientsText { edit.ingredientsScanned = true }
+                    })
                 case .barcode:
                     BarcodeScanSheet { code in scanned(code) }
                 }
@@ -393,13 +407,22 @@ struct CustomFoodFormView: View {
         Section {
             EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0, placeholder: "必填")
             EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g", placeholder: "未填")
-            EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
             EditValueRow(title: "脂肪", value: $edit.fat, unit: "g", placeholder: "未填")
-        } header: { Text(per100Title) }
+            EditValueRow(title: "　饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
+            EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
+            EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　糖", value: $edit.sugar, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　添加糖", value: $edit.addedSugar, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
+            EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0, placeholder: "未填")
+        } header: { Text(per100Title) } footer: {
+            Text("按营养成分表的顺序：饱和脂肪、反式脂肪算在脂肪里，糖、添加糖、膳食纤维算在碳水化合物里。除热量外都可以不填：空着表示没有数据（营养分析里不按 0 算）。")
+        }
         Section {
-            DisclosureGroup(microTitle, isExpanded: $showMore) { moreRows }.id("more")
+            DisclosureGroup(microTitle, isExpanded: $showMore) { additionalRows }.id("more")
         } footer: {
-            Text("按\(per100Title)填写。都可以不填：空着表示没有数据（营养分析里不按 0 算），不影响保存。")
+            Text("维生素、矿物质和 GI，按\(per100Title)填写。都可以不填，不影响保存。")
         }
         Section {
             unitRows($edit.commonUnits, markDefault: true).id("units")
@@ -407,7 +430,8 @@ struct CustomFoodFormView: View {
         } header: { Text("常用单位") } footer: {
             Text("可以加多个，如 1 个 = 50 g、1 勺 = 15 mL、1 碗 = 200 g；按住拖动排序，左滑删除。记一餐时默认用第一个；做菜谱时默认按\(edit.liquid ? "毫升" : "克")。所有单位都在单位菜单里可选。")
         }
-        if let n = edit.healthNutrition, (edit.kcal ?? 0) > 0 {
+        // 有任何营养数据就分析（0 千卡的也算；缺的项在卡片里注明）
+        if let n = edit.healthNutrition {
             FoodNutritionAnalysisSection(input: FoodAnalysisInput(name: edit.name, nutrition: n, micros: edit.healthMicros))
         }
     }
@@ -453,7 +477,7 @@ struct CustomFoodFormView: View {
             EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
             EditValueRow(title: "　糖", value: $edit.sugar, unit: "g", placeholder: "未填")
             EditValueRow(title: "　添加糖", value: $edit.addedSugar, unit: "g", placeholder: "未填")
-            EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
             EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0, placeholder: "未填")
         } header: { Text("营养成分（\(basisTitle)）") } footer: {
             Text("千焦和千卡填一个即可，另一个自动换算（1 千卡 = 4.184 千焦）。")
@@ -463,7 +487,7 @@ struct CustomFoodFormView: View {
         } footer: {
             Text("按\(basisTitle)填写（包装上有就填）。都可以不填：空着表示没有数据（营养分析里不按 0 算），不影响保存。")
         }
-        if let k = edit.kcal, k > 0, !edit.perServing || edit.servingGrams > 0 {
+        if edit.kcal != nil || edit.fat != nil, !edit.perServing || edit.servingGrams > 0 {
             let p = edit.per100Values
             Section("成分分析") {
                 LabelAnalysisView(per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
@@ -492,11 +516,18 @@ struct CustomFoodFormView: View {
             } label: {
                 HStack {
                     Label("按条码查询并对比", systemImage: "barcode")
-                    if lookingUp { Spacer(); ProgressView() }
+                    Spacer()
+                    if lookingUp { ProgressView() } else if edit.barcodeChecked { ScanDoneMark() }
                 }
             }
             .disabled(edit.barcode.filter(\.isNumber).count < 8 || lookingUp)
-            Button { dismissKeyboard(); sheet = .label } label: { Label("拍营养成分表并对比", systemImage: "doc.text.viewfinder") }
+            Button { dismissKeyboard(); sheet = .label } label: {
+                HStack {
+                    Label("拍营养成分表并对比", systemImage: "doc.text.viewfinder")
+                    Spacer()
+                    if edit.labelScanned { ScanDoneMark() }
+                }
+            }
                 .tourAnchor("foodForm.scanLabel")
             if let sourceNote { Text(sourceNote).font(.footnote).foregroundStyle(.secondary) }
         } header: {
@@ -515,6 +546,7 @@ struct CustomFoodFormView: View {
         } label: {
             Image(systemName: "barcode.viewfinder").frame(minWidth: 44, minHeight: 36)
                 .contentShape(Rectangle())
+                .overlay(alignment: .topTrailing) { if edit.barcodeChecked { ScanDoneMark(small: true) } }
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("扫条码")
@@ -525,6 +557,7 @@ struct CustomFoodFormView: View {
     private func scanned(_ code: String) {
         let result = BarcodeScanResult.apply(code, to: &edit.barcode)
         scanNote = result.note
+        edit.barcodeChecked = true
         Task { await lookupBarcode() }
     }
 
@@ -545,7 +578,10 @@ struct CustomFoodFormView: View {
         defer { lookingUp = false }
         let r = await SourceLookup.byBarcode(edit.barcode, foods: allFoods, excluding: existing)
         sourceNote = r.message
-        if let s = r.source { addSource(s) }
+        if let s = r.source {
+            addSource(s)
+            edit.barcodeChecked = true
+        }
     }
 
     // MARK: 共用
@@ -568,31 +604,13 @@ struct CustomFoodFormView: View {
         }
     }
 
-    @ViewBuilder private var moreRows: some View {
-        EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
-        EditValueRow(title: "糖", value: $edit.sugar, unit: "g", placeholder: "未填")
-        EditValueRow(title: "添加糖", value: $edit.addedSugar, unit: "g", placeholder: "未填")
-        EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0, placeholder: "未填")
-        EditValueRow(title: "饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
-        EditValueRow(title: "反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
-        EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
-        additionalRows
-    }
-
     private var microTitle: String {
         let n = filledMicroCount
         return n > 0 ? "微量营养素（已填 \(n) 项）" : "微量营养素（可不填）"
     }
 
-    /// 已填的微量营养素项数（成品表单的钠、纤维等在营养成分里，不算在这里）
-    private var filledMicroCount: Int {
-        var n = edit.moreMicros.count + (edit.gi == nil ? 0 : 1)
-        if currentKind == .ingredient {
-            n += [edit.fiber, edit.sugar, edit.addedSugar, edit.sodiumMg, edit.saturatedFat, edit.transFat, edit.cholesterolMg]
-                .compactMap { $0 }.count
-        }
-        return n
-    }
+    /// 已填的微量营养素项数：只数折叠里的维生素、矿物质和 GI（钠、膳食纤维等在上面的营养成分里，两种表单都一样）
+    private var filledMicroCount: Int { edit.filledMicroCount }
 
     /// 维生素、矿物质（各自可折叠）与 GI（食材、成品表单共用）
     @ViewBuilder private var additionalRows: some View {
@@ -712,8 +730,7 @@ struct CustomFoodFormView: View {
             photo = e.photoData
             currentKind = e.kind
             // 有数据时展开（成品的钠、纤维等已在营养成分里，只看维生素 / 矿物质 / GI）
-            showMore = (e.kind == .ingredient && [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 })
-                || !e.moreMicros.isEmpty || e.giValue >= 0
+            showMore = !e.moreMicros.isEmpty || e.giValue >= 0
         } else if var r = prefill {
             // 条码库 / 示例数据没有逐项的"识别到"标记：三大营养素和热量都算有
             if r.found.isEmpty { r.found = ["energy", "protein", "fat", "carbs"] }
@@ -877,6 +894,15 @@ struct MyFoodsView: View {
     @State private var createLiquid = false
     /// 「常用」排名（打开时算一次，见 FrequentFoods）
     @State private var frequent: [FoodRef] = []
+    /// 第三个标签页「菜谱」：自制菜谱
+    @State private var showRecipes = false
+    @Query(sort: \Recipe.updatedAt, order: .reverse) private var recipes: [Recipe]
+    @State private var frequentRecipes: [String] = []
+    @State private var creatingRecipe = false
+    @State private var openRecipe: Recipe?
+    @State private var deletingRecipe: Recipe?
+    /// 示例 / 使用指南时只显示示例菜
+    private var shownRecipes: [Recipe] { shownDemo != nil ? [TourDemo.recipe] : recipes }
 
     private var current: FoodKind { kind ?? initialKind }
     private var withBuiltIn: Bool { current == .ingredient }
@@ -889,16 +915,21 @@ struct MyFoodsView: View {
         let copyAnchorID = shownDemo != nil ? mine.first { !$0.basedOnBuiltInKey.isEmpty }?.id : nil
         List {
             Section {
-                Picker("种类", selection: Binding(get: { current }, set: { kind = $0 })) {
+                Picker("种类", selection: Binding(get: { showRecipes ? nil : current },
+                                                  set: { if let k = $0 { kind = k; showRecipes = false } else { showRecipes = true } })) {
                     ForEach(FoodKind.allCases) { k in
-                        Text("\(k.title)（\(CustomFood.managed(foods, tab: k).count + FoodLibrary.builtInCount(tab: k, hidden: hidden))）").tag(k)
+                        Text("\(k.title)（\(CustomFood.managed(foods, tab: k).count + FoodLibrary.builtInCount(tab: k, hidden: hidden))）").tag(Optional(k))
                     }
+                    Text("菜谱（\(shownRecipes.count)）").tag(FoodKind?.none)
                 }
                 .pickerStyle(.segmented)
                 .tourAnchor("myFoods.kind")
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
+            if showRecipes {
+                recipeSections
+            } else {
             // 常用：这一类里吃得最多的 5 样（没在搜索时显示；示例 / 使用指南不显示）
             if FrequentRanking.shows(query: query, demo: shownDemo != nil, touring: TutorialCenter.isActive) {
                 let top = FrequentFoods.resolve(frequent.filter { !$0.builtIn }, customFoods: CustomFood.managed(foods, tab: current))
@@ -968,8 +999,9 @@ struct MyFoodsView: View {
                 }
                 if search.offersCreate { createSection(search) }
             }
+            }
         }
-        .searchable(text: $query, prompt: withBuiltIn ? "搜索食物库" : "搜索我的成品")
+        .searchable(text: $query, prompt: showRecipes ? "搜索菜谱（菜名、食材）" : withBuiltIn ? "搜索食物库" : "搜索我的成品")
         .task(id: foods.count) {
             await SemanticEmbedder.prewarmInBackground(FoodDatabase.all.map(\.name) + foods.map(\.name))
         }
@@ -977,20 +1009,98 @@ struct MyFoodsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
+                if showRecipes {
+                    Button { creatingRecipe = true } label: { Label("新建菜谱", systemImage: "frying.pan") }
+                }
                 ForEach(FoodKind.allCases) { k in
                     Button { createLiquid = false; creating = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
                 }
+                if !showRecipes {
+                    Button { creatingRecipe = true } label: { Label("新建菜谱", systemImage: "frying.pan") }
+                }
             } label: { Image(systemName: "plus") }
             .accessibilityLabel("新建")
+        }
+        .navigationDestination(isPresented: $creatingRecipe) {
+            BatchEditorView(mode: .newRecipe, meal: MealType.suggested(), date: .now, onDone: {}, initialName: showRecipes ? query : "")
+        }
+        .navigationDestination(item: $openRecipe) { r in
+            RecipeDetailView(recipe: r, meal: MealType.suggested(), date: .now) {}
+        }
+        .confirmationDialog("删除菜谱「\(deletingRecipe?.name ?? "")」？", isPresented: Binding(get: { deletingRecipe != nil },
+                                                                                       set: { if !$0 { deletingRecipe = nil } }),
+                            titleVisibility: .visible) {
+            Button("删除", role: .destructive) {
+                if let r = deletingRecipe, shownDemo == nil { RecipeLibrary.delete(r, context: context) }
+                deletingRecipe = nil
+            }
+            Button("取消", role: .cancel) { deletingRecipe = nil }
+        } message: {
+            Text("做过的每一锅一起删除；已经记下的饮食记录保留（营养是记录时存下的）。")
         }
         .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
         .sheet(item: $builtInEdit) { t in CustomFoodFormView(builtIn: t.food, builtInVariant: t.variant) }
         .sheet(item: $creating) { k in
             CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { f in kind = f.kind }
         }
-        .onAppear { if shownDemo == nil && !TutorialCenter.isActive { frequent = FrequentFoods.ranked(context: context) } }
+        .onAppear {
+            if shownDemo == nil && !TutorialCenter.isActive {
+                frequent = FrequentFoods.ranked(context: context)
+                frequentRecipes = RecipeLibrary.ranked(context: context)
+            }
+        }
         .tourScreen("myFoods")
         .onTourRequest("myFoods.useDemo") { tourDemoFoods = TourDemo.myFoods }
+    }
+
+    /// 「菜谱」标签页：常用、全部（或搜索结果）。点一行打开菜谱（做一锅 / 吃 / 改），ⓘ 看只读详情，左滑删除（要确认）
+    @ViewBuilder private var recipeSections: some View {
+        let all = shownRecipes
+        if FrequentRanking.shows(query: query, demo: shownDemo != nil, touring: TutorialCenter.isActive) {
+            let top = RecipeLibrary.resolve(frequentRecipes, recipes: all)
+            if !top.isEmpty {
+                Section("常用") { ForEach(top) { recipeRow($0, reason: nil) } }
+            }
+        }
+        let search = RecipeLibrary.search(query, recipes: all)
+        IntentChipsRow(chips: search.chips, query: $query)
+        Section {
+            ForEach(search.hits, id: \.element.persistentModelID) { h in
+                recipeRow(h.element, reason: h.kind == .name && !search.showsSimilarHeader ? nil : h.reason)
+            }
+            if all.isEmpty {
+                Button { creatingRecipe = true } label: { Label("还没有自制菜谱，点这里新建", systemImage: "plus.circle") }
+            } else if search.hits.isEmpty && !search.suggestions.isEmpty {
+                SearchSuggestionsRow(suggestions: search.suggestions.map(\.name), query: $query)
+            }
+        } header: {
+            Text(search.showsSimilarHeader ? search.headerText : "我的菜谱（\(all.count)）")
+        } footer: {
+            Text("点一下打开菜谱（新做一锅、接着吃、修改用量），ⓘ 看营养和三种标准分析，左滑删除。删除菜谱不影响已经记下的饮食。")
+        }
+    }
+
+    private func recipeRow(_ r: Recipe, reason: String?) -> some View {
+        FoodPickRow(target: .recipe(r)) { if shownDemo == nil { openRecipe = r } } label: {
+            HStack {
+                FoodThumbnail(dishName: r.name, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(r.name).foregroundStyle(.primary)
+                        FoodTag(text: "菜谱", color: .brand)
+                    }
+                    Text(r.ingredients.map(\.displayName).joined(separator: "、"))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                SearchReasonTag(text: reason)
+                Text("\(Int(RecipeLibrary.kcalPer100(r).rounded())) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .swipeActions {
+            Button("删除", role: .destructive) { deletingRecipe = r }
+        }
+        .accessibilityIdentifier("myFoods.recipe")
     }
 
     static func footer(builtIn: Bool) -> String {

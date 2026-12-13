@@ -155,6 +155,10 @@ enum Micro: Int, CaseIterable, Identifiable {
     /// 分析页的显示顺序：膳食纤维、糖、饱和脂肪、胆固醇、钠，然后维生素、矿物质
     static let displayOrder: [Micro] = allCases.filter { $0.group == .general } + additional
 
+    /// 营养成分表的层级（中国标签顺序）：能量、蛋白质、脂肪（其中饱和脂肪）、胆固醇、碳水化合物（其中糖、膳食纤维）、钠，
+    /// 然后维生素、矿物质。没有三大营养素时只列这几项（不缩进）
+    static let labelOrder: [Micro] = [.saturatedFat, .cholesterol, .sugar, .fiber, .sodium]
+
     /// 首页 / 饮食页优先显示的几项
     static let highlights: [Micro] = [.fiber, .sodium, .calcium, .iron, .potassium, .vitaminC]
 }
@@ -386,4 +390,26 @@ enum MicroReference {
     static func targets(for profile: UserProfile) -> [Micro: Target] {
         targets(sex: profile.sex, age: profile.age, kcal: CalorieCalculator.targets(for: profile).calories)
     }
+}
+
+/// 营养成分的层级排版（各处营养列表共用）：按中国营养成分表的顺序，饱和脂肪缩进在脂肪下、糖和膳食纤维缩进在碳水化合物下
+enum NutritionFactsLayout {
+    enum Item: Equatable { case energy, protein, fat, carbs, micro(Micro) }
+    struct Row: Equatable {
+        let item: Item
+        /// 「其中」项：缩进在上一级下面
+        let indent: Bool
+    }
+
+    static func rows(withMacros: Bool) -> [Row] {
+        guard withMacros else { return Micro.labelOrder.map { Row(item: .micro($0), indent: false) } }
+        return [Row(item: .energy, indent: false), Row(item: .protein, indent: false),
+                Row(item: .fat, indent: false), Row(item: .micro(.saturatedFat), indent: true),
+                Row(item: .micro(.cholesterol), indent: false),
+                Row(item: .carbs, indent: false), Row(item: .micro(.sugar), indent: true), Row(item: .micro(.fiber), indent: true),
+                Row(item: .micro(.sodium), indent: false)]
+    }
+
+    /// 缩进用全角空格（和成品表单、扫描页一致）
+    static func title(_ text: String, indent: Bool) -> String { indent ? "　" + text : text }
 }
