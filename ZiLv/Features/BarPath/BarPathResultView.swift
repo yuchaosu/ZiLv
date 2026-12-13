@@ -156,9 +156,9 @@ struct BarPathResultView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView { content }
-                .onTourRequest("barPath.scroll.horizontal") { withAnimation { proxy.scrollTo("barPath.horizontal", anchor: .center) } }
-                .onTourRequest("barPath.scroll.balance") { withAnimation { proxy.scrollTo("barPath.balance", anchor: .center) } }
-                .onTourRequest("barPath.scroll.adjust") { withAnimation { proxy.scrollTo("barPath.adjust", anchor: .center) } }
+                .onTourRequest("barPath.scroll.horizontal") { proxy.scrollTo("barPath.horizontal", anchor: .center) }
+                .onTourRequest("barPath.scroll.balance") { proxy.scrollTo("barPath.balance", anchor: .center) }
+                .onTourRequest("barPath.scroll.adjust") { proxy.scrollTo("barPath.adjust", anchor: .center) }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)

@@ -20,7 +20,10 @@ struct OutdoorSessionView: View {
 
     private var planned: (points: [GeoPoint], turnaround: Int?) { route?.expanded ?? ([], nil) }
 
-    var body: some View {
+    // 训练 / 记录进行中：不弹「第一次用这里？」的引导提示
+    var body: some View { mainBody.tourBusy("outdoorSession") }
+
+    private var mainBody: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 OutdoorMapPanel(planned: planned.points, track: recorder.track,

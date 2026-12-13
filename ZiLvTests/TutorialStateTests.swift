@@ -128,10 +128,158 @@ final class TutorialStateTests: XCTestCase {
 
     func testDoingNextStepEarlyKeepsUp() {
         var p = progress(TourChapter.quickStartID)
-        for _ in 0..<20 where p.current?.id != "guide" { p.advance() }
-        // 还在讲「使用指南在这里」时就点了返回
-        XCTAssertTrue(p.handle(.close("settings")))
-        XCTAssertEqual(p.current?.id, "close")
+        for _ in 0..<20 where p.current?.id != "training" { p.advance() }
+        // 还在讲训练页时就自己点了「日历」
+        XCTAssertTrue(p.handle(.tab(1)))
+        XCTAssertEqual(p.current?.id, "settings")
+    }
+
+    func testQuickStartOnlyMainEntries() {
+        let q = TourChapter.chapter(TourChapter.quickStartID, ctx)!
+        XCTAssertLessThanOrEqual(q.steps.count, 7, "快速上手只讲主要入口")
+        XCTAssertNil(q.trigger, "快速上手不在进入功能时提示")
+        // 不深入具体功能：没有拦下的保存 / 开始，也不打开记录页
+        XCTAssertFalse(q.steps.contains { $0.kind == .blocked })
+        XCTAssertFalse(q.steps.contains { if case .tap = $0.kind { true } else { false } })
+        for tab in [0, 2, 3, 4] { XCTAssertTrue(q.steps.contains { $0.tab == tab }, "讲到标签 \(tab)") }
+        XCTAssertTrue(q.steps.contains { $0.anchor == .tab(1) }, "讲到日历")
+        XCTAssertTrue(q.steps.contains { $0.anchor == .navBack }, "教返回")
+    }
+
+    func testChapterTriggers() {
+        let all = TourChapter.all(ctx)
+        XCTAssertEqual(TourChapter.triggered(by: .open("labelScan"), in: all)?.id, "labelScan")
+        XCTAssertEqual(TourChapter.triggered(by: .open("foodSearch"), in: all)?.id, "meal")
+        XCTAssertEqual(TourChapter.triggered(by: .open("barPathHome"), in: all)?.id, "barPath")
+        XCTAssertEqual(TourChapter.triggered(by: .open("outdoorHome"), in: all)?.id, "outdoor")
+        XCTAssertNil(TourChapter.triggered(by: .open("settings"), in: all))
+        // 每个入口最多对应一章；从提示开始时跳过「怎么走到这里」
+        let triggers = all.compactMap(\.trigger)
+        XCTAssertEqual(Set(triggers).count, triggers.count)
+        let label = TourChapter.chapter("labelScan", ctx)!
+        XCTAssertEqual(label.steps[label.entryIndex].id, "capture")
+        for c in all where c.entryStep != nil {
+            XCTAssertTrue(c.steps.contains { $0.id == c.entryStep }, "\(c.id) 的起始步骤不存在")
+        }
+    }
+
+    // MARK: 进入新功能时的提示
+
+    func testPromptRules() {
+        let s = TutorialState(defaults: defaults)
+        XCTAssertTrue(s.shouldPrompt("meal"), "第一次跳过了快速上手也照样提示")
+        // 以后再说：再问，最多 maxPromptLater 次
+        for _ in 0..<TutorialState.maxPromptLater {
+            XCTAssertTrue(s.shouldPrompt("meal"))
+            s.promptLater("meal")
+        }
+        XCTAssertFalse(s.shouldPrompt("meal"), "「以后再说」到上限后不再提示")
+        XCTAssertTrue(s.shouldPrompt("labelScan"), "只影响这一章")
+        // 开始过（走完或中途退出）不再提示
+        s.promptStarted("labelScan")
+        XCTAssertFalse(s.shouldPrompt("labelScan"))
+        // 学过的不提示
+        s.markDone("barPath")
+        XCTAssertFalse(s.shouldPrompt("barPath"))
+        // 不再提示：全部关掉
+        XCTAssertTrue(s.shouldPrompt("outdoor"))
+        s.promptsDisabled = true
+        XCTAssertFalse(s.shouldPrompt("outdoor"))
+        s.promptsDisabled = false
+        XCTAssertTrue(s.shouldPrompt("outdoor"))
+        s.resetAll()
+        XCTAssertTrue(s.shouldPrompt("meal"))
+        XCTAssertTrue(s.shouldPrompt("labelScan"))
+    }
+
+    @MainActor
+    private func center() -> TutorialCenter {
+        let c = TutorialCenter()
+        c.state = TutorialState(defaults: defaults)
+        c.state.markSeen()
+        c.promptDelay = .zero
+        return c
+    }
+
+    @MainActor
+    private func settle() async { for _ in 0..<5 { await Task.yield() } }
+
+    @MainActor
+    func testPromptOnFirstOpenThenStartFromCurrentScreen() async {
+        let c = center()
+        c.screen("labelScan", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .prompt(chapter: "labelScan", screen: "labelScan"))
+        XCTAssertFalse(TutorialCenter.isActive, "提示不算引导进行中")
+        c.acceptPrompt()
+        XCTAssertEqual(c.progress?.chapter, "labelScan")
+        XCTAssertEqual(c.progress?.current?.id, "capture", "已经在这一页：从「点这里拍照」开始")
+        c.finish()
+        // 中途退出后再进来不再提示
+        c.screen("labelScan", open: false)
+        c.screen("labelScan", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .idle)
+    }
+
+    @MainActor
+    func testPromptLaterNeverAndClose() async {
+        let c = center()
+        // 以后再说：下次进来再问，到上限后不再问
+        for _ in 0..<TutorialState.maxPromptLater {
+            c.screen("foodSearch", open: true)
+            await settle()
+            XCTAssertEqual(c.phase, .prompt(chapter: "meal", screen: "foodSearch"))
+            c.laterPrompt()
+            XCTAssertEqual(c.phase, .idle)
+            c.screen("foodSearch", open: false)
+        }
+        c.screen("foodSearch", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .idle)
+
+        // 页面关了：提示一起收起，不算以后再说
+        c.screen("barPathHome", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .prompt(chapter: "barPath", screen: "barPathHome"))
+        c.screen("barPathHome", open: false)
+        XCTAssertEqual(c.phase, .idle)
+        XCTAssertEqual(c.state.promptLaterCount("barPath"), 0)
+
+        // 不再提示：所有章节都不提示
+        c.screen("barPathHome", open: true)
+        await settle()
+        c.neverPrompt()
+        c.screen("outdoorHome", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .idle)
+        XCTAssertTrue(c.state.promptsDisabled)
+    }
+
+    @MainActor
+    func testNoPromptWhileBusyOrTouring() async {
+        let c = center()
+        // 训练中不提示
+        c.setBusy("session", true)
+        c.screen("labelScan", open: true)
+        await settle()
+        XCTAssertEqual(c.phase, .idle)
+        c.setBusy("session", false)
+        c.screen("labelScan", open: false)
+        // 另一章引导进行中：引导自己打开的页面不提示
+        c.startChapter("meal")
+        c.screen("labelScan", open: true)
+        await settle()
+        XCTAssertEqual(c.progress?.chapter, "meal")
+        c.finish()
+        c.screen("labelScan", open: false)
+        // 页面打开后马上又关了（还没等到提示）：不提示
+        c.promptDelay = .milliseconds(200)
+        c.screen("labelScan", open: true)
+        c.screen("labelScan", open: false)
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(c.phase, .idle)
+        XCTAssertTrue(c.state.shouldPrompt("labelScan"), "没提示过，下次还会提示")
     }
 
     func testMissingAnchor() {
@@ -139,6 +287,7 @@ final class TutorialStateTests: XCTestCase {
         XCTAssertTrue(p.anchorMissing(), "说明步骤找不到控件就跳过")
         XCTAssertEqual(p.current?.id, "dietAdd")
         for _ in 0..<20 where p.current?.id != "settings" { p.advance() }
+        XCTAssertEqual(p.current?.id, "settings")
         XCTAssertFalse(p.anchorMissing(), "要用户去点的步骤保留")
     }
 
@@ -194,5 +343,26 @@ final class TutorialStateTests: XCTestCase {
         XCTAssertEqual(r.per100.fat, 89)
         XCTAssertGreaterThanOrEqual(r.warnings.count, 2)
         XCTAssertNil(LabelEdit(r).kcal)
+    }
+
+    /// 点亮洞的请求和下一步的 onEnter 都要送到（以前后一个会把前一个覆盖掉）
+    @MainActor
+    func testTapRequestNotOverwrittenByNextOnEnter() {
+        let c = TutorialCenter()
+        c.state = TutorialState(defaults: defaults)
+        let chapter = TourChapter(id: "t", title: "t", symbol: "circle", steps: [
+            TourStep("open", anchor: "x.open", "点这里", nil, .tap("x.open")),
+            TourStep("scroll", anchor: "x.row", "看这一行", onEnter: "x.scroll"),
+        ])
+        c.phase = .running(TourProgress(chapter: chapter))
+        c.tapTarget()
+        XCTAssertEqual(c.requests.map(\.action), ["x.open", "x.scroll"], "按顺序排队")
+        XCTAssertTrue(c.take("x.scroll"))
+        XCTAssertEqual(c.requests.map(\.action), ["x.open"], "各页面取走自己的，不影响别的")
+        XCTAssertTrue(c.take("x.open"))
+        XCTAssertFalse(c.take("x.open"), "只执行一次")
+        c.post("x.open")
+        c.finish()
+        XCTAssertTrue(c.requests.isEmpty, "退出时清掉没送到的请求")
     }
 }

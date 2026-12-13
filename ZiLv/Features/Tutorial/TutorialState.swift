@@ -48,10 +48,45 @@ struct TutorialState {
     func isDone(_ chapter: String) -> Bool { defaults.bool(forKey: Self.chapterKey(chapter)) }
     func markDone(_ chapter: String) { defaults.set(true, forKey: Self.chapterKey(chapter)) }
 
+    // MARK: 进入新功能时的提示（「第一次用这里？跟着走一遍」）
+
+    static let promptsDisabledKey = "tour.prompts.disabled"
+    static func promptLaterKey(_ id: String) -> String { "tour.prompt.later.\(id)" }
+    static func promptStartedKey(_ id: String) -> String { "tour.prompt.started.\(id)" }
+    /// 「以后再说」最多几次；之后这一章不再提示（仍可在 设置 → 使用指南 里看）
+    static let maxPromptLater = 2
+
+    /// 「不再提示」/ 设置里关掉「进入新功能时提示引导」：所有章节都不再提示
+    var promptsDisabled: Bool {
+        get { defaults.bool(forKey: Self.promptsDisabledKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.promptsDisabledKey) }
+    }
+
+    func promptLaterCount(_ chapter: String) -> Int { defaults.integer(forKey: Self.promptLaterKey(chapter)) }
+
+    /// 进入这一章的功能时要不要提示：没关提示、没学过、没从提示开始过、「以后再说」没到上限
+    func shouldPrompt(_ chapter: String) -> Bool {
+        !promptsDisabled && !isDone(chapter) && !defaults.bool(forKey: Self.promptStartedKey(chapter))
+            && promptLaterCount(chapter) < Self.maxPromptLater
+    }
+
+    /// 「以后再说」：下次进来再问
+    func promptLater(_ chapter: String) {
+        defaults.set(promptLaterCount(chapter) + 1, forKey: Self.promptLaterKey(chapter))
+    }
+
+    /// 从提示开始了这一章（走完或中途退出都不再提示）
+    func promptStarted(_ chapter: String) { defaults.set(true, forKey: Self.promptStartedKey(chapter)) }
+
     /// 调试：回到从没看过
     func resetAll() {
         defaults.removeObject(forKey: Self.seenVersionKey)
-        for c in TourChapter.allIDs { defaults.removeObject(forKey: Self.chapterKey(c)) }
+        defaults.removeObject(forKey: Self.promptsDisabledKey)
+        for c in TourChapter.allIDs {
+            defaults.removeObject(forKey: Self.chapterKey(c))
+            defaults.removeObject(forKey: Self.promptLaterKey(c))
+            defaults.removeObject(forKey: Self.promptStartedKey(c))
+        }
     }
 }
 
@@ -142,6 +177,26 @@ struct TourChapter: Identifiable, Equatable {
     let title: String
     let symbol: String
     let steps: [TourStep]
+    /// 第一次进入这个功能时（页面打开 / 切到标签）提示「第一次用这里？跟着走一遍」；nil = 只在使用指南列表里
+    var trigger: TourEvent? = nil
+    /// 从提示开始时从哪一步开始（已经在这个页面了，跳过「怎么走到这里」的几步）；nil = 第一步
+    var entryStep: String? = nil
+
+    /// 声明进入功能时的提示：`TourChapter(...).triggered(by: .open("labelScan"), startingAt: "capture")`
+    func triggered(by event: TourEvent, startingAt step: String? = nil) -> TourChapter {
+        var c = self
+        c.trigger = event
+        c.entryStep = step
+        return c
+    }
+
+    /// 从提示开始时的第一步
+    var entryIndex: Int { entryStep.flatMap { id in steps.firstIndex { $0.id == id } } ?? 0 }
+
+    /// 这个页面变化会提示哪一章（没学过、没关提示……由 `TutorialState.shouldPrompt` 再判断）
+    static func triggered(by event: TourEvent, in chapters: [TourChapter]) -> TourChapter? {
+        chapters.first { $0.trigger == event }
+    }
 }
 
 /// 引导进行到哪一步（纯数据，便于测试）
@@ -249,6 +304,8 @@ final class TutorialCenter {
         case idle
         /// 先问要不要走引导（「快速上手」）
         case offer([String])
+        /// 进入新功能时的提示（不挡操作）：这一章、在哪个页面提示的
+        case prompt(chapter: String, screen: String?)
         case running(TourProgress)
     }
 
@@ -259,8 +316,24 @@ final class TutorialCenter {
     var anchors: [TourAnchor: CGRect] = [:]
     /// 正在显示的页面（`.tourScreen`）
     private(set) var openScreens: Set<String> = []
-    /// 等页面响应的请求
-    var request: TourRequest?
+    /// 正在做的事（训练中、户外记录中……）：这时不提示引导
+    private(set) var busy: Set<String> = []
+    @ObservationIgnored private var promptTask: Task<Void, Never>?
+    /// 页面打开后等多久再提示（等弹出 / 推入动画结束）；测试里设为 0
+    @ObservationIgnored var promptDelay: Duration = .milliseconds(800)
+    /// 等页面响应的请求（按顺序排队：点亮洞的请求和下一步的 onEnter 都会送到）
+    var requests: [TourRequest] = []
+    /// 最早的一个（测试用）
+    var request: TourRequest? { requests.first }
+
+    func post(_ action: TourAction) { requests.append(TourRequest(action: action)) }
+
+    /// 页面取走发给它的请求（同一个动作排了几次只执行一次）
+    func take(_ action: TourAction) -> Bool {
+        guard requests.contains(where: { $0.action == action }) else { return false }
+        requests.removeAll { $0.action == action }
+        return true
+    }
     /// 演示页（教怎么关闭弹出的页面）
     var demoSheet = false
     /// 浮层可以点的区域（浮层窗口据此决定触摸给浮层还是给下面的 App）
@@ -283,6 +356,14 @@ final class TutorialCenter {
         #else
         return false
         #endif
+    }
+
+    /// 进入新功能时的提示：界面测试、调试截图时不提示（`-tourPrompts YES` 强制打开）
+    static var promptsSuppressed: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "tourPrompts") { return false }
+        #endif
+        return launchSuppressed
     }
 
     /// 由引导自己处理、不走调试全屏页的 `-debugScreen`
@@ -344,19 +425,76 @@ final class TutorialCenter {
     func screen(_ name: String, open: Bool) {
         if open { openScreens.insert(name) } else { openScreens.remove(name) }
         if name == TourChapter.demoSheetScreen, !open { demoSheet = false }
+        // 提示所在的页面关了：提示一起收起（不算「以后再说」）
+        if !open, case .prompt(_, let s) = phase, s == name { dismissPrompt() }
         event(open ? .open(name) : .close(name))
+    }
+
+    /// 训练中、户外记录中等：`.tourBusy("session")` 报告，这时不提示引导
+    func setBusy(_ name: String, _ on: Bool) {
+        if on { busy.insert(name); if case .prompt = phase { dismissPrompt() } } else { busy.remove(name) }
+    }
+
+    // MARK: 进入新功能时的提示
+
+    /// 页面变化：是某一章的入口、这一章还该提示，就等页面稳定后提示（同一次进入最多提示一次）
+    private func maybePrompt(_ e: TourEvent) {
+        guard phase == .idle, busy.isEmpty, !Self.promptsSuppressed,
+              let c = TourChapter.triggered(by: e, in: TourChapter.all(Self.context)), state.shouldPrompt(c.id) else { return }
+        let screen: String? = e.id.hasSuffix(".open") ? String(e.id.dropLast(5)) : nil
+        promptTask?.cancel()
+        promptTask = Task { @MainActor [weak self] in
+            // 等弹出 / 推入动画结束；期间页面又关了、开始了别的引导、开始训练了都不提示
+            try? await Task.sleep(for: self?.promptDelay ?? .zero)
+            guard let self, !Task.isCancelled, self.phase == .idle, self.busy.isEmpty else { return }
+            if let screen, !self.openScreens.contains(screen) { return }
+            if e.id.hasPrefix("tab."), self.tab != Int(e.id.dropFirst(4)) { return }
+            self.phase = .prompt(chapter: c.id, screen: screen)
+        }
+    }
+
+    var promptChapter: TourChapter? {
+        guard case .prompt(let id, _) = phase else { return nil }
+        return TourChapter.chapter(id, Self.context)
+    }
+
+    /// 「开始」：从当前页面开始这一章
+    func acceptPrompt() {
+        guard let c = promptChapter else { return dismissPrompt() }
+        state.promptStarted(c.id)
+        start(TourProgress(chapter: c, index: c.entryIndex))
+    }
+
+    /// 「以后再说」：下次进来再问（有次数上限）
+    func laterPrompt() {
+        if let c = promptChapter { state.promptLater(c.id) }
+        dismissPrompt()
+    }
+
+    /// 「不再提示」：所有进入新功能时的提示都关掉（设置 → 使用指南 里可以再打开）
+    func neverPrompt() {
+        state.promptsDisabled = true
+        dismissPrompt()
+    }
+
+    private func dismissPrompt() {
+        guard case .prompt = phase else { return }
+        phase = .idle
+        hitRegion = TourHitRegion()
     }
 
     func isOpen(_ screen: String) -> Bool { openScreens.contains(screen) }
 
-    private func event(_ e: TourEvent) { update { $0.handle(e) } }
+    private func event(_ e: TourEvent) {
+        if progress != nil { update { $0.handle(e) } } else { maybePrompt(e) }
+    }
 
     /// 点了被引导拦下的亮洞
     func tapTarget() {
         guard var p = progress else { return }
         let r = p.tapTarget(currentTab: tab)
         guard r.advanced else { return }
-        if let a = r.action { request = TourRequest(action: a) }
+        if let a = r.action { post(a) }
         apply(p)
     }
 
@@ -376,7 +514,7 @@ final class TutorialCenter {
         state.markSeen()
         phase = .idle
         demoSheet = false
-        request = nil
+        requests = []
         hitRegion = TourHitRegion()
     }
 
@@ -391,7 +529,7 @@ final class TutorialCenter {
         if p.isFinished { complete(p); return }
         phase = .running(p)
         guard let s = p.current else { return }
-        if let a = s.onEnter { request = TourRequest(action: a) }
+        if let a = s.onEnter { post(a) }
         if s.onEnter == TourChapter.openDemoSheet { demoSheet = true }
         // 这一步要的页面已经是那样了（比如已经在设置页、已经关了）：直接进入下一步
         if case .go(let e) = s.kind, alreadySatisfied(e) { update { $0.advance() } }

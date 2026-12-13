@@ -382,9 +382,9 @@ struct RouteDetailView: View {
                 TextField("路线名称", text: $route.name)
             }
         }
-        .onTourRequest("route.scroll.elevation") { withAnimation { proxy.scrollTo("route.elevation", anchor: .center) } }
-        .onTourRequest("route.scroll.weather") { withAnimation { proxy.scrollTo("route.weather", anchor: .center) } }
-        .onTourRequest("route.scroll.download") { withAnimation { proxy.scrollTo("route.download", anchor: .center) } }
+        .onTourRequest("route.scroll.elevation") { proxy.scrollTo("route.elevation", anchor: .center) }
+        .onTourRequest("route.scroll.weather") { proxy.scrollTo("route.weather", anchor: .center) }
+        .onTourRequest("route.scroll.download") { proxy.scrollTo("route.download", anchor: .center) }
         }
         .navigationTitle(route.name)
         .navigationBarTitleDisplayMode(.inline)

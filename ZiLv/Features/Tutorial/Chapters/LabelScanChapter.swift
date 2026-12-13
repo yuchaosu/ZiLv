@@ -23,6 +23,8 @@ extension TourChapter {
                      .go(.close(screen))),
             TourStep("where", tab: 2, anchor: "diet.add", "存好的在＋→管理食材/成品", "在那里还能再编辑"),
         ])
+        // 第一次打开这个功能时提示，从当前页面开始
+        .triggered(by: .open(screen), startingAt: "capture")
     }
 }
 

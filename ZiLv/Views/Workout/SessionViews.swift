@@ -31,7 +31,10 @@ struct SessionView: View {
     /// 使用指南的示例训练（只在内存里）：不连手表、不发通知、不开始实时记录、不保存
     private var isDemo: Bool { TourDemo.isDemo(session) }
 
-    var body: some View {
+    // 训练 / 记录进行中：不弹「第一次用这里？」的引导提示
+    var body: some View { mainBody.tourBusy("session") }
+
+    private var mainBody: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             ScrollView {

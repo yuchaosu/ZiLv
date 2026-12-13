@@ -15,7 +15,11 @@
 
 - 引导画在一个单独的透明窗口里（`TourWindow`），盖住标签栏、导航栏和弹出页。
 - 窗口只拦下气泡、压暗处和「被拦下的亮洞」；其余触摸交给 App（`TourHitRegion`）。
-- 第一次使用（及指南版本升级）先问「要不要跟着引导走一遍」，选「开始引导」才走「快速上手」；设置 → 使用指南 列出全部章节（已学打 ✓，可重看任意一章）。
+- 第一次使用（及指南版本升级）先问「要不要跟着引导走一遍」，选「开始引导」才走「快速上手」。快速上手**只讲主要入口**（首页、饮食 ＋、训练、日历、我的 → 设置、返回 / 关闭），不深入具体功能。
+- **进入新功能时再引导**：章节声明了 `trigger` 的，用户第一次进入那个功能时，顶部弹一个不挡操作的小气泡「第一次用这里？跟着走一遍」——「开始」（从当前页面开始这一章）/「以后再说」（下次进来再问，最多 `TutorialState.maxPromptLater` = 2 次）/「不再提示」（所有章节都不再提示）。第一次启动选了「跳过」也照样提示。
+  - 不提示：这一章学过、从提示开始过（走完或中途退出）、关了提示、另一章引导正在进行、训练 / 户外记录进行中（`.tourBusy`）、页面打开后 0.8 秒内又关了；同一次进入最多提示一次；提示所在的页面关了提示一起收起。
+  - 界面测试 / 调试截图（`-skipTutorial` / `-seedDemo` / `-resetData` / `-debugScreen`）不提示，`-tourPrompts YES` 强制打开。
+- 设置 → 使用指南 列出全部章节（已学打 ✓，可重看任意一章），上面有「进入新功能时提示引导」开关。
 - 不在这一步的标签时，先指向标签栏「先点「饮食」」。
 
 ## 步骤类型（`TourStep.Kind`）
@@ -29,7 +33,7 @@
 | `.explore` | 交给真实控件（可以试着改，不会保存） | 下一步 | 让用户试着改一个识别错的数之类 |
 | `.explore` | 交给真实控件 | 下一步 | 试一试：只改界面、不产生数据、不弹菜单的控件（步进器、变体胶囊、休息倒计时 ±15）；找不到控件时自动跳过 |
 
-其他参数：`tab`（这一步在哪个标签）、`onEnter`（进入这一步时让页面做的事，如滚到某一行）、`retreat`（页面提前关了退回哪一步，如用户下滑关掉了弹出页）。用户提前做了下一步要的操作（如在说明步骤就点了返回）会自动跟上。
+其他参数：`tab`（这一步在哪个标签）、`onEnter`（进入这一步时让页面做的事，如滚到某一行；请求按顺序排队，`.tap(action)` 的请求和紧接着下一步的 `onEnter` 都会送到，各页面只取走发给自己的，引导结束时清空）、`retreat`（页面提前关了退回哪一步，如用户下滑关掉了弹出页）。用户提前做了下一步要的操作（如在说明步骤就点了返回）会自动跟上。
 
 文字：每行最多 15 个字，一句指令，不写功能清单（单元测试检查长度）。
 
@@ -50,10 +54,20 @@
    }
    ```
 2. 把 `xxx` 加进 `TourChapters.swift` 的 `registry`（顺序 = 列表顺序）。
+   **进入功能时提示**：在 `TourChapter(...)` 后面接 `.triggered(by: .open("页面名"), startingAt: "步骤 id")`：
+   ```swift
+   TourChapter(id: "labelScan", title: "拍营养成分表", symbol: "doc.text.viewfinder", steps: [ ... ])
+       .triggered(by: .open("labelScan"), startingAt: "capture")
+   ```
+   - `by`：触发的页面变化，通常是这个功能首页的 `.open("xxx")`（页面上要有 `.tourScreen("xxx")`）；也可以是 `.tab(i)`。每个入口最多一章（单元测试检查）。
+   - `startingAt`：用户已经在这一页了，从哪一步开始（跳过「点＋」「点「户外」」这些走到这里的步骤）；省略 = 第一步。这一步之前的步骤只在从使用指南列表开始时出现。
+   - 入口页面若是推入的、会被它自己推出的子页面盖住，`.tourScreen` 放在入口页上即可（子页面推入时入口会发 close，提示会收起，这是预期的）。
 3. 在相关页面上接入：
    - `.tourAnchor("id")`：要指的控件（工具栏按钮、列表行都可以；`nil` 不登记，可用来只给第一行登记）
    - `.tourScreen("name")`：页面打开 / 关闭时发 `.open("name")` / `.close("name")`（放在弹出页最外层，或推入的页面上；不要放在会被推走的根页面上，否则推入时会发 close）
    - `.onTourRequest("action") { ... }`：响应 `.tap(action)` / `onEnter`（打开页面、`proxy.scrollTo`、换成示例数据）
+     - 滚动请求**不要包 `withAnimation`**：`proxy.scrollTo("id", anchor: .center)` 直接跳过去。控件位置已经限流（每 0.1 秒最多更新一次），但长距离动画滚动时亮洞会一路追着跑，没有必要。
+     - `.tap(action)` 后面紧跟的一步可以用 `onEnter`：请求按顺序排队，两个都会送到（早先版本后一个会覆盖前一个，已修）。
    - 标签栏按钮用 `.tab(i)`、最上层导航栏的返回按钮用 `.navBack`，不用登记。
 4. **保险**：这一章经过的每个保存 / 开始的实际动作开头加 `guard !TutorialCenter.isActive else { return }`。
 5. 示例数据：写在这一章的文件里（`enum TourDemo` 的扩展），名字带「示例」，不出现真实品牌。注入方式：拍照 / 扫码之类的按钮用 `.tap("xxx.demoResult")` 拦下（不开相机、不联网、不弹权限），页面 `.onTourRequest("xxx.demoResult") { reading = TourDemo.xxx }` 把示例结果填进真实的结果页（参考 `LabelScanViews.swift`）；从不 `context.insert`。
@@ -121,3 +135,4 @@
 - `-debugScreen tour -debugTourChapter <id> -debugTourStep N`：直接从某章第 N 步开始（配 `-startTab N`）
 - `-resetTutorial YES`：回到从没看过；`-skipTutorial YES`（以及 `-seedDemo` / `-resetData`）：不询问
 - `-tourDataProbe YES`：界面测试读各类记录条数
+- `-tourPrompts YES`：界面测试里也弹「第一次用这里？」提示（配 `-resetTutorial YES`）

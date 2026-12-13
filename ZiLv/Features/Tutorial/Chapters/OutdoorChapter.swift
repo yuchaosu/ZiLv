@@ -35,6 +35,8 @@ extension TourChapter {
             TourStep("plan", anchor: "outdoor.plan", "也可以自己规划", "在地图上点途经点"),
             TourStep("exit", anchor: .navBack, "点这里返回", "回到训练页", .go(.close(home))),
         ])
+        // 第一次打开这个功能时提示，从当前页面开始
+        .triggered(by: .open(home), startingAt: "demo")
     }
 }
 

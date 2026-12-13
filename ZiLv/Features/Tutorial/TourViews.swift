@@ -16,6 +16,12 @@ extension View {
             .onDisappear { TutorialCenter.shared.screen(name, open: false) }
     }
 
+    /// 这个页面开着时用户正忙（训练中、户外记录中）：不弹「第一次用这里？」提示
+    func tourBusy(_ name: String) -> some View {
+        onAppear { TutorialCenter.shared.setBusy(name, true) }
+            .onDisappear { TutorialCenter.shared.setBusy(name, false) }
+    }
+
     /// 引导让这个页面做某件事（打开某个页面、滚到某一行、换成示例数据）
     func onTourRequest(_ action: TourAction, perform: @escaping () -> Void) -> some View {
         modifier(TourRequestModifier(action: action, perform: perform))
@@ -30,12 +36,11 @@ private struct TourRequestModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { take() }
-            .onChange(of: center.request) { take() }
+            .onChange(of: center.requests) { take() }
     }
 
     private func take() {
-        guard center.request?.action == action else { return }
-        center.request = nil
+        guard center.take(action) else { return }
         // 等页面这一轮布局完成
         DispatchQueue.main.async { perform() }
     }
@@ -65,10 +70,14 @@ private struct TourAnchorModifier: ViewModifier {
         }
     }
 
+    /// 限流：滚动（尤其是带动画的长距离滚动）时每帧都会变，最多每 0.1 秒读一次；停下后的最后位置一定会读到
     private func report(_ anchor: TourAnchor) {
-        DispatchQueue.main.async {
+        guard !probe.pending else { return }
+        probe.pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            probe.pending = false
             guard let v = probe.view, v.window != nil else { return }
-            let r = v.convert(v.bounds, to: nil)
+            let r = v.convert(v.bounds, to: nil).integral
             let center = TutorialCenter.shared
             if center.anchors[anchor] != r { center.anchors[anchor] = r }
         }
@@ -77,6 +86,8 @@ private struct TourAnchorModifier: ViewModifier {
 
 private final class ProbeHolder {
     weak var view: UIView?
+    /// 已经排了一次读取
+    var pending = false
 }
 
 private struct AnchorProbe: UIViewRepresentable {
@@ -232,9 +243,78 @@ private struct TourOverlayRoot: View {
                     .onAppear { center.hitRegion = TourHitRegion(dimmed: true) }
             case .running(let p):
                 TourStepOverlay(progress: p)
+            case .prompt:
+                if let c = center.promptChapter {
+                    TourPromptView(chapter: c)
+                }
             }
         }
         .ignoresSafeArea()
+    }
+}
+
+/// 进入新功能时的提示：顶部一个小气泡，不压暗、不挡操作
+private struct TourPromptView: View {
+    let chapter: TourChapter
+    @State private var center = TutorialCenter.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    var body: some View {
+        VStack {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: chapter.symbol)
+                        .font(.title3)
+                        .foregroundStyle(Color.brand)
+                        .frame(width: 36, height: 36)
+                        .background(Color.brand.opacity(0.12), in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("第一次用这里？跟着走一遍").font(.headline)
+                        Text("「\(chapter.title)」，只演示，不会记录").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                }
+                HStack(spacing: 8) {
+                    Button("不再提示") { center.neverPrompt() }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("tour-prompt-never")
+                    Spacer()
+                    Button("以后再说") { center.laterPrompt() }
+                        .font(.subheadline)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("tour-prompt-later")
+                    Button("开始") { center.acceptPrompt() }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.borderedProminent)
+                        .tint(Color.brand)
+                        .accessibilityIdentifier("tour-prompt-start")
+                }
+            }
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.brand.opacity(0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.2), radius: 14, y: 6)
+            .frame(maxWidth: 420)
+            .padding(.horizontal, 16)
+            .padding(.top, BarLocator.safeArea.top + 52)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                // 只有气泡接住触摸，页面其余部分照常可用
+                center.hitRegion = TourHitRegion(bubble: $0)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("tour-prompt")
+            .offset(y: shown || reduceMotion ? 0 : -40)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            Spacer()
+        }
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.35)) { shown = true }
+            AccessibilityNotification.Announcement("第一次用这里？可以跟着引导走一遍「\(chapter.title)」").post()
+        }
     }
 }
 
@@ -596,6 +676,8 @@ struct TutorialSettingsRows: View {
 /// 全部章节：已学的打 ✓，点一章开始这一章的引导
 struct TutorialChaptersView: View {
     @State private var center = TutorialCenter.shared
+    /// 开关存在 UserDefaults，不在观察范围里：改了以后刷新
+    @State private var promptsRevision = 0
 
     var body: some View {
         let chapters = TourChapter.all(TutorialCenter.context)
@@ -609,6 +691,15 @@ struct TutorialChaptersView: View {
                 .padding(.vertical, 4)
             } footer: {
                 Text("每一章跟着气泡点一遍真实的页面。只是演示：保存、开始之类的按钮在引导中不会生效，示例数据不会保存。")
+            }
+            Section {
+                Toggle("进入新功能时提示引导", isOn: Binding(get: { !center.state.promptsDisabled },
+                                                     set: { center.state.promptsDisabled = !$0; promptsRevision += 1 }))
+                    .tint(Color.brand)
+                    .accessibilityIdentifier("tour-prompts-toggle")
+                    .id(promptsRevision)
+            } footer: {
+                Text("第一次打开某个功能时，在顶部问一句要不要跟着走一遍。")
             }
             Section {
                 ForEach(chapters) { c in

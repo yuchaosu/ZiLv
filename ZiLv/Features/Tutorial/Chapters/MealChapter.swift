@@ -19,5 +19,7 @@ extension TourChapter {
                      .go(.close(search))),
             TourStep("more", tab: 2, anchor: "diet.add", "＋里还能扫码、拍成分表", "各有一章引导"),
         ])
+        // 第一次打开这个功能时提示，从当前页面开始
+        .triggered(by: .open("foodSearch"), startingAt: "pick")
     }
 }

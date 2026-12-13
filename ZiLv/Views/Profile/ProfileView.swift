@@ -119,7 +119,7 @@ struct ProfileView: View {
                 }
             }
             // 使用指南：滚到「设置」
-            .onTourRequest("profile.scroll.settings") { withAnimation { proxy.scrollTo("profile.settings", anchor: .center) } }
+            .onTourRequest("profile.scroll.settings") { proxy.scrollTo("profile.settings", anchor: .center) }
             // 使用指南「体重与身体数据」：滚到体重；没有体重记录时换成示例（不保存）
             .onTourRequest("profile.scroll.weight") { proxy.scrollTo("profile.weightAdd", anchor: .center) }
             .onTourRequest("profile.weightDemo") {
@@ -129,7 +129,7 @@ struct ProfileView: View {
                     proxy.scrollTo("profile.weightChart", anchor: .center)
                 }
             }
-            .onTourRequest("profile.scroll.dietMode") { withAnimation { proxy.scrollTo("profile.dietMode", anchor: .center) } }
+            .onTourRequest("profile.scroll.dietMode") { proxy.scrollTo("profile.dietMode", anchor: .center) }
             .onTourRequest("profile.openEdit") { showEdit = true }
             }
             .navigationTitle("我的")

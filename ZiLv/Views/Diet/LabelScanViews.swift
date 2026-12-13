@@ -131,9 +131,9 @@ struct NutritionLabelScanView: View {
                 edit = LabelEdit(TourDemo.labelReading); reading = TourDemo.labelReading
                 rawLines = TourDemo.labelRawLines
             }
-            .onTourRequest("label.scroll.fat") { withAnimation { proxy.scrollTo("label.fat", anchor: .center) } }
-            .onTourRequest("label.scroll.energy") { withAnimation { proxy.scrollTo("label.energy", anchor: .center) } }
-            .onTourRequest("label.scroll.save") { withAnimation { proxy.scrollTo("label.save", anchor: .center) } }
+            .onTourRequest("label.scroll.fat") { proxy.scrollTo("label.fat", anchor: .center) }
+            .onTourRequest("label.scroll.energy") { proxy.scrollTo("label.energy", anchor: .center) }
+            .onTourRequest("label.scroll.save") { proxy.scrollTo("label.save", anchor: .center) }
             }
             .keyboardDoneButton()
             .navigationTitle("营养成分表")

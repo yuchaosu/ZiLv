@@ -42,6 +42,8 @@ extension TourChapter {
             TourStep("back", anchor: .navBack, "点这里返回", "示例结果不会留下", .go(.close(result))),
             TourStep("backHome", anchor: .navBack, "再点返回", "回到训练页", .go(.close(home))),
         ])
+        // 第一次打开这个功能时提示，从当前页面开始
+        .triggered(by: .open(home), startingAt: "add")
     }
 }
 

@@ -68,12 +68,13 @@ final class TourUITests: XCTestCase {
         waitText("训练分「记录」和「计划」")
         next()
 
+        waitText("点「日历」")
+        app.tabBars.buttons["日历"].tap()
+
         waitText("先点「我的」")
         app.tabBars.buttons["我的"].tap()
         waitText("点「设置」")
         app.buttons["settings-link"].tap()
-        waitText("使用指南在这里")
-        next()
 
         waitText("点这里返回上一页")
         shot("back")
@@ -707,4 +708,69 @@ final class TourUITests: XCTestCase {
         XCTAssertEqual(groupProbe.label, groupsBefore, "引导不应保存动作组或改计划")
     }
     // MARK: end groups
+
+    // MARK: 进入新功能时的提示
+
+    /// 第一次打开「拍营养成分表」：顶部提示 → 开始 → 从「点这里拍照」走到底，不产生数据；之后不再提示
+    func testJustInTimePromptStartsChapterHere() {
+        launch(["-tourPrompts", "YES", "-resetTutorial", "YES", "-startTab", "2"])
+        let before = counts
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        app.buttons["成品（拍营养成分表）"].tap()
+
+        XCTAssertTrue(app.buttons["tour-prompt-start"].waitForExistence(timeout: 8))
+        waitText("第一次用这里？跟着走一遍")
+        shot("jit-prompt")
+        app.buttons["tour-prompt-start"].tap()
+
+        waitText("点这里拍照")
+        app.buttons["相册"].tap()
+        waitText("这几项识别有疑问")
+        next()
+        waitText("脂肪读成了 89 g")
+        next()
+        waitText("能量没读到")
+        next()
+        waitText("保存时会问能否当食材")
+        next()
+        waitText("点这里存进食物库")
+        next()
+        waitText("点这里退出")
+        tapTopmost("取消")
+        waitText("存好的在＋→管理食材/成品")
+        next()
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+
+        // 再进来不再提示
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        app.buttons["成品（拍营养成分表）"].tap()
+        XCTAssertFalse(app.buttons["tour-prompt-start"].waitForExistence(timeout: 3))
+    }
+
+    /// 「不再提示」：别的功能也不再提示；设置 → 使用指南 里的开关能再打开
+    func testJustInTimeNeverPrompt() {
+        launch(["-tourPrompts", "YES", "-resetTutorial", "YES", "-startTab", "2"])
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        app.buttons["搜索食物库"].tap()
+        XCTAssertTrue(app.buttons["tour-prompt-never"].waitForExistence(timeout: 8))
+        app.buttons["tour-prompt-never"].tap()
+        XCTAssertFalse(app.buttons["tour-prompt-start"].exists)
+        tapTopmost("取消")
+
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        app.buttons["成品（拍营养成分表）"].tap()
+        XCTAssertFalse(app.buttons["tour-prompt-start"].waitForExistence(timeout: 3), "不再提示对所有功能生效")
+        tapTopmost("取消")
+
+        app.tabBars.buttons["我的"].tap()
+        for _ in 0..<5 where !app.buttons["settings-link"].isHittable { app.swipeUp() }
+        app.buttons["settings-link"].tap()
+        for _ in 0..<5 where !app.buttons["tutorial-replay"].isHittable { app.swipeUp() }
+        app.buttons["tutorial-replay"].tap()
+        let toggle = app.switches["tour-prompts-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+        shot("chapters-toggle")
+    }
 }
