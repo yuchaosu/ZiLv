@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// 存储管理：占用总览、轨迹分析视频、照片缓存、地图缓存、备份
+/// 存储管理：占用总览、轨迹分析视频、地图缓存、备份
 struct StorageManagementView: View {
-    @State private var photoBytes = 0
     @State private var usage: StorageUsage?
     @State private var packs: [MapTileStore.Pack] = []
     @State private var browse: (count: Int, bytes: Int) = (0, 0)
     @State private var selection = Set<String>()
-    @State private var confirmPhotos = false
     @State private var confirmMaps = false
     @State private var editMode: EditMode = .inactive
 
@@ -20,9 +18,8 @@ struct StorageManagementView: View {
                     LabeledContent("记录数据", value: usage.database.byteText)
                     LabeledContent("体态照片", value: usage.bodyPhotos.byteText)
                     LabeledContent("轨迹分析视频", value: usage.barPathVideos.byteText)
-                    LabeledContent("照片缓存", value: photoBytes.byteText)
                     LabeledContent("地图缓存", value: usage.maps.byteText)
-                    LabeledContent("合计", value: (usage.total + photoBytes).byteText).bold()
+                    LabeledContent("合计", value: usage.total.byteText).bold()
                 } else {
                     HStack { ProgressView(); Text("正在统计…").foregroundStyle(.secondary) }
                 }
@@ -35,15 +32,6 @@ struct StorageManagementView: View {
 
             BarPathVideoSettingsSection()
                 .selectionDisabled()
-
-            Section {
-                LabeledContent("照片缓存", value: photoBytes.byteText)
-                Button("一键删除照片缓存", role: .destructive) { confirmPhotos = true }
-                    .disabled(photoBytes == 0)
-            } footer: {
-                Text("快餐店官方图片等联网加载后缓存在本机的照片。删除后需要时会重新下载；你拍的食物照片和记录不受影响。")
-            }
-            .selectionDisabled()
 
             Section {
                 if packs.isEmpty && browse.count == 0 {
@@ -106,9 +94,6 @@ struct StorageManagementView: View {
                 .buttonStyle(.borderedProminent).tint(.red).disabled(selection.isEmpty).padding()
             }
         }
-        .confirmationDialog("删除照片缓存？", isPresented: $confirmPhotos, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { RemoteImageCache.clear(); reload() }
-        }
         .confirmationDialog("删除所选的 \(selection.count) 项地图缓存？", isPresented: $confirmMaps, titleVisibility: .visible) {
             Button("删除", role: .destructive) { deleteSelected() }
         } message: {
@@ -118,7 +103,6 @@ struct StorageManagementView: View {
     }
 
     private func reload() {
-        photoBytes = RemoteImageCache.cachedBytes
         packs = MapTileStore.shared.packs
         browse = MapTileStore.shared.browseCacheBytes()
         let mapBytes = packs.reduce(0) { $0 + $1.bytes } + browse.bytes

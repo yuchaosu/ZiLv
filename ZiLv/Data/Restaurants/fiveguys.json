@@ -72,8 +72,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 9,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 9
     },
     {
       "name": "Hamburger Patty",
@@ -90,8 +89,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 16,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 16
     },
     {
       "name": "Hot Dog (Supplier H)",
@@ -108,8 +106,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 11,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-dogs.jpg"
+      "protein": 11
     },
     {
       "name": "Hot Dog (Supplier K)",
@@ -126,8 +123,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 11,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-dogs.jpg"
+      "protein": 11
     },
     {
       "name": "Mini Bun",
@@ -144,8 +140,7 @@
       "fiber": 1,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 3
     },
     {
       "name": "Hamburger Bun",
@@ -162,8 +157,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 7,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 7
     },
     {
       "name": "Hot Dog Bun",
@@ -180,8 +174,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 6,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-dogs.jpg"
+      "protein": 6
     },
     {
       "name": "Five Guys Style Fries (Mini)",
@@ -198,8 +191,7 @@
       "fiber": 6,
       "sugars": 1.5,
       "addedSugars": null,
-      "protein": 6,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 6
     },
     {
       "name": "Five Guys Style Fries (Little)",
@@ -216,8 +208,7 @@
       "fiber": 8,
       "sugars": 2,
       "addedSugars": null,
-      "protein": 8,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 8
     },
     {
       "name": "Five Guys Style Fries (Regular)",
@@ -235,8 +226,7 @@
       "fiber": 15,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 15,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 15
     },
     {
       "name": "Five Guys Style Fries (Large)",
@@ -253,8 +243,7 @@
       "fiber": 21,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 20,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 20
     },
     {
       "name": "Cajun Style Fries (Mini)",
@@ -271,8 +260,7 @@
       "fiber": 6,
       "sugars": 1.5,
       "addedSugars": null,
-      "protein": 6,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 6
     },
     {
       "name": "Cajun Style Fries (Little)",
@@ -289,8 +277,7 @@
       "fiber": 8,
       "sugars": 2,
       "addedSugars": null,
-      "protein": 8,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 8
     },
     {
       "name": "Cajun Style Fries (Regular)",
@@ -308,8 +295,7 @@
       "fiber": 15,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 15,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 15
     },
     {
       "name": "Cajun Style Fries (Large)",
@@ -326,8 +312,7 @@
       "fiber": 21,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 20,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Fry-Bag-Image-FG.com-Main-Menu-1.jpg"
+      "protein": 20
     },
     {
       "name": "A.1. Sauce",
@@ -668,8 +653,7 @@
       "fiber": 0,
       "sugars": 64,
       "addedSugars": null,
-      "protein": 10,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 10
     },
     {
       "name": "Whipped Cream (Supplier S)",
@@ -686,8 +670,7 @@
       "fiber": 0,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 0
     },
     {
       "name": "Whipped Cream (Supplier A)",
@@ -704,8 +687,7 @@
       "fiber": 0,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 0
     },
     {
       "name": "Blackberry Sauce Mix-In",
@@ -909,8 +891,7 @@
       "fiber": 0,
       "sugars": 32,
       "addedSugars": null,
-      "protein": 5,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 5
     },
     {
       "name": "Whipped Cream (Mini Shake, Supplier S)",
@@ -927,8 +908,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 0
     },
     {
       "name": "Whipped Cream (Mini Shake, Supplier A)",
@@ -945,8 +925,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/06/Shake-Cup-1.png"
+      "protein": 0
     },
     {
       "name": "Blackberry Sauce Mix-In (Mini)",
@@ -1390,8 +1369,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 39,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 39
     },
     {
       "name": "Little Hamburger (plain, computed)",
@@ -1409,8 +1387,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 23,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-burgers.jpg"
+      "protein": 23
     },
     {
       "name": "Hot Dog (plain, computed)",
@@ -1428,8 +1405,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 17,
-      "imageURL": "https://www.fiveguys.com/wp-content/uploads/2025/02/card-menu-dogs.jpg"
+      "protein": 17
     }
   ]
 }

@@ -17,6 +17,7 @@ struct CoachView: View {
     @State private var loading = false
     @State private var error: String?
     @State private var snapshot: CoachSnapshot?
+    @State private var consent = AIConsentPrompter()
 
     private var period: CoachPeriod { CoachPeriod(rawValue: periodRaw) ?? .month }
     private var configured: Bool { forceConfigured || CoachSettings.isConfigured }
@@ -39,6 +40,7 @@ struct CoachView: View {
         }
         .navigationTitle("智能建议")
         .navigationBarTitleDisplayMode(.inline)
+        .aiConsentSheet(consent)
     }
 
     private var content: some View {
@@ -80,6 +82,8 @@ struct CoachView: View {
                         Button("重试") { Task { await run() } }.font(.caption)
                     }
                 }
+            } footer: {
+                Text("建议由大模型根据你的统计数据自动生成，可能不准确，仅供参考，不构成医疗建议。如有疾病、怀孕或特殊健康情况，请先咨询医生。")
             }
 
             if let result {
@@ -107,7 +111,7 @@ struct CoachView: View {
                     Toggle("包含经期阶段", isOn: $includeCycle)
                 }
             } footer: {
-                Text(autoWeekly ? "打开 App 时，如果上次分析已超过 7 天，会自动发送一次。" : "默认只在点「重新分析」时发送。")
+                Text(autoWeekly ? "打开 App 时，如果上次分析已超过 7 天，会自动发送一次（只在你已同意向该服务商发送统计数据后）。" : "默认只在点「重新分析」时发送。")
             }
 
             Section {
@@ -161,6 +165,7 @@ struct CoachView: View {
 
     private func run() async {
         guard let i = inputs() else { return }
+        if !forceConfigured { guard await consent.ensureCoach() else { return } }
         loading = true
         error = nil
         defer { loading = false }
@@ -391,6 +396,7 @@ struct CoachRunButton: View {
     @State private var loading = false
     @State private var message: String?
     @State private var error: String?
+    @State private var consent = AIConsentPrompter()
 
     var body: some View {
         let configured = CoachSettings.isConfigured
@@ -424,6 +430,7 @@ struct CoachRunButton: View {
                 Text(CoachView.ageText(r, now: .now)).font(.caption).foregroundStyle(.secondary)
             }
         }
+        .aiConsentSheet(consent)
         #if DEBUG
         .task { if UserDefaults.standard.bool(forKey: "coachAutoRun") && CoachSettings.debugStub { await run() } }
         #endif
@@ -435,6 +442,7 @@ struct CoachRunButton: View {
     }
 
     private func run() async {
+        guard await consent.ensureCoach() else { return }
         loading = true
         error = nil
         message = nil

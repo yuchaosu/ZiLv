@@ -48,7 +48,7 @@ struct AboutView: View {
                 NavigationLink("营养数据与食物配图") { ImageCreditsView() }
                 source("动作库与动作说明", "动作名称和分类参考了常见训练叫法；动作要点、注意事项为本 App 自己编写，不含第三方配图。")
                 source("轨迹分析 · 人体重心", "身体各节段质量与重心位置采用 de Leva (1996) 对 Zatsiorsky-Seluyanov 人体惯性参数的修正值。")
-                source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息，版权归各餐厅所有；菜品图片使用时才从官网加载，只缓存在本机。")
+                source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息（每家菜单页底部注明来源与获取日期），版权归各餐厅所有。菜品配图为内置的通用开放许可图片，不是餐厅实物照片。")
                 source("条码查询", "Open Food Facts（ODbL 开放数据库许可）。只在扫条码时发送条码号。",
                        link: "https://world.openfoodfacts.org")
                 source("天气与海拔", "Open-Meteo（CC BY 4.0）。只在户外模式查询时发送大致位置。",
@@ -56,7 +56,7 @@ struct AboutView: View {
                 source("离线地形图", "OpenTopoMap（CC BY-SA），地图数据 © OpenStreetMap 贡献者。",
                        link: "https://opentopomap.org")
                 source("实时地图", "Apple 地图（MapKit）。")
-                source("AI 识别（可选）", "只有在「AI 设置」里填了自己的 API 密钥后，拍菜品识别时才会把照片发送给你选择的服务商。默认不使用。")
+                source("AI 功能（可选）", "默认不使用。只有在「AI 设置」里填了你自己的 API 密钥，并在第一次使用时同意后，才会把对应数据（拍照识别：照片；智能分析 / 建议优化：统计摘要；动作分析：动作名称）发送给你选择的服务商，适用该服务商的隐私政策。可在「AI 设置 → 已同意的数据共享」里撤销。")
             } header: {
                 Text("数据与图片来源")
             }
@@ -65,8 +65,8 @@ struct AboutView: View {
                 permission("相机", "camera", camera, "拍食物、营养成分表、条码，或录训练视频分析动作轨迹。")
                 permission("麦克风", "mic", microphone, "录训练视频时同时录音；轨迹分析只用画面。")
                 permission("照片", "photo.on.rectangle", photos, "从相册选食物照片、成分表或训练视频。使用系统选择器时，只读取你选中的那几张。")
-                permission("位置", "location", location, "户外模式记录轨迹、显示位置和路线进度、查询当地天气。位置只保存在本机。")
-                permission("运动与健身", "figure.walk.motion", motion, "用气压计测户外海拔变化和累计爬升。")
+                permission("位置", "location", location, "户外模式记录轨迹、显示位置和路线进度、查询当地天气（只发送大致位置）。轨迹只保存在本机。")
+                permission("运动与健身", "figure.walk.motion", motion, "用气压计测户外海拔变化和累计爬升；录轨迹分析视频时用陀螺仪 / 加速度计显示水平仪。")
                 permission("通知", "bell", notifications, "生理周期提醒、断食窗口和饮食模式提醒。")
                 permission("健康", "heart", nil, "读取步数、活动能量、心率、体重、身高、体能训练和经期；写入你记录的运动、饮食、体重和经期。具体读写哪些项目在「健康」App →「共享」→「App」→「紫律」里查看和修改。")
                 Button("打开系统设置修改权限") {
@@ -223,7 +223,7 @@ struct CopyrightView: View {
             }
 
             Section {
-                Text("本 App 中的第三方数据和图片仍适用其各自的许可，详见「关于 → 数据与图片来源」；本声明不限制这些许可授予的权利。快餐营养数据和菜品图片版权归各餐厅所有。")
+                Text("本 App 中的第三方数据和图片仍适用其各自的许可，详见「关于 → 数据与图片来源」；本声明不限制这些许可授予的权利。快餐营养数据版权归各餐厅所有。")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: {
                 Text("第三方内容")

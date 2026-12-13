@@ -12,11 +12,20 @@ enum AIClient {
     static let anthropicVersion = "2026-10-21"
 
     /// 纯文本请求，要求返回 JSON 对象
-    static func completeJSON(system: String, user: String, feature: String) async throws -> String {
-        try await send(FoodAIAnalyzer(), system: system, parts: [.text(user)], feature: feature, timeout: 180)
+    static func completeJSON(system: String, user: String, feature: String, category: AIConsent.Category) async throws -> String {
+        try await send(FoodAIAnalyzer(), system: system, parts: [.text(user)], feature: feature, category: category, timeout: 180)
     }
 
-    static func send(_ s: FoodAIAnalyzer, system: String, parts: [AIPart], feature: String, timeout: Double) async throws -> String {
+    /// 发送前检查用户是否已同意把这一类数据发给该服务商（见 AIConsent）；没有同意直接报错，不发请求
+    static func checkConsent(_ s: FoodAIAnalyzer, category: AIConsent.Category, defaults: UserDefaults = .standard) throws {
+        guard AIConsent.isGranted(category, provider: s.provider, customBase: s.customBaseURL, defaults: defaults) else {
+            throw FoodAIError.consentRequired(AIConsent.providerName(s.provider, customBase: s.customBaseURL))
+        }
+    }
+
+    static func send(_ s: FoodAIAnalyzer, system: String, parts: [AIPart], feature: String,
+                     category: AIConsent.Category, timeout: Double) async throws -> String {
+        try checkConsent(s, category: category)
         guard let apiKey = s.apiKey, !apiKey.isEmpty else { throw FoodAIError.missingKey }
         let request = try makeRequest(s, system: system, parts: parts, apiKey: apiKey, timeout: timeout)
         let start = Date.now

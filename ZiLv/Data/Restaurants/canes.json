@@ -22,8 +22,7 @@
       "fiber": 0.5,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 12,
-      "imageURL": "https://images.prismic.io/raisingcanes/MWI4NmYyOTUtYTY0Ni00NmYwLThhZTctODRkY2I0ZjY1ZTU1_8cf6587f-355b-4e19-b6db-52523a8bfef3_chicken-finger-medium0830.png?auto=compress,format&w=512"
+      "protein": 12
     },
     {
       "name": "Crinkle-Cut Fries",
@@ -41,8 +40,7 @@
       "fiber": 6,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 5,
-      "imageURL": "https://images.prismic.io/raisingcanes/M2JmZjQyZmItMGJkNC00OTgwLWFlNGItYmQwOWQ3OWMxYmY0_7878252c-6c7a-49d5-a85a-b0fb7577cdb4_fries_recrop.png?auto=compress,format&w=512"
+      "protein": 5
     },
     {
       "name": "Texas Toast",
@@ -60,8 +58,7 @@
       "fiber": 2,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 4,
-      "imageURL": "https://images.prismic.io/raisingcanes/OGVmYTI4ZGMtNzIzYy00ZjhmLTg1ODMtYmFmMzhmYTg2ZThm_6a6abb2b-2c9a-47ad-9f1b-4c921abdf09d_caniac_wdrink_300_cmyk1-7.png?auto=compress,format&w=512"
+      "protein": 4
     },
     {
       "name": "Coleslaw",
@@ -79,8 +76,7 @@
       "fiber": 2,
       "sugars": 8,
       "addedSugars": null,
-      "protein": 1,
-      "imageURL": "https://images.prismic.io/raisingcanes/ODA4ZTc2OTctMmVkNC00NDU2LTlmMzQtY2RkZTYwNzBmMzg4_c92ae4bc-dd7a-4de5-a606-0dadbc3d837a_caniac_wdrink_300_cmyk1-8.png?auto=compress,format&w=512"
+      "protein": 1
     },
     {
       "name": "Cane's Sauce",
@@ -98,8 +94,7 @@
       "fiber": 0.5,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/ZGFjNDQ1OWUtZWQ1YS00M2RhLWI0YmYtNTUwMjRjYTE2Yzhi_2fb023cd-f25d-41a5-afa2-1d4363afb6b8_sauce-medium0830.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Chicken Sandwich",
@@ -117,8 +112,7 @@
       "fiber": 4,
       "sugars": 13,
       "addedSugars": null,
-      "protein": 45,
-      "imageURL": "https://images.prismic.io/raisingcanes/YzFhM2YzYjEtN2NjNi00YmY4LTkwOWQtMGMxZjljZWY4N2U1_d0db928d-4de5-42af-8378-74f030859a90_caniac_wdrink_300_cmyk1-9.png?auto=compress,format&w=512"
+      "protein": 45
     },
     {
       "name": "3 Finger Combo",
@@ -136,8 +130,7 @@
       "fiber": 9,
       "sugars": 8,
       "addedSugars": null,
-      "protein": 46,
-      "imageURL": "https://images.prismic.io/raisingcanes/YzA3ZDIwYmUtMzAwYy00YTRkLTk1NjAtMWQ3ZGZhMWE2YzBk_d643d63f-1766-4434-b936-ae6aed6ed7a5_3finger_combo_new.png?auto=compress,format&w=512"
+      "protein": 46
     },
     {
       "name": "Box Combo",
@@ -155,8 +148,7 @@
       "fiber": 11,
       "sugars": 16,
       "addedSugars": null,
-      "protein": 60,
-      "imageURL": "https://images.prismic.io/raisingcanes/NjcwNWUzYzctNzM5My00MmFkLWI1N2EtM2FiZThiYjdiMDA1_363886a1-6d76-4abd-99eb-9e6609c0c247_box_combo_new.png?auto=compress,format&w=512"
+      "protein": 60
     },
     {
       "name": "Caniac Combo",
@@ -174,8 +166,7 @@
       "fiber": 15,
       "sugars": 20,
       "addedSugars": null,
-      "protein": 87,
-      "imageURL": "https://images.prismic.io/raisingcanes/NmZkYTkyNDEtNGU5MS00MmJlLTgwNzAtNmQ5MDZlNmM1ODdm_aff16568-5bb8-47f9-a236-1a0ae0097382_caniac_combo.png?auto=compress,format&w=512"
+      "protein": 87
     },
     {
       "name": "Sandwich Combo",
@@ -192,8 +183,7 @@
       "fiber": 9,
       "sugars": 13,
       "addedSugars": null,
-      "protein": 50,
-      "imageURL": "https://images.prismic.io/raisingcanes/NWY1YTA5ZGItMjAzYi00MjI5LTllNzgtOTk5NjJlMWExNzNh_6313f8a3-cb33-4cb4-ade0-636558cc9622_sandwich_combo_new.png?auto=compress,format&w=512"
+      "protein": 50
     },
     {
       "name": "Box Combo - The Posty Way",
@@ -210,8 +200,7 @@
       "fiber": 12,
       "sugars": 70,
       "addedSugars": null,
-      "protein": 64,
-      "imageURL": "https://images.prismic.io/raisingcanes/NjcwNWUzYzctNzM5My00MmFkLWI1N2EtM2FiZThiYjdiMDA1_363886a1-6d76-4abd-99eb-9e6609c0c247_box_combo_new.png?auto=compress,format&w=512"
+      "protein": 64
     },
     {
       "name": "Kid's Combo",
@@ -228,8 +217,7 @@
       "fiber": 5,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 28,
-      "imageURL": "https://images.prismic.io/raisingcanes/aB0bBCdWJ-7kRxqq_KidsMealKiosk765x510.png?auto=compress,format&w=512"
+      "protein": 28
     },
     {
       "name": "Kid's Combo (Louisville, KY)",
@@ -246,8 +234,7 @@
       "fiber": 3,
       "sugars": 24,
       "addedSugars": null,
-      "protein": 33,
-      "imageURL": "https://images.prismic.io/raisingcanes/aB0bBCdWJ-7kRxqq_KidsMealKiosk765x510.png?auto=compress,format&w=512"
+      "protein": 33
     },
     {
       "name": "Kid's Combo (Maryland)",
@@ -264,8 +251,7 @@
       "fiber": 2,
       "sugars": 20,
       "addedSugars": null,
-      "protein": 33,
-      "imageURL": "https://images.prismic.io/raisingcanes/aB0bBCdWJ-7kRxqq_KidsMealKiosk765x510.png?auto=compress,format&w=512"
+      "protein": 33
     },
     {
       "name": "Sweet Tea (Kid's)",
@@ -282,8 +268,7 @@
       "fiber": 0,
       "sugars": 33,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/NzhjMzVhMTgtOTAzMS00ODVjLWI1ODAtNzc0Y2U2NTEzNmJk_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Sweet Tea (Regular)",
@@ -300,8 +285,7 @@
       "fiber": 0,
       "sugars": 60,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/NzhjMzVhMTgtOTAzMS00ODVjLWI1ODAtNzc0Y2U2NTEzNmJk_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Sweet Tea (Large)",
@@ -318,8 +302,7 @@
       "fiber": 0,
       "sugars": 88,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/NzhjMzVhMTgtOTAzMS00ODVjLWI1ODAtNzc0Y2U2NTEzNmJk_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Sweet Tea (Jug)",
@@ -336,8 +319,7 @@
       "fiber": 0,
       "sugars": 351,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/NTllZTU3ZDAtZGMwZC00NmEwLTgyODYtY2NhNzBmZDQ2ZTIy_9902139b-ebe7-465d-bb73-f5f9fbfa1577_caniac_wdrink_300_cmyk1-15.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Unsweet Tea (Kid's)",
@@ -354,8 +336,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/M2YxNDdjYjUtZDUwMS00YjY2LTgxYzgtYWUwNDA0ZGMwOTZi_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Unsweet Tea (Regular)",
@@ -372,8 +353,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/M2YxNDdjYjUtZDUwMS00YjY2LTgxYzgtYWUwNDA0ZGMwOTZi_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Unsweet Tea (Large)",
@@ -390,8 +370,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/M2YxNDdjYjUtZDUwMS00YjY2LTgxYzgtYWUwNDA0ZGMwOTZi_674f1b19-6413-432e-86dc-4bbc60ce1906_caniac_wdrink_300_cmyk1-11.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Unsweet Tea (Jug)",
@@ -408,8 +387,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/NjI2ZDAxYzAtZWQ0OC00NGRjLWEwNmQtMmE0OGQ3NThmY2Qx_bfca65e3-9b9e-4eed-b4f9-703796134c17_caniac_wdrink_300_cmyk1-16.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Lemonade (Kid's)",
@@ -426,8 +404,7 @@
       "fiber": 0,
       "sugars": 40,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/OWU4ZDBiZDEtZTZlYS00ZjU2LTk5ZDYtMzU2YTFlMWNiM2M1_7ceda545-f573-45a9-9aee-325ae203b724_caniac_wdrink_300_cmyk1-14.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Lemonade (Regular)",
@@ -444,8 +421,7 @@
       "fiber": 0,
       "sugars": 73,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/OWU4ZDBiZDEtZTZlYS00ZjU2LTk5ZDYtMzU2YTFlMWNiM2M1_7ceda545-f573-45a9-9aee-325ae203b724_caniac_wdrink_300_cmyk1-14.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Lemonade (Large)",
@@ -462,8 +438,7 @@
       "fiber": 0,
       "sugars": 107,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://images.prismic.io/raisingcanes/OWU4ZDBiZDEtZTZlYS00ZjU2LTk5ZDYtMzU2YTFlMWNiM2M1_7ceda545-f573-45a9-9aee-325ae203b724_caniac_wdrink_300_cmyk1-14.png?auto=compress,format&w=512"
+      "protein": 0
     },
     {
       "name": "Lemonade (Jug)",
@@ -480,8 +455,7 @@
       "fiber": 0.5,
       "sugars": 427,
       "addedSugars": null,
-      "protein": 1,
-      "imageURL": "https://images.prismic.io/raisingcanes/OWU4ZDBiZDEtZTZlYS00ZjU2LTk5ZDYtMzU2YTFlMWNiM2M1_7ceda545-f573-45a9-9aee-325ae203b724_caniac_wdrink_300_cmyk1-14.png?auto=compress,format&w=512"
+      "protein": 1
     },
     {
       "name": "Half Sweet/Half Lemonade (Kid's)",

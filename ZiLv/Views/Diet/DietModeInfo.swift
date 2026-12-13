@@ -66,7 +66,7 @@ struct DietModeInfo {
         case .mealReplacement:
             return DietModeInfo(
                 what: "每天用营养完整的代餐（奶昔、代餐粉等）替代 1–2 餐，其余正常吃。可以保存常用的代餐，一键记录。",
-                how: ["选蛋白质 ≥ 15 g、营养标签完整的代餐", "其余餐吃够蔬菜和蛋白质", "全天总热量仍不低于安全下限"],
+                how: ["选蛋白质 ≥ 15 g、营养标签完整的代餐", "其余餐吃够蔬菜和蛋白质", "全天总热量仍不低于建议下限"],
                 evidence: "荟萃分析显示，包含代餐的方案 1 年内比常规饮食建议平均多减约 1–2.5 kg。",
                 sources: ["Astbury 等，Obesity Reviews 2019 荟萃分析", "《成人肥胖食养指南（2024年版）》"])
         case .vlcd:
@@ -95,7 +95,7 @@ struct DietModeInfoView: View {
             } header: {
                 Text("参考来源")
             } footer: {
-                Text("无论哪种方式，都要保证蛋白质并坚持力量训练，帮助减脂时保住肌肉。以上为一般信息，不能代替医生的个体建议。")
+                Text("无论哪种方式，都要保证蛋白质并坚持力量训练，帮助减脂时保住肌肉。以上为一般信息，仅供参考，不构成医疗建议，不能代替医生的个体建议。")
             }
         }
         .navigationTitle(mode.title)

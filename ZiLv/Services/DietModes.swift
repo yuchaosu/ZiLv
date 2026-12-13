@@ -271,9 +271,9 @@ enum DietPlanner {
         var weightKg: Double
         /// 维持体重的日常消耗
         var maintenance: Double
-        /// 普通限能量的目标（每周平均要达到的热量；已含安全下限）
+        /// 普通限能量的目标（每周平均要达到的热量；已含建议下限）
         var base: MacroTargets
-        /// 按性别的安全下限（用户确认过低于下限时为放宽后的值）
+        /// 按性别的建议下限（用户确认过低于下限时为放宽后的值）
         var floor: Double
         /// 训练日（0 = 周一 … 6 = 周日）
         var trainingWeekdays: Set<Int>
@@ -382,7 +382,7 @@ enum DietPlanner {
         }
     }
 
-    /// 碳循环：训练日热量 +10%，休息日补齐，使一周总热量 = 7 × 普通目标；休息日不低于安全下限
+    /// 碳循环：训练日热量 +10%，休息日补齐，使一周总热量 = 7 × 普通目标；休息日不低于建议下限
     static func carbCycleKcal(T: Double, trainingDays n: Int, floor: Double) -> (high: Double, rest: Double) {
         let n = Double(min(max(n, 0), 7))
         guard n > 0, n < 7 else { return (T, T) }
@@ -471,7 +471,7 @@ enum DietSafety {
         static func < (a: RateLevel, b: RateLevel) -> Bool { a.rawValue < b.rawValue }
     }
 
-    /// 减脂速度：> 1%/周 或 > 1 kg/周 → 注意；> 1.5%/周 或目标低于安全下限 → 警告
+    /// 减脂速度：> 1%/周 或 > 1 kg/周 → 注意；> 1.5%/周 或目标低于建议下限 → 警告
     static func rateLevel(rateKg: Double, weightKg: Double, belowFloor: Bool = false) -> RateLevel {
         let pct = weightKg > 0 ? rateKg / weightKg * 100 : 0
         if pct > 1.5 || belowFloor { return .danger }
@@ -479,7 +479,7 @@ enum DietSafety {
         return .ok
     }
 
-    /// 按速度算出的目标是否会低于安全下限（不考虑封顶）
+    /// 按速度算出的目标是否会低于建议下限（不考虑封顶）
     static func rateBelowFloor(_ p: UserProfile, rateKg: Double) -> Bool {
         guard p.goal == .loseFat || p.goal == .recomp else { return false }
         let baseline = WeightTrend.calibratedBaseline(formula: CalorieCalculator.dailyBaseline(p.body, activity: p.activity),

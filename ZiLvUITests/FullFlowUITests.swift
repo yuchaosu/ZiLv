@@ -7,7 +7,7 @@ final class FullFlowUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
         app = XCUIApplication()
-        app.launchArguments = ["-skipHealthAuth", "YES", "-resetData", "YES", "-seedDemo", "YES", "-screenshotMode", "YES", "-noRemoteImages", "YES"]
+        app.launchArguments = ["-skipHealthAuth", "YES", "-resetData", "YES", "-seedDemo", "YES", "-screenshotMode", "YES"]
     }
 
     private func alive(_ step: String, file: StaticString = #filePath, line: UInt = #line) {

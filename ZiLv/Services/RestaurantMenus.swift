@@ -34,8 +34,6 @@ struct RestaurantItem: Codable, Identifiable, Hashable {
     let sugars: Double?
     let addedSugars: Double?
     let protein: Double?
-    /// 官网图片地址（只在运行时加载并缓存在本机，不打包进 App）
-    let imageURL: String?
 
     var displayName: String { nameZh.map { "\(name)（\($0)）" } ?? name }
 

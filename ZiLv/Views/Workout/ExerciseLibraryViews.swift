@@ -304,6 +304,7 @@ struct CustomExerciseFormView: View {
     @State private var recordType: RecordType = .weightReps
     @State private var analyzing = false
     @State private var aiMessage: String?
+    @State private var consent = AIConsentPrompter()
     @State private var variants: [String] = []
     @State private var aliases: [String] = []
     /// 默认左右分开记录：nil = 按名字自动判断
@@ -386,6 +387,7 @@ struct CustomExerciseFormView: View {
                 }
             }
             .navigationTitle(existing == nil && prefill == nil ? "新建动作" : "编辑动作")
+            .aiConsentSheet(consent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -415,6 +417,7 @@ struct CustomExerciseFormView: View {
     }
 
     private func analyze() async {
+        guard await consent.ensure(.exerciseText, provider: AIProvider.current) else { return }
         analyzing = true
         aiMessage = nil
         defer { analyzing = false }

@@ -4,7 +4,7 @@
   "nameZh": "麦当劳",
   "source": "https://www.mcdonalds.com/us/en-us/about-our-food/nutrition-calculator.html",
   "retrieved": "2026-12-11",
-  "note": "From the McDonald's US Nutrition Calculator (per item as served; drinks are standard recipe, sodas listed 'No Ice' where the source says so). Meals, combos and limited-time bundles are not listed — add the components. Serving weights are not provided by the source. A few values are missing in the source (shown as unknown). Product images are loaded from McDonald's official image CDN at runtime and cached on device only; they are not bundled with the app.",
+  "note": "From the McDonald's US Nutrition Calculator (per item as served; drinks are standard recipe, sodas listed 'No Ice' where the source says so). Meals, combos and limited-time bundles are not listed — add the components. Serving weights are not provided by the source. A few values are missing in the source (shown as unknown).",
   "items": [
     {
       "name": "Bacon, Egg & Cheese Biscuit",
@@ -22,8 +22,7 @@
       "fiber": 2,
       "sugars": 3,
       "addedSugars": 1,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202405_0085_BaconEggCheeseBiscuit_1564x1564-1:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Egg McMuffin®",
@@ -41,8 +40,7 @@
       "fiber": 2,
       "sugars": 3,
       "addedSugars": 1,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202602_0046_EggMcMuffin_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Sausage McMuffin®",
@@ -60,8 +58,7 @@
       "fiber": 2,
       "sugars": 2,
       "addedSugars": 1,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202405_0078_SausageMcMuffin_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "Sausage McMuffin® with Egg",
@@ -79,8 +76,7 @@
       "fiber": 2,
       "sugars": 2,
       "addedSugars": 1,
-      "protein": 20,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_0083_SausageEggMcMuffin_1564x1564-1:nutrition-calculator-tile"
+      "protein": 20
     },
     {
       "name": "Sausage Biscuit",
@@ -98,8 +94,7 @@
       "fiber": 2,
       "sugars": 2,
       "addedSugars": 1,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_0062_SausageBiscuit_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "Sausage Biscuit with Egg",
@@ -117,8 +112,7 @@
       "fiber": 2,
       "sugars": 3,
       "addedSugars": 1,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_0092_SausageEggBiscuit_1564x1564-1:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Bacon, Egg & Cheese McGriddles®",
@@ -136,8 +130,7 @@
       "fiber": 2,
       "sugars": 15,
       "addedSugars": 13,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201908_9839_BEC_McGriddle_1564x1564-1:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Sausage McGriddles®",
@@ -155,8 +148,7 @@
       "fiber": 2,
       "sugars": 14,
       "addedSugars": 13,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201911_6110_SausageMcGriddle_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "Sausage, Egg & Cheese McGriddles®",
@@ -174,8 +166,7 @@
       "fiber": 2,
       "sugars": 15,
       "addedSugars": 13,
-      "protein": 19,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_9841_SausageEggCheeseMcGriddle_1564x1564-2:nutrition-calculator-tile"
+      "protein": 19
     },
     {
       "name": "Bacon, Egg & Cheese Bagel",
@@ -193,8 +184,7 @@
       "fiber": 2,
       "sugars": 7,
       "addedSugars": 2,
-      "protein": 25,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202103_1603_BaconEggCheeseBagel_1564x1564-1:nutrition-calculator-tile"
+      "protein": 25
     },
     {
       "name": "Sausage, Egg & Cheese Bagel",
@@ -212,8 +202,7 @@
       "fiber": 2,
       "sugars": 6,
       "addedSugars": 2,
-      "protein": 27,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202403_1604_SausageEggCheeseBagel_1564x1564-1:nutrition-calculator-tile"
+      "protein": 27
     },
     {
       "name": "Steak, Egg & Cheese Bagel",
@@ -231,8 +220,7 @@
       "fiber": 3,
       "sugars": 7,
       "addedSugars": 2,
-      "protein": 34,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202103_5918_SteakEggCheeseBagel_1564x1564-1:nutrition-calculator-tile"
+      "protein": 34
     },
     {
       "name": "Bagel (plain)",
@@ -250,8 +238,7 @@
       "fiber": 2,
       "sugars": 5,
       "addedSugars": 2,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201909_5428_PlainBagel_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "Egg and Cheese Bagel",
@@ -269,8 +256,7 @@
       "fiber": 2,
       "sugars": 6,
       "addedSugars": 2,
-      "protein": 21,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202410_4210_EggCheeseBagel_1564x1564:nutrition-calculator-tile"
+      "protein": 21
     },
     {
       "name": "Egg & Cheese Biscuit",
@@ -288,8 +274,7 @@
       "fiber": 1,
       "sugars": 3,
       "addedSugars": 1,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202602_0161_EggCheeseBiscuit_1564x1564:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "Big Breakfast®",
@@ -307,8 +292,7 @@
       "fiber": 3,
       "sugars": 56,
       "addedSugars": 54,
-      "protein": 26,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202405_0107_BigBreakfast._1564x1564-1:nutrition-calculator-tile"
+      "protein": 26
     },
     {
       "name": "Big Breakfast® with Hotcakes",
@@ -326,8 +310,7 @@
       "fiber": 5,
       "sugars": 48,
       "addedSugars": 41,
-      "protein": 36,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202208_3590_BigBreakfast_HotCakes_1564x1564-1:nutrition-calculator-tile"
+      "protein": 36
     },
     {
       "name": "Hotcakes",
@@ -345,8 +328,7 @@
       "fiber": 2,
       "sugars": 45,
       "addedSugars": 40,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202405_0031_3HotCakes_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "Hotcakes and Sausage",
@@ -364,8 +346,7 @@
       "fiber": 2,
       "sugars": 46,
       "addedSugars": 40,
-      "protein": 15,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202405_0032_3HotCakes_Sausage_1564x1564-1:nutrition-calculator-tile"
+      "protein": 15
     },
     {
       "name": "Sausage Burrito",
@@ -383,8 +364,7 @@
       "fiber": 1,
       "sugars": 2,
       "addedSugars": 1,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202004_0334_SausageBurrito_Alt_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "Hash Browns",
@@ -402,8 +382,7 @@
       "fiber": 2,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202211_0035_HashBrowns_Upright_1564x1564:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Fruit & Maple Oatmeal",
@@ -421,8 +400,7 @@
       "fiber": 4,
       "sugars": 31,
       "addedSugars": 18,
-      "protein": 6,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202002_1500_Oatmeal_Fruit_1564x1564-1:nutrition-calculator-tile"
+      "protein": 6
     },
     {
       "name": "Big Mac®",
@@ -440,8 +418,7 @@
       "fiber": 3,
       "sugars": 7,
       "addedSugars": 5,
-      "protein": 25,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_0005-999_BigMac_1564x1564-1:nutrition-calculator-tile"
+      "protein": 25
     },
     {
       "name": "Quarter Pounder® with Cheese",
@@ -459,8 +436,7 @@
       "fiber": 2,
       "sugars": 10,
       "addedSugars": 8,
-      "protein": 30,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202201_0007-005_QuarterPounderwithCheese_1564x1564-1:nutrition-calculator-tile"
+      "protein": 30
     },
     {
       "name": "Double Quarter Pounder® with Cheese",
@@ -478,8 +454,7 @@
       "fiber": 2,
       "sugars": 10,
       "addedSugars": 8,
-      "protein": 48,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202201_3426-005_DoubleQuarterPounderwithCheese_1564x1564-1:nutrition-calculator-tile"
+      "protein": 48
     },
     {
       "name": "Quarter Pounder® with Cheese Deluxe",
@@ -497,8 +472,7 @@
       "fiber": 3,
       "sugars": 11,
       "addedSugars": 8,
-      "protein": 30,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202309_4282_QuarterPounderCheeseDeluxe_Shredded_1564x1564-1:nutrition-calculator-tile"
+      "protein": 30
     },
     {
       "name": "McDouble®",
@@ -516,8 +490,7 @@
       "fiber": 2,
       "sugars": 6,
       "addedSugars": 5,
-      "protein": 22,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_0592-999_McDouble_Alt_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 22
     },
     {
       "name": "Daily Double",
@@ -535,8 +508,7 @@
       "fiber": 2,
       "sugars": 5,
       "addedSugars": 3,
-      "protein": 22,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202307_5101-999_DailyDouble_1564x1564-1:nutrition-calculator-tile"
+      "protein": 22
     },
     {
       "name": "Bacon Quarter Pounder® with Cheese",
@@ -554,8 +526,7 @@
       "fiber": 3,
       "sugars": 10,
       "addedSugars": 8,
-      "protein": 36,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202201_4295-005_BaconQPC_1564x1564-1:nutrition-calculator-tile"
+      "protein": 36
     },
     {
       "name": "Cheeseburger",
@@ -573,8 +544,7 @@
       "fiber": 2,
       "sugars": 6,
       "addedSugars": 5,
-      "protein": 15,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_0003-999_CheeseburgerAlt_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 15
     },
     {
       "name": "Double Cheeseburger",
@@ -592,8 +562,7 @@
       "fiber": 2,
       "sugars": 6,
       "addedSugars": 5,
-      "protein": 25,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_0004-999_DoubleCheeseburgerv2_Alt_1564x1564:nutrition-calculator-tile"
+      "protein": 25
     },
     {
       "name": "Hamburger",
@@ -611,8 +580,7 @@
       "fiber": 1,
       "sugars": 5,
       "addedSugars": 5,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_0001-999_Hamburger_Alt_1564x1564-1:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "McCrispy®",
@@ -630,8 +598,7 @@
       "fiber": 1,
       "sugars": 9,
       "addedSugars": 7,
-      "protein": 26,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0383_CrispyChickenSandwich_PotatoBun_1564x1564-1:nutrition-calculator-tile"
+      "protein": 26
     },
     {
       "name": "Deluxe McCrispy®",
@@ -649,8 +616,7 @@
       "fiber": 2,
       "sugars": 10,
       "addedSugars": 7,
-      "protein": 27,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0370_DeluxeCrispyChicken_PotatoBun_1564x1564-1:nutrition-calculator-tile"
+      "protein": 27
     },
     {
       "name": "Spicy McCrispy®",
@@ -668,8 +634,7 @@
       "fiber": 2,
       "sugars": 9,
       "addedSugars": 8,
-      "protein": 27,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0116_SpicyCrispyChicken_PotatoBun_1564x1564-1:nutrition-calculator-tile"
+      "protein": 27
     },
     {
       "name": "Spicy Deluxe McCrispy®",
@@ -687,8 +652,7 @@
       "fiber": 2,
       "sugars": 10,
       "addedSugars": 8,
-      "protein": 27,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202104_0100_DeluxeSpicyCrispyChickenSandwich_PotatoBun_1564x1564-1:nutrition-calculator-tile"
+      "protein": 27
     },
     {
       "name": "Filet-O-Fish®",
@@ -706,8 +670,7 @@
       "fiber": 1,
       "sugars": 4,
       "addedSugars": 4,
-      "protein": 16,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202503_5926-999_Filet-O-Fish_HalfSlice_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 16
     },
     {
       "name": "McChicken®",
@@ -725,8 +688,7 @@
       "fiber": 1,
       "sugars": 4,
       "addedSugars": 4,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202302_4314-999_McChicken_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "Chicken McNuggets® (4 piece)",
@@ -744,8 +706,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202006_0483_4McNuggets_Stacked_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "Chicken McNuggets® (6 piece)",
@@ -763,8 +724,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202006_0483_4McNuggets_Stacked_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "Chicken McNuggets® (10 piece)",
@@ -782,8 +742,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 23,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202006_0483_4McNuggets_Stacked_1564x1564-1:nutrition-calculator-tile"
+      "protein": 23
     },
     {
       "name": "Chicken McNuggets® (20 piece)",
@@ -801,8 +760,7 @@
       "fiber": 2,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 46,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202006_0483_4McNuggets_Stacked_1564x1564-1:nutrition-calculator-tile"
+      "protein": 46
     },
     {
       "name": "Chicken McNuggets® (40 piece)",
@@ -820,8 +778,7 @@
       "fiber": 4,
       "sugars": 1,
       "addedSugars": 0,
-      "protein": 92,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202006_0483_4McNuggets_Stacked_1564x1564-1:nutrition-calculator-tile"
+      "protein": 92
     },
     {
       "name": "McCrispy® Strips (3 piece)",
@@ -839,8 +796,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": 0,
-      "protein": 31,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202605_25157_3PieceMcCrispyStrips_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 31
     },
     {
       "name": "McCrispy® Strips (4 piece)",
@@ -858,8 +814,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": 0,
-      "protein": 41,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202605_25157_3PieceMcCrispyStrips_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 41
     },
     {
       "name": "Ranch Snack Wrap®",
@@ -877,8 +832,7 @@
       "fiber": 1,
       "sugars": 3,
       "addedSugars": 1,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202605_25254_RanchSnackWrap_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Spicy Snack Wrap®",
@@ -896,8 +850,7 @@
       "fiber": 2,
       "sugars": 2,
       "addedSugars": 1,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202605_25261_SpicySnackWrap_Protein_1564x1564:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Little Nero’s Pizza McShaker® Fries (Large)",
@@ -915,8 +868,7 @@
       "fiber": 6,
       "sugars": 2,
       "addedSugars": 2,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202610_25845_MediumShakerFry_1564x1564:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "World Famous Fries® (Kids)",
@@ -934,8 +886,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202408_6050_SmallFrenchFries_Standing_1564x1564:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "World Famous Fries® (Small)",
@@ -953,8 +904,7 @@
       "fiber": 3,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202408_6050_SmallFrenchFries_Standing_1564x1564:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "World Famous Fries® (Medium)",
@@ -972,8 +922,7 @@
       "fiber": 4,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202408_6050_SmallFrenchFries_Standing_1564x1564:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "World Famous Fries® (Large)",
@@ -991,8 +940,7 @@
       "fiber": 6,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202408_6050_SmallFrenchFries_Standing_1564x1564:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "Apple Slices",
@@ -1010,8 +958,7 @@
       "fiber": 0,
       "sugars": 3,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202002_2794_AppleSlices_NoBag_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Everything Sundae McFlurry® (Mini)",
@@ -1029,8 +976,7 @@
       "fiber": 3,
       "sugars": 57,
       "addedSugars": 49,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202610_25851_RegularMcFlurry_1564x1564:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "Everything Sundae McFlurry® (Regular)",
@@ -1048,8 +994,7 @@
       "fiber": 3,
       "sugars": 77,
       "addedSugars": 65,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202610_25851_RegularMcFlurry_1564x1564:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "OREO® McFlurry® (Mini)",
@@ -1067,8 +1012,7 @@
       "fiber": 0,
       "sugars": 28,
       "addedSugars": 23,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202002_3832_OREOMcFlurry_1564x1564-1:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "OREO® McFlurry® (Regular)",
@@ -1086,8 +1030,7 @@
       "fiber": 1,
       "sugars": 48,
       "addedSugars": 39,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202002_3832_OREOMcFlurry_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "M&M'S® McFlurry® (Mini)",
@@ -1105,8 +1048,7 @@
       "fiber": 1,
       "sugars": 45,
       "addedSugars": 38,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202505_3830_MandMMcFlurry_1564x1564:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "M&M'S® McFlurry® (Regular)",
@@ -1124,8 +1066,7 @@
       "fiber": 2,
       "sugars": 74,
       "addedSugars": 62,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202505_3830_MandMMcFlurry_1564x1564:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "Vanilla Cone",
@@ -1143,8 +1084,7 @@
       "fiber": 0,
       "sugars": 23,
       "addedSugars": 17,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202106_0336_LargeVanillaCone_1564x1564-1:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "Chocolate Shake (Small)",
@@ -1162,8 +1102,7 @@
       "fiber": null,
       "sugars": 67,
       "addedSugars": 54,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1509_MediumChocolateShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "Chocolate Shake (Medium)",
@@ -1181,8 +1120,7 @@
       "fiber": 1,
       "sugars": 85,
       "addedSugars": 68,
-      "protein": 15,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1509_MediumChocolateShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 15
     },
     {
       "name": "Chocolate Shake (Large)",
@@ -1200,8 +1138,7 @@
       "fiber": 1,
       "sugars": 106,
       "addedSugars": 86,
-      "protein": 18,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1509_MediumChocolateShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 18
     },
     {
       "name": "Vanilla Shake (Small)",
@@ -1219,8 +1156,7 @@
       "fiber": 0,
       "sugars": 51,
       "addedSugars": 40,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1598_MediumVanillaShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "Vanilla Shake (Medium)",
@@ -1238,8 +1174,7 @@
       "fiber": 0,
       "sugars": 62,
       "addedSugars": 48,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1598_MediumVanillaShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "Vanilla Shake (Large)",
@@ -1257,8 +1192,7 @@
       "fiber": 0,
       "sugars": 85,
       "addedSugars": 67,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1598_MediumVanillaShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Strawberry Shake (Small)",
@@ -1276,8 +1210,7 @@
       "fiber": null,
       "sugars": 58,
       "addedSugars": 46,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1513_MediumStrawberryShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "Strawberry Shake (Medium)",
@@ -1295,8 +1228,7 @@
       "fiber": 0,
       "sugars": 74,
       "addedSugars": 59,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1513_MediumStrawberryShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "Strawberry Shake (Large)",
@@ -1314,8 +1246,7 @@
       "fiber": 0,
       "sugars": 107,
       "addedSugars": 86,
-      "protein": 19,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_1513_MediumStrawberryShake_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 19
     },
     {
       "name": "Hot Fudge Sundae",
@@ -1333,8 +1264,7 @@
       "fiber": 2,
       "sugars": 44,
       "addedSugars": 36,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_0337_HotFudgeSundae_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "Hot Caramel Sundae",
@@ -1352,8 +1282,7 @@
       "fiber": 0,
       "sugars": 41,
       "addedSugars": 34,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201907_0345_CaramelSundae_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "Baked Apple Pie",
@@ -1371,8 +1300,7 @@
       "fiber": 1,
       "sugars": 14,
       "addedSugars": 13,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202004_0706_BakedApplePie_Broken_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Chocolate Chip Cookie",
@@ -1390,8 +1318,7 @@
       "fiber": 1,
       "sugars": 15,
       "addedSugars": 15,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202211_1852_ChocolateChipCookie_Upright_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Cookie Butter Iced Coffee (Small)",
@@ -1409,8 +1336,7 @@
       "fiber": 0,
       "sugars": 26,
       "addedSugars": 24,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Cookie Butter Iced Coffee (Medium)",
@@ -1428,8 +1354,7 @@
       "fiber": 0,
       "sugars": 33,
       "addedSugars": 30,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "Cookie Butter Iced Coffee (Large)",
@@ -1447,8 +1372,7 @@
       "fiber": 0,
       "sugars": 39,
       "addedSugars": 36,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "McCafé® Iced Coffee (Small)",
@@ -1466,8 +1390,7 @@
       "fiber": 0,
       "sugars": 20,
       "addedSugars": 19,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1212_MediumIcedCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Iced Coffee (Medium)",
@@ -1485,8 +1408,7 @@
       "fiber": 0,
       "sugars": 25,
       "addedSugars": 23,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1212_MediumIcedCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "McCafé® Iced Coffee (Large)",
@@ -1504,8 +1426,7 @@
       "fiber": 0,
       "sugars": 38,
       "addedSugars": 36,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1212_MediumIcedCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "McCafé® Iced Black Coffee (Small)",
@@ -1523,8 +1444,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2099_IcedBlackCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Iced Black Coffee (Medium)",
@@ -1542,8 +1462,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2099_IcedBlackCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Iced Black Coffee (Large)",
@@ -1561,8 +1480,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2099_IcedBlackCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Iced Caramel Coffee (Small)",
@@ -1580,8 +1498,7 @@
       "fiber": 0,
       "sugars": 19,
       "addedSugars": 18,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1207_MediumIcedCaramelCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "McCafé® Iced Caramel Coffee (Medium)",
@@ -1599,8 +1516,7 @@
       "fiber": 0,
       "sugars": 26,
       "addedSugars": 24,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1207_MediumIcedCaramelCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "McCafé® Iced Caramel Coffee (Large)",
@@ -1618,8 +1534,7 @@
       "fiber": 0,
       "sugars": 38,
       "addedSugars": 36,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1207_MediumIcedCaramelCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "McCafé® Iced French Vanilla Coffee (Small)",
@@ -1637,8 +1552,7 @@
       "fiber": 0,
       "sugars": 17,
       "addedSugars": 15,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1216_MediumIcedFrenchVanillaCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Iced French Vanilla Coffee (Medium)",
@@ -1656,8 +1570,7 @@
       "fiber": 0,
       "sugars": 22,
       "addedSugars": 20,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1216_MediumIcedFrenchVanillaCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "McCafé® Iced French Vanilla Coffee (Large)",
@@ -1675,8 +1588,7 @@
       "fiber": 0,
       "sugars": 33,
       "addedSugars": 31,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1216_MediumIcedFrenchVanillaCoffee_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "McCafé® Premium Roast Coffee (Small)",
@@ -1694,8 +1606,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0321_MediumCoffee_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "McCafé® Premium Roast Coffee (Medium)",
@@ -1713,8 +1624,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0321_MediumCoffee_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Premium Roast Coffee (Large)",
@@ -1732,8 +1642,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0321_MediumCoffee_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Premium Roast Decaf Coffee (Medium)",
@@ -1751,8 +1660,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0321_PremiumRoastDecafCoffee_HL_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "McCafé® Premium Roast Decaf Coffee (Large)",
@@ -1770,8 +1678,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0321_PremiumRoastDecafCoffee_HL_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Hot Tea (Small)",
@@ -1789,8 +1696,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0573_MediumHotTea_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Hot Tea (Medium)",
@@ -1808,8 +1714,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0573_MediumHotTea_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "Hot Tea (Large)",
@@ -1827,8 +1732,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0573_MediumHotTea_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "McCafé® Hot Chocolate (Small)",
@@ -1846,8 +1750,7 @@
       "fiber": 1,
       "sugars": 45,
       "addedSugars": 29,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1697_MediumPremiumHotChocolate_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Hot Chocolate (Medium)",
@@ -1865,8 +1768,7 @@
       "fiber": 1,
       "sugars": 55,
       "addedSugars": 36,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1697_MediumPremiumHotChocolate_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "McCafé® Hot Chocolate (Large)",
@@ -1884,8 +1786,7 @@
       "fiber": null,
       "sugars": 68,
       "addedSugars": null,
-      "protein": 17,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1697_MediumPremiumHotChocolate_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 17
     },
     {
       "name": "Red Bull® Frosted Cranberry Energizer",
@@ -1903,8 +1804,7 @@
       "fiber": 0,
       "sugars": 53,
       "addedSugars": 53,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26038_RedBull_FrostedCranberryEnergize_Caffeine_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Reduced Sugar Red Bull® Frosted Cranberry Energizer",
@@ -1922,8 +1822,7 @@
       "fiber": 0,
       "sugars": 27,
       "addedSugars": 27,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26039_RedBullZero_FrostedCranberryEnergizer_Caffeine_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frosted Cranberry Splash with Sprite® (Small)",
@@ -1941,8 +1840,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 49,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26033_Medium_FrostedCranberrySplash_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frosted Cranberry Splash with Sprite® (Medium)",
@@ -1960,8 +1858,7 @@
       "fiber": 0,
       "sugars": 65,
       "addedSugars": 65,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26033_Medium_FrostedCranberrySplash_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frosted Cranberry Splash with Sprite® (Large)",
@@ -1979,8 +1876,7 @@
       "fiber": 0,
       "sugars": 85,
       "addedSugars": 85,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26033_Medium_FrostedCranberrySplash_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Red Bull® Dragonberry Energizer",
@@ -1998,8 +1894,7 @@
       "fiber": 1,
       "sugars": 48,
       "addedSugars": 46,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25351_RedBull_DragonberryEnergizer_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Reduced Sugar Red Bull® Dragonberry Energizer",
@@ -2017,8 +1912,7 @@
       "fiber": 1,
       "sugars": 24,
       "addedSugars": 22,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25784_RedBullZeroSugar_DragonberryEnergizer_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® Berry Blast (Small)",
@@ -2036,8 +1930,7 @@
       "fiber": 0,
       "sugars": 45,
       "addedSugars": 45,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25346_MediumSpriteBerryBlast_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® Berry Blast (Medium)",
@@ -2055,8 +1948,7 @@
       "fiber": 0,
       "sugars": 62,
       "addedSugars": 62,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25346_MediumSpriteBerryBlast_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® Berry Blast (Large)",
@@ -2074,8 +1966,7 @@
       "fiber": 0,
       "sugars": 83,
       "addedSugars": 83,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25346_MediumSpriteBerryBlast_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Strawberry Watermelon Refresher (Small)",
@@ -2093,8 +1984,7 @@
       "fiber": 0,
       "sugars": 34,
       "addedSugars": 30,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25340_MediumStrawberryWatermelonRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Strawberry Watermelon Refresher (Medium)",
@@ -2112,8 +2002,7 @@
       "fiber": 0,
       "sugars": 47,
       "addedSugars": 42,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25340_MediumStrawberryWatermelonRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Strawberry Watermelon Refresher (Large)",
@@ -2131,8 +2020,7 @@
       "fiber": 0,
       "sugars": 57,
       "addedSugars": 51,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25340_MediumStrawberryWatermelonRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Dirty Dr Pepper® (Small)",
@@ -2150,8 +2038,7 @@
       "fiber": 0,
       "sugars": 47,
       "addedSugars": 46,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25676_MediumDirtyDrPepper_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dirty Dr Pepper® (Medium)",
@@ -2169,8 +2056,7 @@
       "fiber": 0,
       "sugars": 64,
       "addedSugars": 64,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25676_MediumDirtyDrPepper_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dirty Dr Pepper® (Large)",
@@ -2188,8 +2074,7 @@
       "fiber": 0,
       "sugars": 86,
       "addedSugars": 85,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25676_MediumDirtyDrPepper_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Vanilla Swirl with Coca-Cola® (Small)",
@@ -2207,8 +2092,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 48,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25828_Medium_VanillaSwirl_Coke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Vanilla Swirl with Coca-Cola® (Medium)",
@@ -2226,8 +2110,7 @@
       "fiber": 0,
       "sugars": 69,
       "addedSugars": 69,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25828_Medium_VanillaSwirl_Coke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Vanilla Swirl with Coca-Cola® (Large)",
@@ -2245,8 +2128,7 @@
       "fiber": 0,
       "sugars": 92,
       "addedSugars": 92,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25828_Medium_VanillaSwirl_Coke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Reduced Sugar Vanilla Swirl with Diet Coke® (Small)",
@@ -2264,8 +2146,7 @@
       "fiber": 0,
       "sugars": 23,
       "addedSugars": 23,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25825_Medium_ReducedSugarVanillaSwirl_DietCoke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Reduced Sugar Vanilla Swirl with Diet Coke® (Medium)",
@@ -2283,8 +2164,7 @@
       "fiber": 0,
       "sugars": 29,
       "addedSugars": 29,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25825_Medium_ReducedSugarVanillaSwirl_DietCoke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Reduced Sugar Vanilla Swirl with Diet Coke® (Large)",
@@ -2302,8 +2182,7 @@
       "fiber": 0,
       "sugars": 36,
       "addedSugars": 36,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202607_25825_Medium_ReducedSugarVanillaSwirl_DietCoke_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Mango Pineapple Refresher (Small)",
@@ -2321,8 +2200,7 @@
       "fiber": 0,
       "sugars": 39,
       "addedSugars": 34,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25343_MediumPoppingTropicRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Mango Pineapple Refresher (Medium)",
@@ -2340,8 +2218,7 @@
       "fiber": 0,
       "sugars": 52,
       "addedSugars": 45,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25343_MediumPoppingTropicRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Mango Pineapple Refresher (Large)",
@@ -2359,8 +2236,7 @@
       "fiber": 0,
       "sugars": 69,
       "addedSugars": 60,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25343_MediumPoppingTropicRefresher_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Blackberry Passion Fruit Refresher (Small)",
@@ -2378,8 +2254,7 @@
       "fiber": 1,
       "sugars": 35,
       "addedSugars": 30,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25682_MediumBlackberryPassionfruitRefresherLemonade_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Blackberry Passion Fruit Refresher (Medium)",
@@ -2397,8 +2272,7 @@
       "fiber": 1,
       "sugars": 48,
       "addedSugars": 42,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25682_MediumBlackberryPassionfruitRefresherLemonade_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Blackberry Passion Fruit Refresher (Large)",
@@ -2416,8 +2290,7 @@
       "fiber": 1,
       "sugars": 59,
       "addedSugars": 52,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25682_MediumBlackberryPassionfruitRefresherLemonade_1564x1564:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Orange Dream with Hi-C® (Small)",
@@ -2435,8 +2308,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 48,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25679_MediumOrangeDream_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Orange Dream with Hi-C® (Medium)",
@@ -2454,8 +2326,7 @@
       "fiber": 0,
       "sugars": 67,
       "addedSugars": 67,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25679_MediumOrangeDream_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Orange Dream with Hi-C® (Large)",
@@ -2473,8 +2344,7 @@
       "fiber": 0,
       "sugars": 90,
       "addedSugars": 89,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_25679_MediumOrangeDream_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Orange Dream with Fanta® (Small)",
@@ -2492,8 +2362,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 49,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/2026XX_32127_OrangeDreamFanta_r2:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Orange Dream with Fanta® (Medium)",
@@ -2511,8 +2380,7 @@
       "fiber": 0,
       "sugars": 67,
       "addedSugars": 67,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/2026XX_32127_OrangeDreamFanta_r2:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Orange Dream with Fanta® (Large)",
@@ -2530,8 +2398,7 @@
       "fiber": 0,
       "sugars": 90,
       "addedSugars": 90,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/2026XX_32127_OrangeDreamFanta_r2:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Cookie Butter Frappé (Small)",
@@ -2549,8 +2416,7 @@
       "fiber": 1,
       "sugars": 72,
       "addedSugars": 63,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26043_Medium_CookieButterFrappe_1564x1564:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "Cookie Butter Frappé (Medium)",
@@ -2568,8 +2434,7 @@
       "fiber": 1,
       "sugars": 87,
       "addedSugars": 77,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26043_Medium_CookieButterFrappe_1564x1564:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "Cookie Butter Frappé (Large)",
@@ -2587,8 +2452,7 @@
       "fiber": 2,
       "sugars": 122,
       "addedSugars": 108,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26043_Medium_CookieButterFrappe_1564x1564:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "McCafé® Caramel Frappé (Small)",
@@ -2606,8 +2470,7 @@
       "fiber": 1,
       "sugars": 53,
       "addedSugars": 44,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2842_MediumCaramelFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Caramel Frappé (Medium)",
@@ -2625,8 +2488,7 @@
       "fiber": 1,
       "sugars": 62,
       "addedSugars": 52,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2842_MediumCaramelFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Caramel Frappé (Large)",
@@ -2644,8 +2506,7 @@
       "fiber": 1,
       "sugars": 84,
       "addedSugars": 70,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2842_MediumCaramelFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Mocha Frappé (Small)",
@@ -2663,8 +2524,7 @@
       "fiber": 0,
       "sugars": 51,
       "addedSugars": 45,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_3491_MediumMochaFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Mocha Frappé (Medium)",
@@ -2682,8 +2542,7 @@
       "fiber": 0,
       "sugars": 60,
       "addedSugars": 53,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_3491_MediumMochaFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Mocha Frappé (Large)",
@@ -2701,8 +2560,7 @@
       "fiber": 1,
       "sugars": 81,
       "addedSugars": 72,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_3491_MediumMochaFrappe_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Caramel Macchiato (Small)",
@@ -2720,8 +2578,7 @@
       "fiber": 0,
       "sugars": 35,
       "addedSugars": 26,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2804_MediumCaramelMacchiato_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "McCafé® Caramel Macchiato (Medium)",
@@ -2739,8 +2596,7 @@
       "fiber": 0,
       "sugars": 44,
       "addedSugars": 32,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2804_MediumCaramelMacchiato_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Caramel Macchiato (Large)",
@@ -2758,8 +2614,7 @@
       "fiber": 0,
       "sugars": 53,
       "addedSugars": 38,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2804_MediumCaramelMacchiato_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "McCafé® Iced Caramel Macchiato (Small)",
@@ -2777,8 +2632,7 @@
       "fiber": 0,
       "sugars": 28,
       "addedSugars": 20,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2743_MediumIcedCaramelMacchiato_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Iced Caramel Macchiato (Medium)",
@@ -2796,8 +2650,7 @@
       "fiber": 0,
       "sugars": 35,
       "addedSugars": 26,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2743_MediumIcedCaramelMacchiato_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Iced Caramel Macchiato (Large)",
@@ -2815,8 +2668,7 @@
       "fiber": 0,
       "sugars": 51,
       "addedSugars": 38,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2743_MediumIcedCaramelMacchiato_1564x1564-1:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "McCafé® Mocha Latte (Small)",
@@ -2834,8 +2686,7 @@
       "fiber": 1,
       "sugars": 39,
       "addedSugars": 29,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2731_MediumMocha_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Mocha Latte (Medium)",
@@ -2853,8 +2704,7 @@
       "fiber": 1,
       "sugars": 49,
       "addedSugars": 36,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2731_MediumMocha_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "McCafé® Mocha Latte (Large)",
@@ -2872,8 +2722,7 @@
       "fiber": 1,
       "sugars": 60,
       "addedSugars": 42,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2731_MediumMocha_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "McCafé® Iced Mocha Latte (Small)",
@@ -2891,8 +2740,7 @@
       "fiber": 1,
       "sugars": 33,
       "addedSugars": 24,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7659_MediumIcedMocha_1564x1564%20%281%29-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Iced Mocha Latte (Medium)",
@@ -2910,8 +2758,7 @@
       "fiber": 1,
       "sugars": 41,
       "addedSugars": 31,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7659_MediumIcedMocha_1564x1564%20%281%29-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Iced Mocha Latte (Large)",
@@ -2929,8 +2776,7 @@
       "fiber": 1,
       "sugars": 59,
       "addedSugars": 44,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7659_MediumIcedMocha_1564x1564%20%281%29-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "Cookie Butter Latte (Small)",
@@ -2948,8 +2794,7 @@
       "fiber": 0,
       "sugars": 41,
       "addedSugars": 30,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26046_Medium_CookieButterLatte_HL_1564x1564:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "Cookie Butter Latte (Medium)",
@@ -2967,8 +2812,7 @@
       "fiber": 0,
       "sugars": 50,
       "addedSugars": 37,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26046_Medium_CookieButterLatte_HL_1564x1564:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "Cookie Butter Latte (Large)",
@@ -2986,8 +2830,7 @@
       "fiber": 0,
       "sugars": 60,
       "addedSugars": 43,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26046_Medium_CookieButterLatte_HL_1564x1564:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "Cookie Butter Iced Latte (Small)",
@@ -3005,8 +2848,7 @@
       "fiber": 0,
       "sugars": 35,
       "addedSugars": 24,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "Cookie Butter Iced Latte (Medium)",
@@ -3024,8 +2866,7 @@
       "fiber": 0,
       "sugars": 44,
       "addedSugars": 30,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "Cookie Butter Iced Latte (Large)",
@@ -3043,8 +2884,7 @@
       "fiber": 0,
       "sugars": 60,
       "addedSugars": 43,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202609_26052_Medium_CookieButterIcedCoffee_1564x1564:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "McCafé® Latte (Small)",
@@ -3062,8 +2902,7 @@
       "fiber": 0,
       "sugars": 10,
       "addedSugars": 0,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2698_MediumLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Latte (Medium)",
@@ -3081,8 +2920,7 @@
       "fiber": 0,
       "sugars": 13,
       "addedSugars": 0,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2698_MediumLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "McCafé® Latte (Large)",
@@ -3100,8 +2938,7 @@
       "fiber": 0,
       "sugars": 17,
       "addedSugars": 0,
-      "protein": 13,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2698_MediumLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 13
     },
     {
       "name": "McCafé® Caramel Latte (Small)",
@@ -3119,8 +2956,7 @@
       "fiber": 0,
       "sugars": 34,
       "addedSugars": 24,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1324_MediumCaramelLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "McCafé® Caramel Latte (Medium)",
@@ -3138,8 +2974,7 @@
       "fiber": 0,
       "sugars": 43,
       "addedSugars": 30,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1324_MediumCaramelLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Caramel Latte (Large)",
@@ -3157,8 +2992,7 @@
       "fiber": 0,
       "sugars": 52,
       "addedSugars": 36,
-      "protein": 14,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1324_MediumCaramelLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 14
     },
     {
       "name": "McCafé® French Vanilla Latte (Small)",
@@ -3176,8 +3010,7 @@
       "fiber": 0,
       "sugars": 30,
       "addedSugars": 20,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1331_MediumFrenchVanillaLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® French Vanilla Latte (Medium)",
@@ -3195,8 +3028,7 @@
       "fiber": 0,
       "sugars": 38,
       "addedSugars": 25,
-      "protein": 10,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1331_MediumFrenchVanillaLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 10
     },
     {
       "name": "McCafé® French Vanilla Latte (Large)",
@@ -3214,8 +3046,7 @@
       "fiber": 0,
       "sugars": 47,
       "addedSugars": 31,
-      "protein": 12,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1331_MediumFrenchVanillaLatte_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 12
     },
     {
       "name": "McCafé® Iced Latte (Small)",
@@ -3233,8 +3064,7 @@
       "fiber": 0,
       "sugars": 6,
       "addedSugars": 0,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7606_MediumIcedLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "McCafé® Iced Latte (Medium)",
@@ -3252,8 +3082,7 @@
       "fiber": null,
       "sugars": 8,
       "addedSugars": 0,
-      "protein": 6,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7606_MediumIcedLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 6
     },
     {
       "name": "McCafé® Iced Latte (Large)",
@@ -3271,8 +3100,7 @@
       "fiber": 0,
       "sugars": 12,
       "addedSugars": 0,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_7606_MediumIcedLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "McCafé® Iced Caramel Latte (Small)",
@@ -3290,8 +3118,7 @@
       "fiber": 0,
       "sugars": 25,
       "addedSugars": 18,
-      "protein": 6,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0379_MediumIcedCaramelLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 6
     },
     {
       "name": "McCafé® Iced Caramel Latte (Medium)",
@@ -3309,8 +3136,7 @@
       "fiber": 0,
       "sugars": 32,
       "addedSugars": 24,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0379_MediumIcedCaramelLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Iced Caramel Latte (Large)",
@@ -3328,8 +3154,7 @@
       "fiber": 0,
       "sugars": 48,
       "addedSugars": 36,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_0379_MediumIcedCaramelLatte_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Cappuccino (Small)",
@@ -3347,8 +3172,7 @@
       "fiber": 0,
       "sugars": 8,
       "addedSugars": 0,
-      "protein": 6,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2692_MediumCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 6
     },
     {
       "name": "McCafé® Cappuccino (Medium)",
@@ -3366,8 +3190,7 @@
       "fiber": 0,
       "sugars": 11,
       "addedSugars": 0,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2692_MediumCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "McCafé® Cappuccino (Large)",
@@ -3385,8 +3208,7 @@
       "fiber": 0,
       "sugars": 14,
       "addedSugars": 0,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2692_MediumCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® French Vanilla Cappuccino (Small)",
@@ -3404,8 +3226,7 @@
       "fiber": 0,
       "sugars": 28,
       "addedSugars": 20,
-      "protein": 5,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1372_MediumVanillaCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 5
     },
     {
       "name": "McCafé® French Vanilla Cappuccino (Medium)",
@@ -3423,8 +3244,7 @@
       "fiber": 0,
       "sugars": 34,
       "addedSugars": 25,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1372_MediumVanillaCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® French Vanilla Cappuccino (Large)",
@@ -3442,8 +3262,7 @@
       "fiber": 0,
       "sugars": 43,
       "addedSugars": 31,
-      "protein": 9,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1372_MediumVanillaCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 9
     },
     {
       "name": "McCafé® Caramel Cappuccino (Small)",
@@ -3461,8 +3280,7 @@
       "fiber": 0,
       "sugars": 31,
       "addedSugars": 24,
-      "protein": 7,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1517_MediumCaramelCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 7
     },
     {
       "name": "McCafé® Caramel Cappuccino (Medium)",
@@ -3480,8 +3298,7 @@
       "fiber": 0,
       "sugars": 39,
       "addedSugars": 30,
-      "protein": 8,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1517_MediumCaramelCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 8
     },
     {
       "name": "McCafé® Caramel Cappuccino (Large)",
@@ -3499,8 +3316,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 36,
-      "protein": 11,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1517_MediumCaramelCappuccino_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 11
     },
     {
       "name": "McCafé® Americano (Small)",
@@ -3518,8 +3334,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1318_MediumAmericano_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "McCafé® Americano (Medium)",
@@ -3537,8 +3352,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1318_MediumAmericano_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "McCafé® Americano (Large)",
@@ -3556,8 +3370,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_1318_MediumAmericano_HL_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® (Extra Small)",
@@ -3575,8 +3388,7 @@
       "fiber": 0,
       "sugars": 40,
       "addedSugars": 40,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_0521_MediumCoke_ContourGlassv1_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® (Small)",
@@ -3594,8 +3406,7 @@
       "fiber": 0,
       "sugars": 53,
       "addedSugars": 53,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_0521_MediumCoke_ContourGlassv1_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® (Medium)",
@@ -3613,8 +3424,7 @@
       "fiber": 0,
       "sugars": 70,
       "addedSugars": 70,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_0521_MediumCoke_ContourGlassv1_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® (Large)",
@@ -3632,8 +3442,7 @@
       "fiber": 0,
       "sugars": 100,
       "addedSugars": 100,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_0521_MediumCoke_ContourGlassv1_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Diet Coke® (Extra Small)",
@@ -3651,8 +3460,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202604_0652_MediumDietCoke_ContourGlass_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Diet Coke® (Small)",
@@ -3670,8 +3478,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202604_0652_MediumDietCoke_ContourGlass_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Diet Coke® (Medium)",
@@ -3689,8 +3496,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202604_0652_MediumDietCoke_ContourGlass_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Diet Coke® (Large)",
@@ -3708,8 +3514,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202604_0652_MediumDietCoke_ContourGlass_1564x1564:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® Zero Sugar (Extra Small)",
@@ -3727,8 +3532,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_2184_MediumCokeZero_ContourGlass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® Zero Sugar (Small)",
@@ -3746,8 +3550,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_2184_MediumCokeZero_ContourGlass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® Zero Sugar (Medium)",
@@ -3765,8 +3568,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_2184_MediumCokeZero_ContourGlass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Coca-Cola® Zero Sugar (Large)",
@@ -3784,8 +3586,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_2184_MediumCokeZero_ContourGlass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® (Extra Small)",
@@ -3803,8 +3604,7 @@
       "fiber": 0,
       "sugars": 36,
       "addedSugars": 36,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202212_0721_MediumSprite_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® (Small)",
@@ -3822,8 +3622,7 @@
       "fiber": 0,
       "sugars": 49,
       "addedSugars": 49,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202212_0721_MediumSprite_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® (Medium)",
@@ -3841,8 +3640,7 @@
       "fiber": 0,
       "sugars": 64,
       "addedSugars": 64,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202212_0721_MediumSprite_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Sprite® (Large)",
@@ -3860,8 +3658,7 @@
       "fiber": 0,
       "sugars": 91,
       "addedSugars": 91,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202212_0721_MediumSprite_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Hi-C® Orange Lavaburst® (Extra Small)",
@@ -3879,8 +3676,7 @@
       "fiber": 0,
       "sugars": 42,
       "addedSugars": 42,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0621_MediumHi-COrange_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Hi-C® Orange Lavaburst® (Small)",
@@ -3898,8 +3694,7 @@
       "fiber": 0,
       "sugars": 56,
       "addedSugars": 56,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0621_MediumHi-COrange_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Hi-C® Orange Lavaburst® (Medium)",
@@ -3917,8 +3712,7 @@
       "fiber": 0,
       "sugars": 73,
       "addedSugars": 73,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0621_MediumHi-COrange_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Hi-C® Orange Lavaburst® (Large)",
@@ -3936,8 +3730,7 @@
       "fiber": 0,
       "sugars": 104,
       "addedSugars": 104,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202012_0621_MediumHi-COrange_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dr Pepper® (Extra Small)",
@@ -3955,8 +3748,7 @@
       "fiber": 0,
       "sugars": 38,
       "addedSugars": 38,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201905_0421_MediumDrPepper_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dr Pepper® (Small)",
@@ -3974,8 +3766,7 @@
       "fiber": 0,
       "sugars": 51,
       "addedSugars": 51,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201905_0421_MediumDrPepper_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dr Pepper® (Medium)",
@@ -3993,8 +3784,7 @@
       "fiber": 0,
       "sugars": 67,
       "addedSugars": 67,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201905_0421_MediumDrPepper_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Dr Pepper® (Large)",
@@ -4012,8 +3802,7 @@
       "fiber": 0,
       "sugars": 96,
       "addedSugars": 96,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201905_0421_MediumDrPepper_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Lemonade (Small)",
@@ -4031,8 +3820,7 @@
       "fiber": 0,
       "sugars": 29,
       "addedSugars": 24,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202511_14878_Medium_SignatureLemonade_1564x1564v2:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Lemonade (Medium)",
@@ -4050,8 +3838,7 @@
       "fiber": 0,
       "sugars": 45,
       "addedSugars": 37,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202511_14878_Medium_SignatureLemonade_1564x1564v2:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Lemonade (Large)",
@@ -4069,8 +3856,7 @@
       "fiber": 0,
       "sugars": 63,
       "addedSugars": 52,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202511_14878_Medium_SignatureLemonade_1564x1564v2:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Sweet Tea (Extra Small)",
@@ -4088,8 +3874,7 @@
       "fiber": 0,
       "sugars": 26,
       "addedSugars": 26,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202105_3429_SweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Sweet Tea (Small)",
@@ -4107,8 +3892,7 @@
       "fiber": 0,
       "sugars": 40,
       "addedSugars": 40,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202105_3429_SweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Sweet Tea (Medium)",
@@ -4126,8 +3910,7 @@
       "fiber": 0,
       "sugars": 47,
       "addedSugars": 47,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202105_3429_SweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Sweet Tea (Large)",
@@ -4145,8 +3928,7 @@
       "fiber": 0,
       "sugars": 66,
       "addedSugars": 66,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202105_3429_SweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Unsweetened Iced Tea (Extra Small)",
@@ -4164,8 +3946,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201909_9449_UnsweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Unsweetened Iced Tea (Small)",
@@ -4183,8 +3964,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201909_9449_UnsweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Unsweetened Iced Tea (Medium)",
@@ -4202,8 +3982,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201909_9449_UnsweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "Unsweetened Iced Tea (Large)",
@@ -4221,8 +4000,7 @@
       "fiber": null,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 1,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_201909_9449_UnsweetTea_Glass_A1_1564x1564-1:nutrition-calculator-tile"
+      "protein": 1
     },
     {
       "name": "DASANI® Water",
@@ -4240,8 +4018,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202402_5474_DasaniBottledWater_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Minute Maid® Premium Orange Juice (Small)",
@@ -4259,8 +4036,7 @@
       "fiber": 1,
       "sugars": 32,
       "addedSugars": 0,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumMinuteMaidPremiumOrangeJuice_832x472:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Minute Maid® Premium Orange Juice (Medium)",
@@ -4278,8 +4054,7 @@
       "fiber": 1,
       "sugars": 41,
       "addedSugars": 0,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumMinuteMaidPremiumOrangeJuice_832x472:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "Minute Maid® Premium Orange Juice (Large)",
@@ -4297,8 +4072,7 @@
       "fiber": 1,
       "sugars": 58,
       "addedSugars": 0,
-      "protein": 4,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumMinuteMaidPremiumOrangeJuice_832x472:nutrition-calculator-tile"
+      "protein": 4
     },
     {
       "name": "Honest Kids® Appley Ever After® Organic Juice Drink",
@@ -4316,8 +4090,7 @@
       "fiber": 0,
       "sugars": 8,
       "addedSugars": 0,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202008_0322_HonestKidsAppleJuice_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Hawaiian Punch® (Small)",
@@ -4335,8 +4108,7 @@
       "fiber": 0,
       "sugars": 15,
       "addedSugars": 15,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumFrozenHawaiianPunch_Glassv3_832x472:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Hawaiian Punch® (Medium)",
@@ -4354,8 +4126,7 @@
       "fiber": 0,
       "sugars": 20,
       "addedSugars": 20,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumFrozenHawaiianPunch_Glassv3_832x472:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Hawaiian Punch® (Large)",
@@ -4373,8 +4144,7 @@
       "fiber": 0,
       "sugars": 28,
       "addedSugars": 28,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/Header_MediumFrozenHawaiianPunch_Glassv3_832x472:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Coca-Cola® Classic (Small)",
@@ -4392,8 +4162,7 @@
       "fiber": 0,
       "sugars": 24,
       "addedSugars": 24,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7963_MediumFrozenCocaColaClassic_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Coca-Cola® Classic (Medium)",
@@ -4411,8 +4180,7 @@
       "fiber": 0,
       "sugars": 31,
       "addedSugars": 31,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7963_MediumFrozenCocaColaClassic_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Coca-Cola® Classic (Large)",
@@ -4430,8 +4198,7 @@
       "fiber": 0,
       "sugars": 43,
       "addedSugars": 43,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7963_MediumFrozenCocaColaClassic_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Fanta® Blue Raspberry (Small)",
@@ -4449,8 +4216,7 @@
       "fiber": 0,
       "sugars": 23,
       "addedSugars": 23,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7959_MediumFrozenFantaBlueRaspberry_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Fanta® Blue Raspberry (Medium)",
@@ -4468,8 +4234,7 @@
       "fiber": 0,
       "sugars": 31,
       "addedSugars": 31,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7959_MediumFrozenFantaBlueRaspberry_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Frozen Fanta® Blue Raspberry (Large)",
@@ -4487,8 +4252,7 @@
       "fiber": 0,
       "sugars": 42,
       "addedSugars": 42,
-      "protein": 0,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202301_7959_MediumFrozenFantaBlueRaspberry_Glass_1564x1564-1:nutrition-calculator-tile"
+      "protein": 0
     },
     {
       "name": "Strawberry Banana Smoothie (Small)",
@@ -4506,8 +4270,7 @@
       "fiber": 2,
       "sugars": 39,
       "addedSugars": 39,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2725_MediumStrawberryBananaSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Strawberry Banana Smoothie (Medium)",
@@ -4525,8 +4288,7 @@
       "fiber": 3,
       "sugars": 49,
       "addedSugars": 49,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2725_MediumStrawberryBananaSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "Strawberry Banana Smoothie (Large)",
@@ -4544,8 +4306,7 @@
       "fiber": null,
       "sugars": 68,
       "addedSugars": 0,
-      "protein": 4,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2725_MediumStrawberryBananaSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 4
     },
     {
       "name": "Mango Pineapple Smoothie (Small)",
@@ -4563,8 +4324,7 @@
       "fiber": 1,
       "sugars": 42,
       "addedSugars": 34,
-      "protein": 2,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2790_MediumMangoPineappleSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 2
     },
     {
       "name": "Mango Pineapple Smoothie (Medium)",
@@ -4582,8 +4342,7 @@
       "fiber": 1,
       "sugars": 52,
       "addedSugars": 43,
-      "protein": 3,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2790_MediumMangoPineappleSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 3
     },
     {
       "name": "Mango Pineapple Smoothie (Large)",
@@ -4601,8 +4360,7 @@
       "fiber": 2,
       "sugars": 72,
       "addedSugars": 60,
-      "protein": 4,
-      "imageURL": "https://s7d1.scene7.com/is/image/mcdonalds/DC_202601_2790_MediumMangoPineappleSmoothie_1564x1564-1:nutrition-calculator-tile"
+      "protein": 4
     }
   ]
 }

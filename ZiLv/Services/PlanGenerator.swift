@@ -204,7 +204,7 @@ enum PlanGenerator {
             return PlanDay(weekdayIndex: weekday, title: "HIIT + 核心", focus: "高强度间歇，提升心肺与后燃效应", isRest: false, exercises: list)
         case .liss:
             let move = o.hasGym ? "椭圆机" : "快走"
-            return PlanDay(weekdayIndex: weekday, title: "中低强度有氧", focus: "燃脂区间稳态有氧，恢复友好", isRest: false,
+            return PlanDay(weekdayIndex: weekday, title: "中低强度有氧", focus: "中低强度稳态有氧，恢复友好", isRest: false,
                            exercises: [ex(move, minutes: minutes - 5, reps: "稳态", note: "能说话但唱不了歌，\(zone(0.6, 0.7))"),
                                        cooldown])
         case .mobility:
@@ -238,7 +238,7 @@ enum PlanGenerator {
             return PlanDay(weekdayIndex: weekday, title: "交叉训练", focus: "低冲击有氧，减少跑步损伤", isRest: false,
                            exercises: [ex(move, minutes: minutes - 5, reps: "稳态", note: zone(0.65, 0.75)), cooldown])
         case .runnerStrength:
-            return PlanDay(weekdayIndex: weekday, title: "跑者力量", focus: "单腿力量、臀中肌与核心，预防伤病", isRest: false,
+            return PlanDay(weekdayIndex: weekday, title: "跑者力量", focus: "单腿力量、臀中肌与核心，提升跑步稳定性", isRest: false,
                            exercises: strengthDay("", [.lunge, .hinge, .squat, .calves, .core, .core], strengthMinutes: minutes - 5) + [cooldown])
         }
     }

@@ -87,7 +87,7 @@ struct VLCDWarningView: View {
                     }
                     .buttonStyle(.borderedProminent).tint(.red)
                     .disabled(!canConfirm)
-                    Text("本页内容为一般信息，不构成医疗建议。").font(.caption2).foregroundStyle(.secondary)
+                    Text("本页内容为一般信息，仅供参考，不构成医疗建议。").font(.caption2).foregroundStyle(.secondary)
                         .onAppear { reachedBottom = true }
                 }
                 .padding()
@@ -128,7 +128,7 @@ struct VLCDSymptomsView: View {
             } header: {
                 Text("出现以下症状，立即停止并就医")
             } footer: {
-                Text("情况紧急时请拨打 120。就医时告诉医生你正在进行极低热量饮食、每天大约吃多少、持续了多久。")
+                Text("情况紧急时请拨打当地急救电话（中国大陆 120，美国 911）。就医时告诉医生你正在进行极低热量饮食、每天大约吃多少、持续了多久。")
             }
         }
         .navigationTitle("停止信号")
@@ -154,7 +154,7 @@ struct RefeedGuideView: View {
                 Text("逐步回到「普通限能量」的目标，三餐正常，保证蛋白质和力量训练。体重回升 1–2 kg 多为水分和糖原，属于正常。")
             }
             Section {
-                Text("如果有糖尿病、高血压等，恢复饮食期间可能需要医生调整用药。").font(.footnote).foregroundStyle(.secondary)
+                Text("以上为一般参考，具体安排请遵从医生的指导。如果有糖尿病、高血压等，恢复饮食期间可能需要医生调整用药。仅供参考，不构成医疗建议。").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("复食指导")

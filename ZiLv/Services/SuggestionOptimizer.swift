@@ -35,7 +35,7 @@ enum SuggestionOptimizer {
         let cacheKey = topic.rawValue + context
         if let hit = cache[cacheKey] { return hit }
         let text = try await AIClient.completeJSON(system: systemPrompt + "\n" + topic.scope, user: context,
-                                                     feature: topic == .diet ? "饮食建议优化" : "训练建议优化")
+                                                     feature: topic == .diet ? "饮食建议优化" : "训练建议优化", category: .statistics)
         guard let r = try? JSONDecoder().decode(Result.self, from: Data(text.utf8)), !r.suggestions.isEmpty else {
             throw FoodAIError.decoding("没有得到建议列表")
         }

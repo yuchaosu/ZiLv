@@ -22,8 +22,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 14,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/54d262c2df954b452eaaa38d7c97ac7fe24454e4-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 14
     },
     {
       "name": "Signature Chicken Leg",
@@ -41,8 +40,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 15,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/54d262c2df954b452eaaa38d7c97ac7fe24454e4-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 15
     },
     {
       "name": "Signature Chicken Thigh",
@@ -60,8 +58,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 25,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/54d262c2df954b452eaaa38d7c97ac7fe24454e4-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 25
     },
     {
       "name": "Signature Chicken Breast",
@@ -79,8 +76,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 52,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/54d262c2df954b452eaaa38d7c97ac7fe24454e4-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 52
     },
     {
       "name": "Classic or Spicy Tenders (3 pc)",
@@ -98,8 +94,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 35,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/47bde75d4494e8632f6218b876ff6759e26b3772-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 35
     },
     {
       "name": "Classic or Spicy Tenders (5 pc)",
@@ -117,8 +112,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 58,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7790e348c481011f399a42d43f76bea922cabbcf-800x521.png?w=480&q=70&fit=max&auto=format"
+      "protein": 58
     },
     {
       "name": "Blackened Tenders (3 pc)",
@@ -136,8 +130,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 28,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/47bde75d4494e8632f6218b876ff6759e26b3772-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 28
     },
     {
       "name": "Blackened Tenders (5 pc)",
@@ -155,8 +148,7 @@
       "fiber": 1,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 47,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7790e348c481011f399a42d43f76bea922cabbcf-800x521.png?w=480&q=70&fit=max&auto=format"
+      "protein": 47
     },
     {
       "name": "Classic Boneless Wings (6 pc)",
@@ -173,8 +165,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 27,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 27
     },
     {
       "name": "Buffalo Rub Boneless Wings (6 pc)",
@@ -191,8 +182,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 26,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 26
     },
     {
       "name": "Garlic Parmesan Rub Boneless Wings (6 pc)",
@@ -209,8 +199,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 27,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 27
     },
     {
       "name": "Ghost Pepper Rub Boneless Wings (6 pc)",
@@ -227,8 +216,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 27,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 27
     },
     {
       "name": "Honey BBQ Boneless Wings (6 pc)",
@@ -245,8 +233,7 @@
       "fiber": 2,
       "sugars": 46,
       "addedSugars": null,
-      "protein": 27,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 27
     },
     {
       "name": "Lemon Pepper Rub Boneless Wings (6 pc)",
@@ -263,8 +250,7 @@
       "fiber": 2,
       "sugars": 3,
       "addedSugars": null,
-      "protein": 26,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 26
     },
     {
       "name": "Signature Hot Boneless Wings (6 pc)",
@@ -281,8 +267,7 @@
       "fiber": 2,
       "sugars": 12,
       "addedSugars": null,
-      "protein": 28,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 28
     },
     {
       "name": "Sweet & Spicy Boneless Wings (6 pc)",
@@ -299,8 +284,7 @@
       "fiber": 2,
       "sugars": 50,
       "addedSugars": null,
-      "protein": 27,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/65de26f680a1094e1883c3a6b085c02b7f630228-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 27
     },
     {
       "name": "Classic Bone-in Wings (6 pc)",
@@ -317,8 +301,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Buffalo Rub Bone-in Wings (6 pc)",
@@ -335,8 +318,7 @@
       "fiber": 3,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Garlic Parmesan Rub Bone-in Wings (6 pc)",
@@ -353,8 +335,7 @@
       "fiber": 3,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Ghost Pepper Bone-in Wings (6 pc)",
@@ -371,8 +352,7 @@
       "fiber": 3,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Honey BBQ Bone-in Wings (6 pc)",
@@ -389,8 +369,7 @@
       "fiber": 3,
       "sugars": 48,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Lemon Pepper Rub Bone-in Wings (6 pc)",
@@ -407,8 +386,7 @@
       "fiber": 2,
       "sugars": 3,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Signature Hot Bone-in Wings (6 pc)",
@@ -425,8 +403,7 @@
       "fiber": 4,
       "sugars": 11,
       "addedSugars": null,
-      "protein": 39,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 39
     },
     {
       "name": "Sweet & Spicy Bone-in Wings (6 pc)",
@@ -443,8 +420,7 @@
       "fiber": 3,
       "sugars": 49,
       "addedSugars": null,
-      "protein": 38,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/31707f831a9015abe42b8e7e371302f4800620f6-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 38
     },
     {
       "name": "Butterfly Shrimp (8 pc)",
@@ -462,8 +438,7 @@
       "fiber": 2,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 14,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/ed9e2dc71ce8e4bc35c6b59b3eed2c1d6765843e-1305x855.png?w=480&q=70&fit=max&auto=format"
+      "protein": 14
     },
     {
       "name": "Chicken Sandwich - Classic",
@@ -481,8 +456,7 @@
       "fiber": 2,
       "sugars": 8,
       "addedSugars": null,
-      "protein": 28,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/f39c9409309e826af31f3fd98164ed50f6d53dfa-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 28
     },
     {
       "name": "Chicken Sandwich - Spicy",
@@ -500,8 +474,7 @@
       "fiber": 2,
       "sugars": 8,
       "addedSugars": null,
-      "protein": 28,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/969b8c7cf2b5f765c29f7ace218580505ac9e2e1-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 28
     },
     {
       "name": "Biscuit",
@@ -519,8 +492,7 @@
       "fiber": 1,
       "sugars": 2,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/6b315636de067ae3d7f0c73cd148b9707610aafb-1446x964.png?w=480&q=70&fit=max&auto=format"
+      "protein": 3
     },
     {
       "name": "Cajun Fries (Regular)",
@@ -538,8 +510,7 @@
       "fiber": 3,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/98753edc87425e1d86d027997bd0e181d85d8da9-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 3
     },
     {
       "name": "Cajun Fries (Large)",
@@ -557,8 +528,7 @@
       "fiber": 8,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 9,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/98753edc87425e1d86d027997bd0e181d85d8da9-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 9
     },
     {
       "name": "Homestyle Mac & Cheese (Regular)",
@@ -576,8 +546,7 @@
       "fiber": 0,
       "sugars": 3,
       "addedSugars": null,
-      "protein": 11,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/267be3ae1963f7a4b662e569d885c098d2ba9d92-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 11
     },
     {
       "name": "Homestyle Mac & Cheese (Large)",
@@ -595,8 +564,7 @@
       "fiber": 1,
       "sugars": 9,
       "addedSugars": null,
-      "protein": 33,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/267be3ae1963f7a4b662e569d885c098d2ba9d92-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 33
     },
     {
       "name": "Mashed Potatoes with Cajun Gravy (Regular)",
@@ -614,8 +582,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/b983b449efae051e4e0ed9a7a3a2938d7a8f6487-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 3
     },
     {
       "name": "Mashed Potatoes with Cajun Gravy (Large)",
@@ -633,8 +600,7 @@
       "fiber": 4,
       "sugars": 2,
       "addedSugars": null,
-      "protein": 7,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/b983b449efae051e4e0ed9a7a3a2938d7a8f6487-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 7
     },
     {
       "name": "Red Beans & Rice (Regular)",
@@ -652,8 +618,7 @@
       "fiber": 6,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 7,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7f50766fa0ee472d0ef658c226d37fc71a368006-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 7
     },
     {
       "name": "Red Beans & Rice (Large)",
@@ -671,8 +636,7 @@
       "fiber": 13,
       "sugars": 2,
       "addedSugars": null,
-      "protein": 18,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7f50766fa0ee472d0ef658c226d37fc71a368006-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 18
     },
     {
       "name": "Coleslaw (Regular)",
@@ -690,8 +654,7 @@
       "fiber": 2,
       "sugars": 10,
       "addedSugars": null,
-      "protein": 1,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/41b0cf69210596ebf4e05c28800e508af6d31f17-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 1
     },
     {
       "name": "Coleslaw (Large)",
@@ -709,8 +672,7 @@
       "fiber": 6,
       "sugars": 30,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/41b0cf69210596ebf4e05c28800e508af6d31f17-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 3
     },
     {
       "name": "Jalapeño",
@@ -727,8 +689,7 @@
       "fiber": 1,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/09fb9fda0c80033a9fc69db84c2390be12d681c1-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Bayou Buffalo™",
@@ -745,8 +706,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/02c4d1218218e1810816809e8fceb6c49112dd7e-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "BoldBQ™",
@@ -763,8 +723,7 @@
       "fiber": 0,
       "sugars": 11,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/080e25524cee344e121256ab6c5a51edc42d71bd-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Blackened Ranch",
@@ -781,8 +740,7 @@
       "fiber": 0,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/cab91048daa05f8de9a1d341e9667a6b7c55124e-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Buttermilk Ranch",
@@ -799,8 +757,7 @@
       "fiber": 0,
       "sugars": 1,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7eecebbb35c697b18f5c5546d6d68d65b4e5fff8-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Mardi Gras Mustard™",
@@ -817,8 +774,7 @@
       "fiber": 1,
       "sugars": 3,
       "addedSugars": null,
-      "protein": 1,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/f9573986c77c11b6454dbe51971b9296a2f9e1bd-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 1
     },
     {
       "name": "Sweet Heat®",
@@ -835,8 +791,7 @@
       "fiber": 0,
       "sugars": 16,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/561cf3671625c34f93926f0a049f84eae9785d38-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Signature Sauce",
@@ -870,8 +825,7 @@
       "fiber": 0,
       "sugars": 4,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/78b1e6b975d26aed98f95ba3662846a95fccf936-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Cocktail Sauce",
@@ -888,8 +842,7 @@
       "fiber": 1,
       "sugars": 6,
       "addedSugars": null,
-      "protein": 1,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/62db78ff1cda0983f27d0f81e275223aa2ea6d04-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 1
     },
     {
       "name": "Chicken Biscuit",
@@ -1076,8 +1029,7 @@
       "fiber": 0,
       "sugars": 66,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/c93f509edcde5aa1a87c9c0b78fdc28ae51b138d-1193x855.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Diet Coke (Small)",
@@ -1230,8 +1182,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/a3374f1edaf3ed76f3dcfc9052f200ae7e8a07d7-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Sweet Tea (Small)",
@@ -1248,8 +1199,7 @@
       "fiber": 0,
       "sugars": 45,
       "addedSugars": null,
-      "protein": 0,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/a3374f1edaf3ed76f3dcfc9052f200ae7e8a07d7-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 0
     },
     {
       "name": "Minute Maid Lemonade (Small)",
@@ -1284,8 +1234,7 @@
       "fiber": 2,
       "sugars": 14,
       "addedSugars": null,
-      "protein": 3,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/688d4d173192eefcf9726b541fbde01eb69b6d83-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 3
     },
     {
       "name": "Strawberry & Cream Cheese Pie",
@@ -1302,8 +1251,7 @@
       "fiber": 1,
       "sugars": 11,
       "addedSugars": null,
-      "protein": 4,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/f2263166a660719789a921db97a8750678069f95-870x570.png?w=480&q=70&fit=max&auto=format"
+      "protein": 4
     },
     {
       "name": "Kids Tender - Classic (1 pc)",
@@ -1320,8 +1268,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 12,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/781173eb8b24d6cf0e306922d6f1f1053f2eb8f1-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 12
     },
     {
       "name": "Kids Leg - Classic (1 pc)",
@@ -1338,8 +1285,7 @@
       "fiber": 0,
       "sugars": 0,
       "addedSugars": null,
-      "protein": 12,
-      "imageURL": "https://www.popeyes.com/images/czqk28jt/prod_plk_us/7738ab13a6d1fd70bec12a506b50e60d9c865b08-2000x1333.png?w=480&q=70&fit=max&auto=format"
+      "protein": 12
     }
   ]
 }

@@ -54,7 +54,7 @@ enum ExerciseAIAnalyzer {
 
     static func analyze(name: String, existing: String?) async throws -> Result {
         let text = try await AIClient.completeJSON(system: systemPrompt, user: userMessage(name: name, existing: existing),
-                                                     feature: "动作分析")
+                                                     feature: "动作分析", category: .exerciseText)
         return try parse(text)
     }
 

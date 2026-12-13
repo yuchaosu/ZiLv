@@ -9,6 +9,7 @@ struct AISuggestionView: View {
     @State private var items: [String]?
     @State private var loading = false
     @State private var error: String?
+    @State private var consent = AIConsentPrompter()
 
     var body: some View {
         if enabled && FoodAIAnalyzer.isConfigured {
@@ -22,6 +23,7 @@ struct AISuggestionView: View {
                         }
                         .font(.subheadline)
                     }
+                    Text("由大模型生成，仅供参考，不构成医疗建议。").font(.caption2).foregroundStyle(.secondary)
                 } else {
                     Button {
                         Task { await run() }
@@ -39,10 +41,12 @@ struct AISuggestionView: View {
                 items = SuggestionOptimizer.cached(context, topic: topic)
                 error = nil
             }
+            .aiConsentSheet(consent)
         }
     }
 
     private func run() async {
+        guard await consent.ensure(.statistics, provider: AIProvider.current) else { return }
         loading = true
         defer { loading = false }
         do { items = try await SuggestionOptimizer.optimize(context: context, topic: topic) }

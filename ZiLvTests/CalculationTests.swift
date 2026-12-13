@@ -151,7 +151,12 @@ final class CalculationTests: XCTestCase {
         let bigMac = try XCTUnwrap(mcd.items.first { $0.name == "Big Mac®" })
         XCTAssertEqual(bigMac.calories, 580)
         XCTAssertEqual(bigMac.protein, 25)
-        XCTAssertTrue(mcd.items.allSatisfy { $0.imageURL.flatMap(URL.init(string:)) != nil }, "麦当劳图片地址无效")
+        // 不再加载餐厅官网图片：打包的数据里不能有图片地址
+        for name in RestaurantMenus.fileNames {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "json"))
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertFalse(text.contains("imageURL"), name)
+        }
         for menu in RestaurantMenus.all {
             XCTAssertEqual(Set(menu.items.map(\.name)).count, menu.items.count, "\(menu.name) 菜品重名")
             XCTAssertFalse(menu.items.isEmpty, menu.name)

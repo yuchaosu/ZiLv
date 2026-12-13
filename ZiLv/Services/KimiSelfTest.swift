@@ -17,6 +17,10 @@ enum KimiSelfTest {
         }
         UserDefaults.standard.set(AIProvider.kimi.rawValue, forKey: AIProvider.defaultsKey)
         say("开始自检，Key 长度 \(key.count)")
+        // 开发者用启动参数明确要求自检（只发内置示例数据和内置图片）：视为同意发送给 Kimi，记录在「已同意的数据共享」里，可撤销
+        for c in [AIConsent.Category.photo, .statistics, .exerciseText] where !AIConsent.isGranted(c, provider: .kimi) {
+            AIConsent.grant(c, provider: .kimi)
+        }
 
         // 1. 平台与模型列表
         guard let region = await FoodAIAnalyzer.detectRegion(apiKey: key) else {

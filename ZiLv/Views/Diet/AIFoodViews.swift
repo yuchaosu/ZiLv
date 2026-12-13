@@ -21,6 +21,7 @@ struct PhotoFoodView: View {
     @State private var combine = true
     @State private var saveAsRecipe = false
     @State private var error: String?
+    @State private var consent = AIConsentPrompter()
 
     var body: some View {
         NavigationStack {
@@ -80,11 +81,13 @@ struct PhotoFoodView: View {
             }
             .onChange(of: image) { _, _ in recognized = false }
             .errorAlert($error)
+            .aiConsentSheet(consent)
         }
     }
 
     private func analyze() async {
         guard let image else { return }
+        guard await consent.ensure(.photo, provider: AIProvider.current) else { return }
         loading = true
         defer { loading = false }
         do {

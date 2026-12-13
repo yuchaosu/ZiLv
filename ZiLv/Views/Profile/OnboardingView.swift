@@ -93,10 +93,10 @@ struct ProfileDraft {
     var hasGym = true
     var customCalories: Double = 0
     var weeklyRate: Double = 0.5
-    /// 确认过低于安全下限 / 确认过的最快速度
+    /// 确认过低于建议下限 / 确认过的最快速度
     var floorOverride = false
     var rateConfirmedKg: Double = 0
-    /// 液断进行中（安全下限不适用）
+    /// 液断进行中（建议下限不适用）
     var vlcdActive = false
 
     init() {}
@@ -132,7 +132,7 @@ struct ProfileDraft {
     /// 按速度算出的每日目标（未封顶）
     var rawTarget: Double { isLoss ? baseline - rate * CalorieCalculator.kcalPerKgPerDay : baseline + rate * CalorieCalculator.kcalPerKgPerDay }
     var floor: Double { CalorieCalculator.sexFloor(sex) }
-    /// 目标（速度或手动）低于安全下限
+    /// 目标（速度或手动）低于建议下限
     var belowFloor: Bool {
         guard !vlcdActive else { return false }
         if customCalories > 0 { return customCalories < floor }
@@ -243,7 +243,7 @@ struct WeeklyRateEditor: View {
                     .font(.caption).foregroundStyle(.orange)
             case .danger:
                 Label(draft.belowFloor
-                      ? "按这个速度，每日目标会低于安全下限（\(Int(draft.floor)) 千卡），仍按下限计算，除非你再次确认。风险：肌肉流失、胆结石、乏力、反弹。"
+                      ? "按这个速度，每日目标会低于建议下限（\(Int(draft.floor)) 千卡），仍按下限计算，除非你再次确认。风险：肌肉流失、胆结石、乏力、反弹。"
                       : "每周超过体重的 1.5%，风险明显增加（肌肉流失、胆结石、乏力、反弹）。保存时需要再确认。",
                       systemImage: "exclamationmark.octagon.fill")
                     .font(.caption).foregroundStyle(.red)
@@ -252,7 +252,7 @@ struct WeeklyRateEditor: View {
     }
 }
 
-/// 保存资料前的二次确认（减重过快 / 低于安全下限）
+/// 保存资料前的二次确认（减重过快 / 低于建议下限）
 struct ProfileSaveGate: ViewModifier {
     @Binding var draft: ProfileDraft
     @Binding var pending: [ProfileDraft.Confirm]
@@ -268,7 +268,7 @@ struct ProfileSaveGate: ViewModifier {
                 }
                 Button("返回修改", role: .cancel) { pending = [] }
             case .floor:
-                Button("按安全下限 \(Int(draft.floor)) 千卡计算") { draft.floorOverride = false; pending.removeFirst(); finishIfDone() }
+                Button("按建议下限 \(Int(draft.floor)) 千卡计算") { draft.floorOverride = false; pending.removeFirst(); finishIfDone() }
                 Button("我了解风险，低于下限", role: .destructive) { draft.floorOverride = true; next() }
                 Button("返回修改", role: .cancel) { pending = [] }
             case nil:
@@ -283,7 +283,7 @@ struct ProfileSaveGate: ViewModifier {
         switch pending.first {
         case .rate(.danger): return "减重速度过快"
         case .rate: return "减重速度偏快"
-        case .floor: return "低于安全下限"
+        case .floor: return "低于建议下限"
         default: return ""
         }
     }
@@ -293,7 +293,7 @@ struct ProfileSaveGate: ViewModifier {
         case .rate:
             return String(format: "每周 %@，约体重的 %.1f%%。超过 1%%/周时肌肉流失、胆结石、乏力和反弹的风险增加，一般建议每周 0.5–1%%。", WeightUnit.body.text(draft.rate), pct)
         case .floor:
-            return "每日目标低于 \(Int(draft.floor)) 千卡（\(draft.sex.title)性安全下限）。长期吃得过少可能营养不足、掉肌肉。确认后最低仍不低于 \(Int(CalorieCalculator.absoluteMinimum)) 千卡；更低属于极低热量饮食，需在「液断」模式下、医生指导下进行。"
+            return "每日目标低于 \(Int(draft.floor)) 千卡（\(draft.sex.title)性建议下限）。长期吃得过少可能营养不足、掉肌肉。确认后最低仍不低于 \(Int(CalorieCalculator.absoluteMinimum)) 千卡；更低属于极低热量饮食，需在「液断」模式下、医生指导下进行。"
         default: return ""
         }
     }

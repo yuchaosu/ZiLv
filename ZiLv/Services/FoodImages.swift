@@ -89,48 +89,16 @@ enum FoodImages {
     ]
 }
 
-/// 运行时加载并缓存远程图片（快餐官网图片只在手机上缓存，不打包进 App）
-@MainActor
-enum RemoteImageCache {
-    static let session: URLSession = {
-        let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 20 << 20, diskCapacity: 200 << 20)
-        config.requestCachePolicy = .returnCacheDataElseLoad
-        return URLSession(configuration: config)
-    }()
-    private static var memory: [URL: UIImage] = [:]
-
-    /// 已缓存的图片占用（磁盘 + 内存）
-    static var cachedBytes: Int { (session.configuration.urlCache?.currentDiskUsage ?? 0) + memory.count * 50_000 }
-
-    static func clear() {
-        session.configuration.urlCache?.removeAllCachedResponses()
-        memory.removeAll()
-    }
-
-    static func load(_ url: URL) async -> UIImage? {
-        if let hit = memory[url] { return hit }
-        guard let (data, _) = try? await session.data(from: url), let img = UIImage(data: data) else { return nil }
-        memory[url] = img
-        return img
-    }
-}
-
-/// 食物缩略图：优先官网图片（远程、仅缓存在本机），其次内置开放许可配图，最后占位图标
+/// 食物缩略图：内置开放许可配图（快餐菜品按菜名匹配通用配图），没有时显示占位图标
 struct FoodThumbnail: View {
     var foodName: String = ""
     var dishName: String? = nil
     var category: String = ""
-    var remoteURL: String? = nil
     var size: CGFloat = 40
-
-    @State private var remote: UIImage?
 
     var body: some View {
         Group {
-            if let remote {
-                Image(uiImage: remote).resizable().scaledToFill()
-            } else if let local = localImage {
+            if let local = localImage {
                 Image(uiImage: local).resizable().scaledToFill()
             } else {
                 Image(systemName: "fork.knife").font(.system(size: size * 0.4)).foregroundStyle(.secondary)
@@ -140,14 +108,6 @@ struct FoodThumbnail: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.2))
-        .task(id: remoteURL) {
-            #if DEBUG
-            // README 截图：`-noRemoteImages YES` 不加载官网图片（官网图片不能进仓库）
-            if UserDefaults.standard.bool(forKey: "noRemoteImages") { return }
-            #endif
-            guard let s = remoteURL, let url = URL(string: s) else { return }
-            remote = await RemoteImageCache.load(url)
-        }
     }
 
     private var localImage: UIImage? {
@@ -176,7 +136,7 @@ struct ImageCreditsView: View {
                 }
             }
             Section {
-                Text("内置食物配图来自 Wikimedia Commons，均为公有领域或 CC 许可（CC0 / CC BY / CC BY-SA），已裁剪缩放。快餐菜品的官网图片只在使用时从官网加载并缓存在本机，不随 App 分发，版权归各餐厅所有。")
+                Text("内置食物配图来自 Wikimedia Commons，均为公有领域或 CC 许可（CC0 / CC BY / CC BY-SA），已裁剪缩放。快餐菜品显示按菜名匹配的通用配图，并非餐厅实物照片；快餐营养数据来自各餐厅公开的营养资料（每家餐厅菜单页底部注明来源与获取日期）。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(FoodImages.credits) { c in

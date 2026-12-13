@@ -56,7 +56,7 @@ final class UserProfile {
     var vlcdRefeedUntil: Date? = nil
     /// 断食类模式的禁忌情况自查做过了
     var fastingPrecheckDone: Bool = false
-    /// 用户确认过低于安全下限（女 1200 / 男 1500 千卡）的每日目标
+    /// 用户确认过低于建议下限（女 1200 / 男 1500 千卡）的每日目标
     var floorOverrideConfirmed: Bool = false
     /// 用户确认过的最快减重速度（kg/周）；提高速度后需要重新确认
     var rateConfirmedKg: Double = 0

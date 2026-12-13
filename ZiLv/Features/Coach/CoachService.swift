@@ -11,7 +11,8 @@ enum CoachService {
     static var liveSender: Sender {
         { system, user in
             guard let p = CoachSettings.provider else { throw CoachError.notConfigured }
-            return try await AIClient.send(analyzer(for: p), system: system, parts: [.text(user)], feature: feature, timeout: 180)
+            return try await AIClient.send(analyzer(for: p), system: system, parts: [.text(user)], feature: feature,
+                                       category: .statistics, timeout: 180)
         }
     }
 
@@ -90,6 +91,7 @@ enum CoachService {
     @MainActor
     static func runIfDue(_ ctx: ModelContext, store: CoachStore = .shared, now: Date = .now) async {
         guard UserDefaults.standard.bool(forKey: CoachSettings.autoWeeklyKey), CoachSettings.isConfigured,
+              let p = CoachSettings.provider, AIConsent.isGranted(.statistics, provider: p),   // 没同意过就不在后台发送
               let profile = (try? ctx.fetch(FetchDescriptor<UserProfile>()))?.first else { return }
         #if DEBUG
         if UserDefaults.standard.string(forKey: "debugScreen") != nil { return }

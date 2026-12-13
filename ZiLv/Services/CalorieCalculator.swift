@@ -93,7 +93,7 @@ enum CalorieCalculator {
         var requested: Double
         /// 实际每日目标
         var calories: Double
-        /// 因安全下限被封顶
+        /// 因建议下限被封顶
         var capped: Bool
         /// 已达到目标体重，转为保持
         var atGoal: Bool
@@ -106,9 +106,9 @@ enum CalorieCalculator {
     /// 1 kg 体重约 7700 千卡；每周 r kg 对应每天 r × 7700 ÷ 7 千卡
     static let kcalPerKgPerDay = 7700.0 / 7
 
-    /// 按性别的安全下限：女 1200 / 男 1500 千卡
+    /// 按性别的建议下限：女 1200 / 男 1500 千卡
     static func sexFloor(_ sex: Sex) -> Double { sex == .male ? 1500 : 1200 }
-    /// 即使用户确认低于安全下限，非液断模式也不低于这个值（更低属于极低热量饮食，需在「液断」模式下进行）
+    /// 即使用户确认低于建议下限，非液断模式也不低于这个值（更低属于极低热量饮食，需在「液断」模式下进行）
     static let absoluteMinimum = 1000.0
 
     static func targetPlan(for profile: UserProfile) -> TargetPlan {
@@ -137,14 +137,14 @@ enum CalorieCalculator {
         var kcal = baseline + requested
         var capped = false
         if kcal < floor {
-            // 安全下限对所有目的都生效（身材娇小或年长时日常消耗本身可能低于下限）
+            // 建议下限对所有目的都生效（身材娇小或年长时日常消耗本身可能低于下限）
             capped = requested < 0
             kcal = floor
         }
         let custom = profile.customCalorieTarget > 0
         if custom {
             kcal = profile.customCalorieTarget
-            // 手动目标低于安全下限也要用户确认过才生效
+            // 手动目标低于建议下限也要用户确认过才生效
             if kcal < floor { kcal = floor; capped = true }
         }
         let delta = kcal - baseline
@@ -161,7 +161,7 @@ enum CalorieCalculator {
         let p = targetPlan(for: profile)
         let base = "日常消耗 \(Int(p.baseline)) 千卡"
         if p.custom {
-            let note = p.capped ? "；低于安全下限，已按 \(Int(p.calories)) 千卡封顶" : ""
+            let note = p.capped ? "；低于建议下限，已按 \(Int(p.calories)) 千卡封顶" : ""
             return "已手动设置每日摄入 \(Int(profile.customCalorieTarget)) 千卡（\(base)\(note)）。"
         }
         if p.atGoal { return "已达到目标体重，按保持体重计算：\(base)。" }
@@ -171,7 +171,7 @@ enum CalorieCalculator {
         case ..<0:
             text = "\(base) − 缺口 \(Int(-p.requested)) 千卡（每周减 \(rate)）"
             if p.capped {
-                text += "；按这个速度需要每天 \(Int(p.baseline + p.requested)) 千卡，已按安全下限 \(Int(p.calories)) 千卡封顶"
+                text += "；按这个速度需要每天 \(Int(p.baseline + p.requested)) 千卡，已按建议下限 \(Int(p.calories)) 千卡封顶"
             }
         case 0:
             text = profile.goal == .recomp ? "\(base)，保持体重、靠力量训练和高蛋白改善体成分" : "保持\(base)"

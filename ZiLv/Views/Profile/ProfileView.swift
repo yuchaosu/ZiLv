@@ -133,7 +133,7 @@ struct ProfileEditView: View {
                     }
                 } footer: {
                     if draft.customCalories > 0 && draft.customCalories < draft.floor && !draft.vlcdActive {
-                        Text("低于安全下限 \(Int(draft.floor)) 千卡，保存时需要确认，否则按下限计算。").foregroundStyle(.red)
+                        Text("低于建议下限 \(Int(draft.floor)) 千卡，保存时需要确认，否则按下限计算。").foregroundStyle(.red)
                     } else {
                         Text("填 0 表示按目标自动计算。")
                     }
@@ -314,7 +314,7 @@ struct AISettingsView: View {
             } header: {
                 Text("\(provider.shortName == "大模型" ? "" : provider.shortName + " ")API Key")
             } footer: {
-                Text("照片、动作名称或统计数据会发送给\(provider.shortName)；每个服务商的 Key 分开保存在本机钥匙串。")
+                Text("第一次把照片、动作名称或统计数据发送给\(provider.shortName)前会先征求你的同意；每个服务商的 Key 分开保存在本机钥匙串。")
             }
             Section {
                 if provider.allowsManualModel {
@@ -353,6 +353,7 @@ struct AISettingsView: View {
                     Text("仅 Kimi K3 系列支持。")
                 }
             }
+            AIConsentListSection()
             Section("本月用量") {
                 let m = KimiUsage.thisMonth()
                 LabeledContent("调用次数", value: "\(m.calls)")
@@ -437,7 +438,8 @@ struct AISettingsView: View {
             // 部分平台没有模型列表接口：用当前模型发一个最小请求
             KeychainStore.set(key, for: provider.keyAccount)
             do {
-                _ = try await AIClient.completeJSON(system: "只输出 JSON。", user: "回复 {\"ok\": true}", feature: "验证")
+                _ = try await AIClient.completeJSON(system: "只输出 JSON。", user: "回复 {\"ok\": true}", feature: "验证",
+                                                category: .connectionCheck)
                 checkResult = "Key 和模型 \(model) 可用，已保存。"
             } catch {
                 checkResult = "验证没有通过：\(error.localizedDescription)"

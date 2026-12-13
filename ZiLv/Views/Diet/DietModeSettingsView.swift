@@ -296,7 +296,7 @@ struct MealReplacementEditor: View {
         } header: {
             Text("我的代餐")
         } footer: {
-            Text("饮食页会出现「记一份代餐」按钮。建议选择蛋白质 ≥ 15 g、营养标签完整的产品；全天总热量不低于安全下限。")
+            Text("饮食页会出现「记一份代餐」按钮。建议选择蛋白质 ≥ 15 g、营养标签完整的产品；全天总热量不低于建议下限。")
         }
         .onAppear { item = profile.mealReplacement ?? MealReplacement() }
         .onChange(of: item) { _, v in profile.mealReplacement = v }

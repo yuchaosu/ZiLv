@@ -193,7 +193,7 @@ struct MealReplacementQuickLog: View {
                 }
                 Text(dayTotal < floor
                      ? "代餐替代 \(profile.mealReplacementCount) 餐；其余餐正常吃，全天至少 \(Int(floor)) 千卡（还差 \(Int(floor - dayTotal))）。"
-                     : "代餐替代 \(profile.mealReplacementCount) 餐，全天已达到安全下限 \(Int(floor)) 千卡。")
+                     : "代餐替代 \(profile.mealReplacementCount) 餐，全天已达到建议下限 \(Int(floor)) 千卡。")
                     .font(.caption).foregroundStyle(dayTotal < floor ? .orange : .secondary)
             }
         } else {

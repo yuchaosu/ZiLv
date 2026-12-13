@@ -213,7 +213,7 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 |:-:|:-:|:-:|:-:|
 | <img src="docs/screenshots/17-watch-plan.png" width="200"> | <img src="docs/screenshots/18-watch-training.png" width="200"> | <img src="docs/screenshots/19-watch-rest.png" width="200"> | <img src="docs/screenshots/15-cycle.png" width="200"> |
 
-> 截图使用演示数据，在 iPhone 17 与 Apple Watch Ultra 模拟器上生成。快餐菜品在 App 中会显示官网图片（运行时加载，不随仓库分发），截图里换成了内置的开放许可配图。
+> 截图使用演示数据，在 iPhone 17 与 Apple Watch Ultra 模拟器上生成。快餐菜品显示内置的开放许可通用配图（不是餐厅实物照片）。部分截图摄于旧版本，可能仍显示已移除的餐厅图片。
 
 ## 隐私
 
@@ -221,17 +221,17 @@ McDonald's、Popeyes、Five Guys、Raising Cane's 共 515 个菜品，按份量�
 
 | 功能 | 发送的内容 | 发送给 |
 |---|---|---|
-| 菜品拍照识别（可选） | 照片和补充说明 | 你在「AI 设置」中选择的大模型服务商 |
-| 用大模型优化建议（可选，默认关闭） | 该时段的统计数据（不含姓名、照片和逐条记录） | 同上 |
+| 菜品拍照识别（可选） | 照片和补充说明 | 你在「AI 设置」中选择的大模型服务商（第一次发送前需同意） |
+| 智能分析、用大模型优化建议（可选，默认关闭） | 该时段的统计摘要（不含姓名、照片、备注和位置） | 同上 |
+| 动作 AI 分析（可选） | 动作名称和已填的说明 | 同上 |
 | 条码查询 | 条码号 | Open Food Facts |
 | 户外地形图 | 地图图块请求（图块编号对应你在看的区域） | OpenTopoMap；标准 / 卫星地图由 Apple 地图提供 |
 | 户外天气 | 约 1 公里精度的坐标（保留两位小数） | Open-Meteo |
 | 路线海拔补全 | 路线上抽样点的坐标（路线文件没有海拔时） | Open-Meteo |
 | 规划路线搜索地标 | 搜索关键词和大致区域 | Apple 地图 |
 | 规划路线沿步道连线 | 相邻两个途经点的坐标 | Apple 地图 |
-| 快餐店菜单 | 普通的图片请求 | 各餐厅官网图片服务器 |
 
-完整说明（存储位置、权限用途、与「健康」和 Apple Watch 之间的数据）见 **[信息使用说明](SECURITY.md)**。
+完整说明（存储位置、权限用途、与「健康」和 Apple Watch 之间的数据）见 **[信息使用说明](SECURITY.md)** 和 **[隐私政策](docs/privacy-policy.md)**。
 
 <details>
 <summary><b>计算方法</b></summary>
@@ -303,7 +303,7 @@ xcodebuild test -project ZiLv.xcodeproj -scheme ZiLv \
 - 营养成分表解析（中、美、台湾繁体；表格式、文字式、按列读出、罐身错行），用 Apple Vision 识别渲染出的标签图片（含倾斜、噪点和 10 个随机种子的鲁棒性测试），以及真实标签照片识别出的文字；
 - 营养素表与 GI（每个食物状态都有数据、GI 对应库内食物、GL 计算）、活动能量按来源拆分与加成、计时单位换算与正 / 倒计时、锁屏实时活动结束；
 - 条码数据解析（联网查询测试默认跳过，`TEST_RUNNER_OFF_LIVE=1` 时运行）；
-- 大模型请求构造与响应解析（Kimi 及其他服务商）、思考强度参数、建议优化发送的数据、拍照识别结果映射（含不重复计油）；
+- 发送数据给大模型服务商前的同意（按服务商和数据类别，未同意时不发请求）、大模型请求构造与响应解析（Kimi 及其他服务商）、思考强度参数、建议优化发送的数据、拍照识别结果映射（含不重复计油）；
 - 训练容量与 1RM、训练计划生成与编辑、手表同步载荷与去重；
 - 杠铃轨迹指标与合成视频端到端跟踪、周期预测与四个经期提醒、人体图渲染、「健康」同步结果；
 - 公斤 / 磅换算与取整、训练方式的每组重量、力量增长建议、每周训练量、个人纪录、减量周、体重趋势与实测消耗、每餐蛋白质；
@@ -332,7 +332,7 @@ xcodebuild test -project ZiLv.xcodeproj -scheme ZiLv \
 | `-debugRestaurant mcdonalds\|popeyes\|fiveguys\|canes` | 配合 `-debugScreen restaurant` 选择餐厅 |
 | `-skipHealthAuth YES` | 跳过「健康」授权弹窗（iPhone 和手表） |
 | `-sampleCardioFirst YES` | 配合 `-debugScreen session`：示例训练把椭圆机、划船机放在最前面 |
-| `-screenshotMode YES`、`-noRemoteImages YES` | 截图用：隐藏调试关闭按钮；不加载快餐官网图片 |
+| `-screenshotMode YES` | 截图用：隐藏调试关闭按钮 |
 | `-kimiSelfTest YES`（`-kimiSelfTestQuick YES`） | 用钥匙串中的 Key 真实调用 Kimi，结果和 token 用量写入系统日志 |
 | `-autoWatchSync YES` | 出现「手表有未同步训练」提示时自动点「立即同步」 |
 | 手表：`-watchSamplePlan YES`、`-watchScreen training\|rest\|summary` | 示例计划、直达训练 / 组间休息 / 总结界面 |

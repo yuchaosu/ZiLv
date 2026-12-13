@@ -64,7 +64,7 @@ enum ReasoningEffort: String, CaseIterable, Identifiable {
 }
 
 enum FoodAIError: LocalizedError {
-    case missingKey, missingBaseURL, http(Int, String), refused, emptyResponse, decoding(String)
+    case missingKey, missingBaseURL, http(Int, String), refused, emptyResponse, decoding(String), consentRequired(String)
     var errorDescription: String? {
         switch self {
         case .missingKey: return "还没有设置大模型 API Key。请到「我的 → AI 设置」中填写。"
@@ -74,6 +74,7 @@ enum FoodAIError: LocalizedError {
         case .refused: return "模型拒绝了这次请求，请换一张照片。"
         case .emptyResponse: return "模型没有返回结果，请重试。"
         case .decoding(let s): return "无法解析返回结果：\(s)"
+        case .consentRequired(let p): return "还没有同意把这类数据发送给\(p)，没有发送任何内容。"
         }
     }
 }
@@ -159,7 +160,7 @@ struct FoodAIAnalyzer {
 
     func analyze(image: UIImage, hint: String) async throws -> AIPhotoResult {
         let text = try await AIClient.send(self, system: Self.systemPrompt, parts: parts(image: image, hint: hint),
-                                           feature: "拍照识别", timeout: 300)
+                                           feature: "拍照识别", category: .photo, timeout: 300)
         return try Self.decodeResult(text)
     }
 
