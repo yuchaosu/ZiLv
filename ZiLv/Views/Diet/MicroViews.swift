@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// 营养素列表：数值 +（有参考值时）占每日参考量的比例。
-/// 不指定 only 时：膳食纤维、钠等常见项直接列出，维生素、矿物质各自折叠成一组
+/// 不指定 only 时：膳食纤维、钠等常见项直接列出，维生素、矿物质各自折叠成一组。
+/// allTargets（分析时显示全部标准）：每行下面列出中国 / 美国 / 欧盟三种参考值，占比只按主标准（targets）算
 struct MicroNutrientRows: View {
     let micros: Micros
     var targets: [Micro: MicroReference.Target]? = nil
     var only: [Micro]? = nil
+    var allTargets: [HealthStandard: [Micro: MicroReference.Target]]? = nil
+    var primary: HealthStandard = .current
     @State private var open: Set<Micro.Group> = []
 
     var body: some View {
@@ -36,6 +39,40 @@ struct MicroNutrientRows: View {
     }
 
     @ViewBuilder private func row(_ m: Micro) -> some View {
+        if let allTargets {
+            VStack(alignment: .leading, spacing: 3) {
+                singleRow(m)
+                referenceColumns(MicroReferenceTable.row(m, intake: micros[m], all: allTargets, primary: primary))
+            }
+        } else {
+            singleRow(m)
+        }
+    }
+
+    /// 三种参考值（中国 / 美国 / 欧盟），主标准加粗；有 UL 的写在下面
+    private func referenceColumns(_ r: MicroReferenceRow) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(r.columns, id: \.standard) { c in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(c.standard.regionName + (c.isLimit ? " 上限" : ""))
+                        .font(.system(size: 9, weight: c.isPrimary ? .bold : .regular))
+                        .foregroundStyle(c.isPrimary ? Color.brand : .secondary)
+                    Text(c.value.map { r.micro.format($0) } ?? "—")
+                        .font(.caption2.monospacedDigit().weight(c.isPrimary ? .semibold : .regular))
+                        .foregroundStyle(c.isPrimary ? .primary : .secondary)
+                    if let u = c.upper {
+                        Text("UL \(r.micro.format(u))").font(.system(size: 9).monospacedDigit()).foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(r.micro.unit).font(.system(size: 9)).foregroundStyle(.tertiary).frame(width: 30, alignment: .trailing)
+        }
+        .padding(.leading, 2)
+        .accessibilityIdentifier("micro-ref-\(r.micro.rawValue)")
+    }
+
+    private func singleRow(_ m: Micro) -> some View {
         HStack(spacing: 10) {
             Text(m.title).font(.subheadline)
             Spacer()
@@ -76,24 +113,7 @@ struct DayMicroCard: View {
         let micros = entries.reduce(Micros()) { $0 + $1.micros }
         let targets = MicroReference.targets(for: profile)
         NavigationLink {
-            List {
-                Section("血糖负荷") {
-                    let gl = GlycemicLoad(entries.flatMap(\.analysisIngredients)).gl
-                    LabeledContent("全天 GL") {
-                        HStack(spacing: 6) {
-                            Text("\(Int(gl.rounded()))").monospacedDigit()
-                            Text(gl < 80 ? "低" : (gl <= 120 ? "中" : "高")).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                Section {
-                    MicroNutrientRows(micros: micros, targets: targets)
-                } footer: {
-                    Text(footer)
-                }
-            }
-            .navigationTitle("今天的营养素")
-            .navigationBarTitleDisplayMode(.inline)
+            DayMicroDetailView(micros: micros, gl: GlycemicLoad(entries.flatMap(\.analysisIngredients)).gl, profile: profile)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("营养素").font(.subheadline.bold())
@@ -120,10 +140,45 @@ struct DayMicroCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
 
-    private var footer: String {
-        let std = HealthStandard.current.intakeSource
-        return "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
+/// 今天的营养素（全部）：打开「分析时显示全部标准」时每项列出中国 / 美国 / 欧盟三种参考值，占比按主标准
+struct DayMicroDetailView: View {
+    let micros: Micros
+    let gl: Double
+    let profile: UserProfile
+    @AppStorage(HealthStandard.storageKey) private var stdRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
+
+    var body: some View {
+        let primary = HealthStandard(rawValue: stdRaw) ?? .china
+        let kcal = CalorieCalculator.targets(for: profile).calories
+        let targets = MicroReference.targets(sex: profile.sex, age: profile.age, kcal: kcal, standard: primary)
+        List {
+            Section("血糖负荷") {
+                LabeledContent("全天 GL") {
+                    HStack(spacing: 6) {
+                        Text("\(Int(gl.rounded()))").monospacedDigit()
+                        Text(gl < 80 ? "低" : (gl <= 120 ? "中" : "高")).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section {
+                MicroNutrientRows(micros: micros, targets: targets,
+                                  allTargets: showAll ? MicroReferenceTable.targets(sex: profile.sex, age: profile.age, kcal: kcal) : nil,
+                                  primary: primary)
+            } footer: {
+                Text(footer(primary))
+            }
+        }
+        .navigationTitle("今天的营养素")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func footer(_ primary: HealthStandard) -> String {
+        let std = primary.intakeSource
+        let all = showAll ? "每项下面列出中国、美国、欧盟三种参考值（UL 为可耐受最高摄入量），百分比按主标准算。" : ""
+        return all + "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
     }
 }
 

@@ -13,7 +13,7 @@ import Foundation
 // 添加糖：WHO 2015 游离糖指南；反式脂肪：WHO 2018 REPLACE 行动；非糖甜味剂：WHO 2023 指南。
 
 /// 判断用的营养数据（每 100 g；饮料 perML = true 时每 100 mL）；nil = 不知道
-struct HealthNutrition: Equatable {
+struct HealthNutrition: Hashable {
     var perML = false
     var fat: Double?
     var saturatedFat: Double?
@@ -944,10 +944,10 @@ extension CustomFood {
     func healthReport(standard: HealthStandard = .current, nutriCategory: NutriCategory? = nil) -> ProductHealthReport {
         let serving = kind == .product && unitGrams > 0 && !["g", "mL", "克", "毫升"].contains(unit) ? unitGrams : nil
         let input = FoodAnalysisInput.of(ingredient(amount: 1), serving: serving)
-        return ProductHealth.analyze(ingredients: ingredientsText,
-                                     nutrition: HealthNutrition(per100g: fat, extras: extras, liquidDensity: liquidDensity,
-                                                                kcal: kcal, protein: protein, servingGrams: serving),
-                                     standard: standard, name: name, nutriCategory: nutriCategory, micros: input.micros)
+        return ProductHealth.cachedAnalyze(ingredients: ingredientsText,
+                                           nutrition: HealthNutrition(per100g: fat, extras: extras, liquidDensity: liquidDensity,
+                                                                      kcal: kcal, protein: protein, servingGrams: serving),
+                                           standard: standard, name: name, nutriCategory: nutriCategory, micros: input.micros)
     }
     var healthReport: ProductHealthReport { healthReport() }
 }

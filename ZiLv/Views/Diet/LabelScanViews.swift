@@ -433,8 +433,8 @@ struct EditValueRow: View {
 
 // MARK: - 成分分析
 
-/// 成品营养分析：按 App 统一的营养标准显示（中国 / 美国 FDA / 欧盟）。声称、高低判断和成分健康度卡片共用 ProductHealth 的规则；
-/// 上方的选择器改的是全局设置（和设置、成分健康度卡片同一个）
+/// 成品营养分析（中国 / 美国 FDA / 欧盟）。声称、高低判断和成分健康度卡片共用 ProductHealth 的规则。
+/// 打开「分析时显示全部标准」时上方三行摘要（主标准在前），点一行展开那个标准；关闭时只显示主标准。主标准只在设置里改
 struct LabelAnalysisView: View {
     let per100: Per100
     var extras = NutrientExtras()
@@ -444,6 +444,7 @@ struct LabelAnalysisView: View {
     var liquidDensity: Double? = nil
     @Query private var profiles: [UserProfile]
     @AppStorage(HealthStandard.storageKey) private var standardRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
 
     private var standard: HealthStandard { HealthStandard(rawValue: standardRaw) ?? .china }
     private var serving: Double { max(servingGrams, 1) }
@@ -466,20 +467,24 @@ struct LabelAnalysisView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("营养标准", selection: $standardRaw) {
-                ForEach(HealthStandard.allCases) { Text($0.title).tag($0.rawValue) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("label.standard")
-            switch standard {
-            case .china: chinaSection
-            case .fda: usSection
-            case .eu: euSection
+            if showAll {
+                let model = ProductHealth.model(ingredients: nil, nutrition: nutrition, primary: standard, showAll: true)
+                StandardSummaryList(rows: model.rows, primary: standard) { s in section(s) }
+            } else {
+                section(standard)
             }
             if let p = profiles.first {
                 Divider()
                 personalSection(p)
             }
+        }
+    }
+
+    @ViewBuilder private func section(_ s: HealthStandard) -> some View {
+        switch s {
+        case .china: chinaSection
+        case .fda: usSection
+        case .eu: euSection
         }
     }
 
@@ -512,7 +517,7 @@ struct LabelAnalysisView: View {
         return out
     }
 
-    private func claimsAndCautions(_ n: HealthNutrition) -> some View {
+    private func claimsAndCautions(_ n: HealthNutrition, standard: HealthStandard) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Self.claimTexts(n, standard: standard), id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
             ForEach(Self.cautions(n, standard: standard), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
@@ -533,7 +538,7 @@ struct LabelAnalysisView: View {
                 }
             }
             Text("绿色=低、黄色=中、红色=高").font(.caption2).foregroundStyle(.secondary)
-            claimsAndCautions(n)
+            claimsAndCautions(n, standard: .china)
         }
     }
 
@@ -580,7 +585,7 @@ struct LabelAnalysisView: View {
             }
             Text("单项占每日参考值 ≤5% 为低、≥20% 为高（纤维、蛋白质越高越好；脂肪、饱和脂肪、钠、添加糖越低越好）")
                 .font(.caption2).foregroundStyle(.secondary)
-            claimsAndCautions(nutrition)
+            claimsAndCautions(nutrition, standard: .fda)
         }
     }
 
@@ -632,7 +637,7 @@ struct LabelAnalysisView: View {
             ForEach(euRows, id: \.0) { name, v, ri, u in
                 percentRow(name, value: v, unit: u, pct: v / ri, goodWhenHigh: name == "蛋白质")
             }
-            claimsAndCautions(n)
+            claimsAndCautions(n, standard: .eu)
         }
     }
 

@@ -635,6 +635,13 @@ private struct DebugScreen: ViewModifier {
             case "productHealth", "producthealth":
                 // 成分健康度示例（配料表 + 营养，不保存）
                 ProductHealthDebugScreen()
+            case "daymicros":
+                // 今天的营养素（示例：鸡蛋、牛奶、菠菜、米饭，不保存）
+                NavigationStack {
+                    DayMicroDetailView(micros: ["鸡蛋", "牛奶", "菠菜", "米饭", "三文鱼"].compactMap { FoodDatabase.named($0) }
+                                        .map { $0.ingredient(amount: 200, inGrams: true).micros }.reduce(Micros(), +),
+                                       gl: 62, profile: profile)
+                }
             case "sourcecompare":
                 // 多来源对比示例（不保存）
                 SourceCompareDebugScreen()

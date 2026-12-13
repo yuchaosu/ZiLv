@@ -171,6 +171,7 @@ struct UnitsSettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(HealthStandard.storageKey) private var standardRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAllStandards = true
     @Query private var profiles: [UserProfile]
     @State private var picking = false
 
@@ -256,13 +257,17 @@ struct UnitsSettingsView: View {
                 Text("某台器械的配重片是磅等情况：训练时点动作表头的单位（或「⋯」菜单），或在计划 / 动作组的重量行切换 kg / lb，都会按动作记住并列在这里。优先级：动作 → 器械 → 训练单位。左滑恢复默认。")
             }
             Section {
-                Picker("营养标准", selection: $standardRaw) {
+                Picker("主标准", selection: $standardRaw) {
                     ForEach(HealthStandard.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 .accessibilityIdentifier("settings.standard")
+                Toggle("分析时显示全部标准", isOn: $showAllStandards)
+                    .accessibilityIdentifier("settings.showAllStandards")
                 NavigationLink { NutritionStandardsInfoView() } label: { Text("标准说明") }
+            } header: {
+                Text("营养标准")
             } footer: {
-                Text("全 App 统一按这个标准：每日营养素参考摄入量、成品营养分析（营养声称、高低判断）、成分健康度、日历中的饮食建议。在成分健康度卡片或成品营养分析上切换也会改这里。")
+                Text("主标准用于每日营养目标、首页圆环、日历里的结论、教练摘要和“占目标的百分比”。打开「分析时显示全部标准」后，成分健康度、营养分析等卡片最上面按中国、美国、欧盟各一行列出结论（主标准排第一），点一行展开详情；营养素表同时列出三种参考值，占比仍按主标准算。")
             }
         }
         // 使用指南「数据与设置」：滚到要讲的那一行

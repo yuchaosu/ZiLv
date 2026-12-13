@@ -9,16 +9,17 @@ struct ProductIngredientsSections: View {
     @Binding var edit: LabelEdit
 
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
     /// 营养评分类别（nil = 自动判断）
     @State private var nutriCategory: NutriCategory?
 
     var body: some View {
         IngredientsCaptureSection(text: $edit.ingredientsText)
         let std = HealthStandard(rawValue: healthStdRaw) ?? .china
-        let report = edit.healthReport(standard: std, nutriCategory: nutriCategory)
-        if !report.isEmpty {
+        let model = edit.healthModel(primary: std, showAll: showAll, nutriCategory: nutriCategory)
+        if !model.isEmpty {
             Section {
-                ProductHealthCard(report: report, standard: $healthStdRaw, nutriCategory: $nutriCategory)
+                StandardAnalysisCard(model: model, nutriCategory: $nutriCategory)
             } header: {
                 Text("成分健康度")
             } footer: {
@@ -154,10 +155,119 @@ extension AdditiveTier {
     }
 }
 
+// MARK: - 三种标准的摘要（分析时显示全部标准）
+
+/// 摘要的一行：标准名（主标准标「主」）+ 评级 + 最重要的几条结论；点开展开
+struct StandardSummaryRowView: View {
+    let row: StandardSummaryRow
+    let expanded: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(row.standard.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                        if row.isPrimary {
+                            Text("主").font(.caption2.bold())
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Color.brand.opacity(0.15), in: Capsule())
+                                .foregroundStyle(Color.brand)
+                                .accessibilityIdentifier("std.primary")
+                        }
+                        if let g = row.grade {
+                            Label(g.title, systemImage: g.symbol).font(.caption.bold())
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(g.color.opacity(0.15), in: Capsule())
+                                .foregroundStyle(g.color)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Text(row.findings.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2).foregroundStyle(.tertiary)
+                    .padding(.top, 4)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("std.row.\(row.standard.rawValue)")
+    }
+}
+
+/// 三行摘要放在最上面；点一行在下面展开那个标准的完整内容（默认展开主标准）；展开的非主标准可以「设为主标准」
+struct StandardSummaryList<Detail: View>: View {
+    let rows: [StandardSummaryRow]
+    let primary: HealthStandard
+    @ViewBuilder var detail: (HealthStandard) -> Detail
+    /// 与默认（只展开主标准）不同的标准
+    @State private var toggled: Set<HealthStandard> = []
+
+    private func isOpen(_ s: HealthStandard) -> Bool { (s == primary) != toggled.contains(s) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                    if i > 0 { Divider() }
+                    StandardSummaryRowView(row: row, expanded: isOpen(row.standard)) {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            if toggled.contains(row.standard) { toggled.remove(row.standard) } else { toggled.insert(row.standard) }
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityIdentifier("std.summary")
+            ForEach(rows.filter { isOpen($0.standard) }) { row in
+                HStack(spacing: 6) {
+                    Text(row.standard.title).font(.footnote.bold())
+                    if row.isPrimary { Text("主").font(.caption2.bold()).foregroundStyle(Color.brand) }
+                    Spacer(minLength: 0)
+                    if !row.isPrimary {
+                        Button("设为主标准") {
+                            toggled = []
+                            HealthStandard.set(row.standard)
+                        }
+                        .font(.caption)
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("std.setPrimary.\(row.standard.rawValue)")
+                    }
+                }
+                .padding(.top, 4)
+                detail(row.standard)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// 食物分析卡片：显示全部标准时是三行摘要 + 展开的完整分析；否则只显示主标准
+struct StandardAnalysisCard: View {
+    let model: StandardAnalysisModel
+    var nutriCategory: Binding<NutriCategory?>? = nil
+    var expectsIngredients = true
+
+    var body: some View {
+        if model.showAll {
+            StandardSummaryList(rows: model.rows, primary: model.primary) { s in
+                if let r = model.report(s) {
+                    ProductHealthCard(report: r, nutriCategory: nutriCategory, expectsIngredients: expectsIngredients)
+                }
+            }
+        } else {
+            ProductHealthCard(report: model.primaryReport, nutriCategory: nutriCategory, expectsIngredients: expectsIngredients)
+        }
+    }
+}
+
 struct ProductHealthCard: View {
     let report: ProductHealthReport
-    /// 选择器写入的标准（App 统一的营养标准，UserDefaults 原值）；nil = 不显示选择器
-    var standard: Binding<String>? = nil
     /// 营养评分类别选择（nil = 自动）；nil 绑定 = 不显示类别选择
     var nutriCategory: Binding<NutriCategory?>? = nil
     /// 这类食物有没有配料表（食材、自制菜没有：不提“还没有配料表”）
@@ -177,13 +287,6 @@ struct ProductHealthCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let standard {
-                Picker("营养标准", selection: Binding(get: { report.standard }, set: { standard.wrappedValue = $0.rawValue })) {
-                    ForEach(HealthStandard.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("health.standard")
-            }
             header
             if let nutriCategory, report.standard == .eu, report.nutriScore != nil { categoryPicker(nutriCategory) }
             if report.hasIngredients { countChips }
@@ -481,6 +584,7 @@ struct EntryProductHealthSection: View {
     let entry: FoodEntry
     @Query private var foods: [CustomFood]
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
     @State private var nutriCategory: NutriCategory?
 
     var body: some View {
@@ -490,10 +594,10 @@ struct EntryProductHealthSection: View {
             if let text, !text.isEmpty {
                 let std = HealthStandard(rawValue: healthStdRaw) ?? .china
                 let input = FoodAnalysisInput.of(i)
-                let report = ProductHealth.analyze(ingredients: text, nutrition: input.nutrition, standard: std,
-                                                   name: i.name, nutriCategory: nutriCategory, micros: input.micros)
+                let model = ProductHealth.model(ingredients: text, nutrition: input.nutrition, primary: std, showAll: showAll,
+                                                name: i.name, nutriCategory: nutriCategory, micros: input.micros)
                 Section {
-                    ProductHealthCard(report: report, standard: $healthStdRaw, nutriCategory: $nutriCategory)
+                    StandardAnalysisCard(model: model, nutriCategory: $nutriCategory)
                 } header: {
                     Text("成分健康度")
                 } footer: {
@@ -509,19 +613,20 @@ struct EntryProductHealthSection: View {
 // MARK: - 食材、自制菜的营养分析
 
 /// 营养分析（三种标准共用一张卡片）：内置食物、自建食材、菜谱、一锅都用它；成品另有带配料表的「成分健康度」。
-/// 标准跟随 App 统一的设置，卡片上的选择器也改全局设置
+/// 主标准跟随设置；打开「分析时显示全部标准」时三种标准各一行摘要
 struct FoodNutritionAnalysisSection: View {
     let input: FoodAnalysisInput
     var title = "营养分析"
     @AppStorage(HealthStandard.storageKey) private var stdRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
     @State private var nutriCategory: NutriCategory?
 
     var body: some View {
-        let report = input.report(standard: HealthStandard(rawValue: stdRaw) ?? .china, nutriCategory: nutriCategory)
+        let model = input.model(primary: HealthStandard(rawValue: stdRaw) ?? .china, showAll: showAll, nutriCategory: nutriCategory)
+        let report = model.primaryReport
         if !report.lights.isEmpty || !report.microHighlights.isEmpty || report.nutriScore != nil {
             Section {
-                ProductHealthCard(report: report, standard: $stdRaw, nutriCategory: $nutriCategory,
-                                  expectsIngredients: input.ingredientsText != nil)
+                StandardAnalysisCard(model: model, nutriCategory: $nutriCategory, expectsIngredients: input.ingredientsText != nil)
                 if let note = input.note { Text(note).font(.caption2).foregroundStyle(.secondary) }
             } header: {
                 Text(title)
@@ -553,6 +658,7 @@ struct ProductHealthDebugScreen: View {
     @State private var edit = ProductHealthDemo.edit
     @State private var nutriCategory: NutriCategory?
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = HealthStandard.china.rawValue
+    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
     var body: some View {
         NavigationStack {
             Form {
@@ -560,8 +666,8 @@ struct ProductHealthDebugScreen: View {
                 // 截图时先看到卡片：成分健康度在前，配料表录入在后
                 let std = HealthStandard(rawValue: healthStdRaw) ?? .china
                 Section("成分健康度") {
-                    ProductHealthCard(report: edit.healthReport(standard: std, nutriCategory: nutriCategory), standard: $healthStdRaw,
-                                      nutriCategory: $nutriCategory)
+                    StandardAnalysisCard(model: edit.healthModel(primary: std, showAll: showAll, nutriCategory: nutriCategory),
+                                         nutriCategory: $nutriCategory)
                 }
                 IngredientsCaptureSection(text: $edit.ingredientsText)
             }
