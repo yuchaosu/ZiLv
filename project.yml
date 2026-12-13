@@ -37,8 +37,8 @@ targets:
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        # iOS 26+ 在 iPhone 上运行体能训练会话（锁屏后继续实时记录）
-        UIBackgroundModes: [workout-processing, location]
+        # workout-processing 只用于手表（WKBackgroundModes）；iPhone 写进 UIBackgroundModes 会被 App Store Connect 拒收
+        UIBackgroundModes: [location]
         NSLocationWhenInUseUsageDescription: 户外模式记录轨迹、显示你在地图上的位置和路线进度，并查询当地天气（只发送约 1 公里精度的大致位置给天气服务）。轨迹只保存在本机。
         NSLocationAlwaysAndWhenInUseUsageDescription: 户外记录时锁屏也能继续记录轨迹和偏离路线提醒。
         NSMotionUsageDescription: 用气压计测量户外运动中的海拔变化和累计爬升；录制轨迹分析视频时用陀螺仪 / 加速度计显示水平仪。
