@@ -65,7 +65,6 @@
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>workout-processing</string>
 		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>

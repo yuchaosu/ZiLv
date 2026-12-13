@@ -93,7 +93,7 @@ title: 紫律 隐私政策 / ZiLv Privacy Policy
 
 ## 10. 联系方式
 
-如对本政策有任何疑问，请联系：`<联系邮箱>`
+如对本政策有任何疑问，请联系：[GitHub Issues](https://github.com/yuchaosu/ZiLv/issues)
 
 ---
 
@@ -156,4 +156,4 @@ Updates to this policy will be posted on this page with a new effective date.
 
 ## 10. Contact
 
-Questions about this policy: `<联系邮箱>`
+Questions about this policy: [GitHub Issues](https://github.com/yuchaosu/ZiLv/issues)
