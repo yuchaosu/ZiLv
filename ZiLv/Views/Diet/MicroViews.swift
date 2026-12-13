@@ -1,33 +1,63 @@
 import SwiftUI
 
-/// 营养素列表：数值 +（有参考值时）占每日参考量的比例
+/// 营养素列表：数值 +（有参考值时）占每日参考量的比例。
+/// 不指定 only 时：膳食纤维、钠等常见项直接列出，维生素、矿物质各自折叠成一组
 struct MicroNutrientRows: View {
     let micros: Micros
     var targets: [Micro: MicroReference.Target]? = nil
-    var only: [Micro] = Micro.allCases
+    var only: [Micro]? = nil
+    @State private var open: Set<Micro.Group> = []
 
     var body: some View {
-        ForEach(only) { m in
-            HStack(spacing: 10) {
-                Text(m.title).font(.subheadline)
-                Spacer()
-                if let v = micros[m] {
-                    Text("\(m.format(v)) \(m.unit)").font(.subheadline.monospacedDigit())
-                    if let t = targets?[m], t.value > 0 {
-                        let r = v / t.value
-                        Text(t.isLimit ? "上限 \(Int((r * 100).rounded()))%" : "\(Int((r * 100).rounded()))%")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(color(r, limit: t.isLimit))
-                            .frame(width: 64, alignment: .trailing)
+        if let only {
+            ForEach(only) { row($0) }
+        } else {
+            ForEach(Micro.Group.general.members) { row($0) }
+            ForEach([Micro.Group.vitamin, .mineral], id: \.self) { g in
+                DisclosureGroup(isExpanded: Binding(get: { open.contains(g) },
+                                                    set: { if $0 { open.insert(g) } else { open.remove(g) } })) {
+                    ForEach(g.members) { row($0) }
+                } label: {
+                    let n = g.members.filter { micros[$0] != nil }.count
+                    HStack {
+                        Text(g.title).font(.subheadline)
+                        Spacer()
+                        Text(n > 0 ? "有数据 \(n) / \(g.members.count) 项" : "暂无数据")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                } else {
-                    Text("暂无数据").font(.caption).foregroundStyle(.tertiary)
                 }
+                .accessibilityIdentifier("micro-rows-\(g == .vitamin ? "vitamin" : "mineral")")
             }
         }
         if micros.unknownGrams >= 1 {
             Text("有约 \(Int(micros.unknownGrams)) g 食物缺少这些营养素的数据（手动输入、拍照识别的非库内食材等），实际摄入会更多。")
                 .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func row(_ m: Micro) -> some View {
+        HStack(spacing: 10) {
+            Text(m.title).font(.subheadline)
+            Spacer()
+            if let v = micros[m] {
+                let t = targets?[m]
+                let overUL = t?.upper.map { v > $0 } ?? false
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(m.format(v)) \(m.unit)").font(.subheadline.monospacedDigit())
+                    if overUL, let u = t?.upper {
+                        Text("超过可耐受最高摄入量 \(m.format(u)) \(m.unit)").font(.caption2).foregroundStyle(.red)
+                    }
+                }
+                if let t, t.value > 0 {
+                    let r = v / t.value
+                    Text(t.isLimit ? "上限 \(Int((r * 100).rounded()))%" : "\(Int((r * 100).rounded()))%")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(overUL ? .red : color(r, limit: t.isLimit))
+                        .frame(width: 64, alignment: .trailing)
+                }
+            } else {
+                Text("暂无数据").font(.caption).foregroundStyle(.tertiary)
+            }
         }
     }
 
@@ -93,7 +123,7 @@ struct DayMicroCard: View {
 
     private var footer: String {
         let std = NutritionStandard.current == .china ? "中国居民膳食营养素参考摄入量（2023）" : "美国膳食营养素参考摄入量（DRI）与膳食指南"
-        return "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。"
+        return "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
     }
 }
 
@@ -171,4 +201,41 @@ struct LevelTag: View {
             .foregroundStyle(color)
     }
     private var color: Color { level == .low ? .green : (level == .medium ? .orange : .red) }
+}
+
+/// 维生素、矿物质的填写：分两组，各自可折叠；有数据的组打开时默认展开
+struct MicroGroupEditor: View {
+    @Binding var values: [Micro: Double]
+    /// 不在这里列出的项（例如成分表识别页已在上面单独列出的）
+    var excluding: Set<Micro> = []
+    var placeholder = "未填"
+    @State private var open: Set<Micro.Group> = []
+    @State private var didSetOpen = false
+
+    var body: some View {
+        ForEach([Micro.Group.vitamin, .mineral], id: \.self) { g in
+            let list = g.members.filter { !excluding.contains($0) }
+            if !list.isEmpty {
+                DisclosureGroup(isExpanded: Binding(get: { open.contains(g) },
+                                                    set: { if $0 { open.insert(g) } else { open.remove(g) } })) {
+                    ForEach(list) { m in
+                        EditValueRow(title: m.formTitle, value: binding(m), unit: m.unit, decimals: 2, placeholder: placeholder)
+                    }
+                } label: {
+                    let n = list.filter { values[$0] != nil }.count
+                    Text(n > 0 ? "\(g.title)（已填 \(n) / \(list.count) 项）" : "\(g.title)（\(list.count) 项）")
+                }
+                .accessibilityIdentifier("micro-group-\(g == .vitamin ? "vitamin" : "mineral")")
+            }
+        }
+        .onAppear {
+            guard !didSetOpen else { return }
+            didSetOpen = true
+            for g in [Micro.Group.vitamin, .mineral] where g.members.contains(where: { values[$0] != nil && !excluding.contains($0) }) { open.insert(g) }
+        }
+    }
+
+    private func binding(_ m: Micro) -> Binding<Double?> {
+        Binding(get: { values[m] }, set: { values[m] = $0.map { max($0, 0) } })
+    }
 }

@@ -173,9 +173,9 @@ final class FoodUnitsNutrientsTests: XCTestCase {
         copy.basedOnBuiltInKey = CustomFood.builtInKey(rice.name, v.label)
         ctx.insert(copy)
 
-        // 全部 16 项营养素都在，数值和内置一致
+        // 全部营养素都在（表里没有的项两边都是 nil），数值和内置一致
         for m in Micro.allCases {
-            XCTAssertEqual(copy.allMicros[m.rawValue] ?? -99, row[m.rawValue], accuracy: 1e-9, m.title)
+            XCTAssertEqual(copy.allMicros[m.rawValue] ?? -99, row[m.rawValue] ?? -99, accuracy: 1e-9, m.title)
         }
         XCTAssertEqual(copy.giValue, 82)
         XCTAssertEqual(copy.giReference, "大米饭（籼米，精米）")
@@ -186,7 +186,8 @@ final class FoodUnitsNutrientsTests: XCTestCase {
         XCTAssertEqual(mine.source, .custom)
         XCTAssertEqual(mine.micros.unknownGrams, 0)
         for m in Micro.allCases {
-            XCTAssertEqual(mine.micros[m] ?? -99, builtIn.micros[m] ?? -98, accuracy: 1e-9, m.title)
+            XCTAssertEqual(mine.micros[m] ?? -99, builtIn.micros[m] ?? -99, accuracy: 1e-9, m.title)   // 都没有数据时两边都是 nil
+            XCTAssertEqual(mine.micros[m] == nil, builtIn.micros[m] == nil, m.title)
         }
         XCTAssertEqual(mine.glycemic?.gi, 82)
         let gl = GlycemicLoad([mine]), glBuiltIn = GlycemicLoad([builtIn])
@@ -198,17 +199,17 @@ final class FoodUnitsNutrientsTests: XCTestCase {
         let entry = FoodEntry(date: .now, meal: .lunch, name: copy.displayName, ingredients: [mine], source: .database)
         ctx.insert(entry)
         XCTAssertEqual(entry.micros.unknownGrams, 0)
-        XCTAssertEqual(entry.micros[.calcium] ?? 0, row[Micro.calcium.rawValue] * 1.5, accuracy: 1e-9)
+        XCTAssertEqual(entry.micros[.calcium] ?? 0, row[Micro.calcium.rawValue]! * 1.5, accuracy: 1e-9)
         XCTAssertEqual(GlycemicLoad(entry.analysisIngredients).gi ?? 0, 82, accuracy: 0.001)
 
         // 编辑副本：改钙、改 GI，其余不变
         var e = LabelEdit(food: copy)
-        XCTAssertEqual(e.moreMicros[.vitaminE] ?? -1, row[Micro.vitaminE.rawValue], accuracy: 1e-9)
+        XCTAssertEqual(e.moreMicros[.vitaminE] ?? -1, row[Micro.vitaminE.rawValue]!, accuracy: 1e-9)
         e.moreMicros[.calcium] = 20
         e.gi = 75
         e.apply(to: copy, kind: .ingredient)
         XCTAssertEqual(copy.moreMicros[.calcium], 20)
-        XCTAssertEqual(copy.moreMicros[.iron] ?? 0, row[Micro.iron.rawValue], accuracy: 1e-9)
+        XCTAssertEqual(copy.moreMicros[.iron] ?? 0, row[Micro.iron.rawValue]!, accuracy: 1e-9)
         XCTAssertEqual(copy.ingredient(for: .meal).glycemic?.gi, 75)
         // 清空 GI：不再有 GI
         e.gi = nil
@@ -222,8 +223,8 @@ final class FoodUnitsNutrientsTests: XCTestCase {
         let row = try XCTUnwrap(MicronutrientTable.per100["牛奶|"])
         let copy = LabelEdit(builtIn: milk, variant: milk.defaultVariant).makeFood(kind: .ingredient, source: .custom)
         XCTAssertTrue(copy.isLiquid)
-        XCTAssertEqual(copy.moreMicros[.calcium] ?? 0, row[Micro.calcium.rawValue], accuracy: 1e-9, "存储仍是每 100 g")
-        XCTAssertEqual(copy.sodiumMg, row[Micro.sodium.rawValue], accuracy: 1e-9)
+        XCTAssertEqual(copy.moreMicros[.calcium] ?? 0, row[Micro.calcium.rawValue]!, accuracy: 1e-9, "存储仍是每 100 g")
+        XCTAssertEqual(copy.sodiumMg, row[Micro.sodium.rawValue]!, accuracy: 1e-9)
     }
 
     func testFoodWithoutExtraNutrientsUnchanged() throws {

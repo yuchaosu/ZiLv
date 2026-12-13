@@ -71,16 +71,27 @@ struct LabelReading: Equatable {
 
 /// 标签上的百分比（中国 NRV% / 美国 %DV）对应的参考值，单位同 Micro.unit
 enum MicroLabelReference {
-    /// GB 28050-2011 附录 A 营养素参考值（NRV）
+    /// GB 28050-2011《预包装食品营养标签通则》附录 A 表 A.1 营养素参考值（NRV）。
+    /// 维生素 A 按 μg RE、维生素 E 按 mg α-TE、烟酸按 mg、叶酸按 μg DFE。铬、钼、氯没有 NRV。
+    /// 核对：JETRO 译本表 A.1；与 GB 28050-2025 变更清单（澎湃解读）对得上。
+    /// GB 28050-2025 于 2027-03-16 实施，届时改：维生素 D 10 μg、生物素 40 μg、胆碱 500 mg、锌 11 mg、碘 120 μg、硒 60 μg、铜 0.8 mg。
     static let chinaNRV: [Micro: Double] = [
-        .calcium: 800, .iron: 15, .zinc: 15, .potassium: 2000, .magnesium: 300,
-        .vitaminA: 800, .vitaminD: 5, .vitaminE: 14, .vitaminC: 100, .vitaminB12: 2.4, .folate: 400,
+        .vitaminA: 800, .vitaminD: 5, .vitaminE: 14, .vitaminK: 80, .thiamin: 1.4, .riboflavin: 1.4, .vitaminB6: 1.4,
+        .vitaminB12: 2.4, .vitaminC: 100, .niacin: 14, .folate: 400, .pantothenicAcid: 5, .biotin: 30, .choline: 450,
+        .calcium: 800, .phosphorus: 700, .potassium: 2000, .magnesium: 300, .iron: 15, .zinc: 15,
+        .iodine: 150, .selenium: 50, .copper: 1.5, .fluoride: 1, .manganese: 3,
     ]
-    /// FDA 2016 新规（21 CFR 101.9）成人及 4 岁以上儿童每日参考值（DV）
+    /// FDA 2016 新规（21 CFR 101.9(c)(8)(iv)）成人及 4 岁以上儿童每日参考值（DV）。氟没有 DV。
+    /// 核对：FDA「Daily Value on the New Nutrition and Supplement Facts Labels」页与 21 CFR 101.9（Cornell LII）。
     static let fdaDV: [Micro: Double] = [
-        .calcium: 1300, .iron: 18, .zinc: 11, .potassium: 4700, .magnesium: 420,
-        .vitaminA: 900, .vitaminD: 20, .vitaminE: 15, .vitaminC: 90, .vitaminB12: 2.4, .folate: 400,
+        .vitaminA: 900, .vitaminC: 90, .vitaminD: 20, .vitaminE: 15, .vitaminK: 120, .thiamin: 1.2, .riboflavin: 1.3,
+        .niacin: 16, .vitaminB6: 1.7, .folate: 400, .vitaminB12: 2.4, .biotin: 30, .pantothenicAcid: 5, .choline: 550,
+        .calcium: 1300, .iron: 18, .phosphorus: 1250, .iodine: 150, .magnesium: 420, .zinc: 11, .selenium: 55,
+        .copper: 0.9, .manganese: 2.3, .chromium: 35, .molybdenum: 45, .chloride: 2300, .potassium: 4700,
     ]
+
+    /// 合理性上限用的参考量：中国 NRV，没有的用 FDA DV
+    static func any(_ m: Micro) -> Double? { chinaNRV[m] ?? fdaDV[m] }
 }
 
 /// 营养标签规则解析（不依赖 LLM）：自动区分中国 GB 28050 营养成分表与美国 FDA Nutrition Facts
@@ -247,7 +258,7 @@ enum NutritionLabelParser {
         if let v = r.sodiumMg, v > 40_000 { r.sodiumMg = nil; bad.append("钠") }
         if let v = r.cholesterolMg, v > 3_000 { r.cholesterolMg = nil; bad.append("胆固醇") }
         // 维生素、矿物质：每 100 g 超过参考值 50 倍（强化粉剂也到不了），多半是把别的数读进来了
-        for m in Micro.allCases where (r.micros[m] ?? 0) > (MicroLabelReference.chinaNRV[m] ?? .infinity) * 50 {
+        for m in Micro.allCases where (r.micros[m] ?? 0) > (MicroLabelReference.any(m) ?? .infinity) * 50 {
             r.micros[m] = nil; r.microsFromPercent.remove(m); bad.append(m.title)
         }
         if let s = r.sugar, r.found.contains("carbs"), s > r.per100.carbs + 0.5 { r.sugar = nil; bad.append("糖") }

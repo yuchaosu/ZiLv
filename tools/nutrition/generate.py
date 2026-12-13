@@ -12,6 +12,8 @@ Per nutrient and per mapping component:
   * if CFCT and USDA differ by >5x with both above a floor, USDA is kept (suspected OCR error);
   * a USDA value missing for a component falls back to its "nutrient_subs" entry, else 0 (logged);
     "nutrient_override" entries are always used for that nutrient (e.g. 紫薯 vitamin A).
+  * nutrients added in 1.2 (B1 … chloride, index >= 16) never fall back to 0: if a component lacks the
+    value (and no CFCT value replaces it) the whole cell is written as nil (unknown).
 Mapping key order is preserved (it follows FoodDatabase order).
 """
 import csv, json, re, sys
@@ -34,7 +36,28 @@ NUTRIENTS = [
     ("vitamin E mg (alpha-tocopherol)", "1109", "vitaminE1", 0.5),  # CFCT α-tocopherol column
     ("vitamin B12 ug", "1178", None, 0),
     ("folate ug DFE", "1190", None, 0),
+    # ---- 以下为 1.2 新增（追加在末尾，保持 Micro.allCases 顺序）。缺数据输出 nil，不当成 0 ----
+    ("thiamin mg", "1165", "thiamin", 0.05),
+    ("riboflavin mg", "1166", "riboflavin", 0.05),
+    ("niacin mg", "1167", "niacin", 0.5),
+    ("vitamin B6 mg", "1175", None, 0),
+    ("pantothenic acid mg", "1170", None, 0),
+    ("biotin ug", "1176", None, 0),
+    ("choline mg", "1180", None, 0),
+    ("vitamin K ug (phylloquinone)", "1185", None, 0),
+    ("phosphorus mg", "1091", "P", 20),
+    ("selenium ug", "1103", "Se", float("inf")),  # 硒含量随产地土壤差异极大（中国多数地区低硒），一律取 CFCT，不做 5 倍校验
+    ("iodine ug", "1100", None, 0),
+    ("copper mg", "1098", "Cu", 0.05),
+    ("manganese mg", "1101", "Mn", 0.1),
+    ("chromium ug", "1096", None, 0),
+    ("molybdenum ug", "1102", None, 0),
+    ("fluoride mg", "1099", None, 0),       # USDA 单位 μg，下面换算成 mg
+    ("chloride mg", "1088", None, 0),
 ]
+# 新增的营养素：某个成分（权重 ≥ 2%，饮用水除外）缺 USDA 数据、又没有 CFCT 值可用时，整项输出 nil（未知），不补 0
+NULLABLE_FROM = 16
+USDA_SCALE = {"1099": 0.001}
 MACRO = {"kcal": "1008", "protein": "1003", "fat": "1004", "carbs": "1005"}
 CFCT_MACRO = {"kcal": "energyKCal", "protein": "protein", "fat": "fat", "carbs": "CHO"}
 
@@ -58,6 +81,8 @@ def cfct_num(s):
 
 
 def fmt(v):
+    if v is None:
+        return "nil"
     if v == 0 or abs(v) < 0.0005:
         return "0"
     from math import floor, log10
@@ -89,10 +114,13 @@ def main():
         paired = {c["pairs_usda_index"]: c for c in v["cfct"] if c["pairs_usda_index"] is not None}
         used_cfct = False
         vals = []
-        for label, nid, col, floor in NUTRIENTS:
+        for ni, (label, nid, col, floor) in enumerate(NUTRIENTS):
+            nullable = ni >= NULLABLE_FROM
+            scale = USDA_SCALE.get(nid, 1.0)
             # USDA total for this nutrient
             u_tot = 0.0
             u_parts = []
+            u_known = []
             for i, c in enumerate(comps):
                 n = usda[str(c["fdc_id"])]
                 x = n.get(nid)
@@ -100,14 +128,19 @@ def main():
                     x = usda[str(c["nutrient_override"][nid]["fdc_id"])].get(nid)
                 elif x is None and nid in c.get("nutrient_subs", {}):
                     x = usda[str(c["nutrient_subs"][nid]["fdc_id"])].get(nid)
+                known = x is not None or c["weight"] < 0.02 or c["fdc_id"] == 173647
+                u_known.append(known)
+                if x is not None:
+                    x *= scale
                 if x is None:
                     x = 0.0
-                    if c["weight"] >= 0.02 and c["fdc_id"] != 173647:
+                    if c["weight"] >= 0.02 and c["fdc_id"] != 173647 and not nullable:
                         diag["missing"].append({"key": key, "nutrient": label, "fdc_id": c["fdc_id"],
                                                 "description": c["description"], "weight": c["weight"]})
                 u_parts.append(x)
                 u_tot += c["weight"] * x
             total = u_tot
+            complete = all(u_known)
             if col:
                 def check(cv, uv, who):
                     if cv is not None and cv > floor and uv > floor and max(cv, uv) / min(cv, uv) > 5:
@@ -120,17 +153,22 @@ def main():
                     if check(cv, u_tot, whole):
                         total = cv
                         used_cfct = True
+                        complete = True
                 else:
                     total = 0.0
+                    complete = True
                     for i, c in enumerate(comps):
                         x = u_parts[i]
+                        ok = u_known[i]
                         if i in paired:
                             cv = cfct_num(cf[paired[i]["foodCode"]].get(col))
                             if check(cv, x, paired[i]):
                                 x = cv
+                                ok = True
                                 used_cfct = True
+                        complete = complete and ok
                         total += c["weight"] * x
-            vals.append(total)
+            vals.append(total if complete or not nullable else None)
         # macro sanity values
         um = {m: sum(c["weight"] * usda[str(c["fdc_id"])].get(nid, 0) for c in comps) for m, nid in MACRO.items()}
         cm = None
@@ -153,7 +191,7 @@ def main():
         f.write("// 与 USDA FoodData Central SR Legacy（公有领域）生成，勿手改；生成脚本见 tools/\n")
         f.write("enum MicronutrientTable {\n")
         f.write("    /// 键：「食物名|状态」；值：每 100 g 可食部，顺序见 Micro.allCases\n")
-        f.write("    static let per100: [String: [Double]] = [\n")
+        f.write("    static let per100: [String: [Double?]] = [\n")
         for key, vals in rows:
             f.write(f'        "{key}": [{", ".join(fmt(x) for x in vals)}],\n')
         f.write("    ]\n\n")

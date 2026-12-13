@@ -106,7 +106,7 @@ extension LabelEdit {
         kcal = v.per100.kcal * k; protein = v.per100.protein * k; carbs = v.per100.carbs * k; fat = v.per100.fat * k
         // 全部营养素（膳食纤维、钠、维生素、矿物质…）和 GI 一并带过来，分析时和内置那条一样
         let row = MicronutrientTable.per100[CustomFood.builtInKey(f.name, v.label)]
-        func m(_ x: Micro) -> Double? { row.flatMap { x.rawValue < $0.count ? $0[x.rawValue] * k : nil } }
+        func m(_ x: Micro) -> Double? { row.flatMap { x.rawValue < $0.count ? $0[x.rawValue].map { $0 * k } : nil } }
         fiber = m(.fiber); sugar = m(.sugar); saturatedFat = m(.saturatedFat); cholesterolMg = m(.cholesterol); sodiumMg = m(.sodium)
         for x in Micro.additional { if let val = m(x) { moreMicros[x] = val } }
         if let g = GlycemicIndex.value(name: f.name, variant: v.label) {
@@ -572,11 +572,9 @@ struct CustomFoodFormView: View {
         return n
     }
 
-    /// 维生素、矿物质与 GI（食材、成品表单共用）
+    /// 维生素、矿物质（各自可折叠）与 GI（食材、成品表单共用）
     @ViewBuilder private var additionalRows: some View {
-        ForEach(Micro.additional) { m in
-            EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2, placeholder: "未填")
-        }
+        MicroGroupEditor(values: $edit.moreMicros)
         EditValueRow(title: "血糖生成指数 GI", value: giBinding, unit: "", decimals: 0, placeholder: "未填",
                      note: edit.gi != nil && !edit.giReference.isEmpty ? "参考：\(edit.giReference)" : nil)
     }
@@ -624,10 +622,6 @@ struct CustomFoodFormView: View {
         let v = VolumeUnit.current
         return Binding(get: { u.wrappedValue.amount > 0 ? (edit.liquid ? v.fromML(u.wrappedValue.amount) : u.wrappedValue.amount) : nil },
                        set: { u.wrappedValue.amount = ($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 } })
-    }
-
-    private func microBinding(_ m: Micro) -> Binding<Double?> {
-        Binding(get: { edit.moreMicros[m] }, set: { edit.moreMicros[m] = $0.map { max($0, 0) } })
     }
 
     private var giBinding: Binding<Double?> {

@@ -152,11 +152,15 @@ enum BackupService {
 
     @MainActor
     static func foodsCSV(_ foods: [FoodEntry]) -> String {
-        var rows = [["日期", "餐次", "名称", "克", "千卡", "蛋白(g)", "碳水(g)", "脂肪(g)"]]
+        // 营养素（膳食纤维、钠、维生素、矿物质…）各占一列；没有数据留空（不是 0）
+        let micros = Micro.displayOrder
+        var rows = [["日期", "餐次", "名称", "克", "千卡", "蛋白(g)", "碳水(g)", "脂肪(g)"] + micros.map { "\($0.title)(\($0.unit))" }]
         let f = ISO8601DateFormatter()
         for e in foods.sorted(by: { $0.date < $1.date }) {
+            let m = e.micros
             rows.append([f.string(from: e.date), e.meal.title, e.name, "\(Int(e.grams))", "\(Int(e.calories))",
-                         e.protein.cleanString, e.carbs.cleanString, e.fat.cleanString])
+                         e.protein.cleanString, e.carbs.cleanString, e.fat.cleanString]
+                        + micros.map { x in m[x].map { String(format: "%.4g", $0) } ?? "" })
         }
         return "\u{FEFF}" + csv(rows)
     }

@@ -220,13 +220,11 @@ struct NutritionLabelScanView: View {
         let found = Micro.additional.filter { r.micros[$0] != nil }
         Section {
             ForEach(found) { m in
-                EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2,
+                EditValueRow(title: m.formTitle, value: microBinding(m), unit: m.unit, decimals: 2,
                              note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按每日参考值推算" : "按营养素参考值推算") : nil)
             }
             DisclosureGroup(found.isEmpty ? "补充维生素、矿物质（包装上有就填）" : "补充其他项") {
-                ForEach(Micro.additional.filter { !found.contains($0) }) { m in
-                    EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2, placeholder: "未填")
-                }
+                MicroGroupEditor(values: $edit.moreMicros, excluding: Set(found))
             }
         } header: {
             Text(found.isEmpty ? "维生素、矿物质" : "维生素、矿物质（识别到 \(found.count) 项）")

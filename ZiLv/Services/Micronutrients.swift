@@ -1,11 +1,21 @@
 import Foundation
 
 /// 三大营养素之外的营养素（膳食纤维、钠、维生素、矿物质…）
+/// 顺序 = 存储顺序（Ingredient.extras、MicronutrientTable 的数组下标）：只能在末尾追加，不能插入或调换
 enum Micro: Int, CaseIterable, Identifiable {
     case fiber, sugar, saturatedFat, cholesterol, sodium, potassium, calcium, iron, magnesium, zinc,
          vitaminA, vitaminC, vitaminD, vitaminE, vitaminB12, folate
+    // 1.2 新增（旧记录的数组较短，新增项解码为 nil = 没有数据）
+    case thiamin, riboflavin, niacin, vitaminB6, pantothenicAcid, biotin, choline, vitaminK,
+         phosphorus, selenium, iodine, copper, manganese, chromium, molybdenum, fluoride, chloride
 
     var id: Int { rawValue }
+
+    enum Group {
+        case general, vitamin, mineral
+        var title: String { self == .vitamin ? "维生素" : (self == .mineral ? "矿物质" : "常见营养素") }
+        var members: [Micro] { self == .vitamin ? Micro.vitamins : (self == .mineral ? Micro.minerals : Micro.allCases.filter { $0.group == .general }) }
+    }
 
     var title: String {
         switch self {
@@ -25,14 +35,97 @@ enum Micro: Int, CaseIterable, Identifiable {
         case .vitaminE: return "维生素 E"
         case .vitaminB12: return "维生素 B12"
         case .folate: return "叶酸"
+        case .thiamin: return "维生素 B1"
+        case .riboflavin: return "维生素 B2"
+        case .niacin: return "烟酸"
+        case .vitaminB6: return "维生素 B6"
+        case .pantothenicAcid: return "泛酸"
+        case .biotin: return "生物素"
+        case .choline: return "胆碱"
+        case .vitaminK: return "维生素 K"
+        case .phosphorus: return "磷"
+        case .selenium: return "硒"
+        case .iodine: return "碘"
+        case .copper: return "铜"
+        case .manganese: return "锰"
+        case .chromium: return "铬"
+        case .molybdenum: return "钼"
+        case .fluoride: return "氟"
+        case .chloride: return "氯"
         }
     }
 
+    /// 别名（表单里显示在名称下面）
+    var alias: String? {
+        switch self {
+        case .thiamin: return "硫胺素"
+        case .riboflavin: return "核黄素"
+        case .niacin: return "尼克酸"
+        case .vitaminB6: return "吡哆醇"
+        case .vitaminB12: return "钴胺素"
+        case .vitaminK: return "叶绿醌"
+        default: return nil
+        }
+    }
+
+    /// 表单里的名称：带别名，如「维生素 B1（硫胺素）」
+    var formTitle: String { alias.map { "\(title)（\($0)）" } ?? title }
+
+    var englishName: String {
+        switch self {
+        case .fiber: return "Dietary fiber"
+        case .sugar: return "Sugars"
+        case .saturatedFat: return "Saturated fat"
+        case .cholesterol: return "Cholesterol"
+        case .sodium: return "Sodium"
+        case .potassium: return "Potassium"
+        case .calcium: return "Calcium"
+        case .iron: return "Iron"
+        case .magnesium: return "Magnesium"
+        case .zinc: return "Zinc"
+        case .vitaminA: return "Vitamin A"
+        case .vitaminC: return "Vitamin C"
+        case .vitaminD: return "Vitamin D"
+        case .vitaminE: return "Vitamin E"
+        case .vitaminB12: return "Vitamin B12"
+        case .folate: return "Folate"
+        case .thiamin: return "Thiamin (B1)"
+        case .riboflavin: return "Riboflavin (B2)"
+        case .niacin: return "Niacin"
+        case .vitaminB6: return "Vitamin B6"
+        case .pantothenicAcid: return "Pantothenic acid"
+        case .biotin: return "Biotin"
+        case .choline: return "Choline"
+        case .vitaminK: return "Vitamin K"
+        case .phosphorus: return "Phosphorus"
+        case .selenium: return "Selenium"
+        case .iodine: return "Iodine"
+        case .copper: return "Copper"
+        case .manganese: return "Manganese"
+        case .chromium: return "Chromium"
+        case .molybdenum: return "Molybdenum"
+        case .fluoride: return "Fluoride"
+        case .chloride: return "Chloride"
+        }
+    }
+
+    /// 单位（标签、成分表、参考摄入量都换算到这个单位）：
+    /// 维生素 A 按 μg 视黄醇活性当量（RAE），维生素 E 按 mg α-生育酚（当量），烟酸按 mg（烟酸当量 NE），叶酸按 μg 膳食叶酸当量（DFE）
     var unit: String {
         switch self {
         case .fiber, .sugar, .saturatedFat: return "g"
-        case .vitaminA, .vitaminD, .vitaminB12, .folate: return "μg"
+        case .vitaminA, .vitaminD, .vitaminB12, .folate, .biotin, .vitaminK,
+             .selenium, .iodine, .chromium, .molybdenum: return "μg"
         default: return "mg"
+        }
+    }
+
+    var group: Group {
+        switch self {
+        case .fiber, .sugar, .saturatedFat, .cholesterol, .sodium: return .general
+        case .vitaminA, .vitaminC, .vitaminD, .vitaminE, .vitaminB12, .folate, .thiamin, .riboflavin, .niacin,
+             .vitaminB6, .pantothenicAcid, .biotin, .choline, .vitaminK: return .vitamin
+        default: return .mineral
         }
     }
 
@@ -41,8 +134,8 @@ enum Micro: Int, CaseIterable, Identifiable {
 
     func format(_ v: Double) -> String {
         let a = abs(v)
-        if a >= 100 { return String(format: "%.0f", v) }
         if a >= 10 { return String(format: "%.0f", v) }
+        if a > 0 && a < 1 { return String(format: "%.2f", v) }
         return String(format: "%.1f", v)
     }
 
@@ -50,8 +143,17 @@ enum Micro: Int, CaseIterable, Identifiable {
     var key: String { String(describing: self) }
     /// 自建食物上有单独字段的几项（其余存在 microsData）
     static let dedicatedOnCustomFood: Set<Micro> = [.fiber, .sugar, .saturatedFat, .cholesterol, .sodium]
+
+    /// 维生素（显示顺序：脂溶性在前，B 族按编号）
+    static let vitamins: [Micro] = [.vitaminA, .vitaminD, .vitaminE, .vitaminK, .vitaminC, .thiamin, .riboflavin, .niacin,
+                                    .vitaminB6, .folate, .vitaminB12, .pantothenicAcid, .biotin, .choline]
+    /// 矿物质（常量元素在前，微量元素在后）
+    static let minerals: [Micro] = [.calcium, .phosphorus, .potassium, .magnesium, .chloride, .iron, .zinc, .selenium,
+                                    .iodine, .copper, .manganese, .fluoride, .chromium, .molybdenum]
     /// 自建食物表单「微量营养素」里另外列出的项（维生素、矿物质）
-    static let additional: [Micro] = allCases.filter { !dedicatedOnCustomFood.contains($0) }
+    static let additional: [Micro] = vitamins + minerals
+    /// 分析页的显示顺序：膳食纤维、糖、饱和脂肪、胆固醇、钠，然后维生素、矿物质
+    static let displayOrder: [Micro] = allCases.filter { $0.group == .general } + additional
 
     /// 首页 / 饮食页优先显示的几项
     static let highlights: [Micro] = [.fiber, .sodium, .calcium, .iron, .potassium, .vitaminC]
@@ -148,16 +250,28 @@ extension FoodEntry {
     }
 }
 
-/// 每日参考摄入量（成年人；中国居民膳食营养素参考摄入量 2023 / 美国 DRI）
+/// 每日参考摄入量（成年人）。
+/// 中国：《中国居民膳食营养素参考摄入量（2023 版）》（中国营养学会，人民卫生出版社 2023），RNI 或 AI；
+///       年龄段 18–29 / 30–49 / 50–64 / 65–74 / 75+。
+/// 美国：Dietary Reference Intakes（National Academies / IOM 1997–2011，钠钾 2019 更新），RDA 或 AI；
+///       年龄段 19–30 / 31–50 / 51–70 / >70。
+/// upper：可耐受最高摄入量（UL）。只列出针对全部膳食的 UL；只针对补充剂 / 强化剂的（维生素 A 预成型、维生素 E、
+///        烟酸、叶酸（合成叶酸）、镁（美国））不放进来，以免拿食物总量和它比较误报。
 enum MicroReference {
-    struct Target { let value: Double; let isLimit: Bool }
+    struct Target {
+        let value: Double
+        let isLimit: Bool
+        var upper: Double? = nil
+    }
 
     static func targets(sex: Sex, age: Int, kcal: Double, standard: NutritionStandard = .current) -> [Micro: Target] {
         let male = sex == .male
         let china = standard == .china
         var t: [Micro: Target] = [:]
-        func rec(_ m: Micro, _ v: Double) { t[m] = Target(value: v, isLimit: false) }
+        func rec(_ m: Micro, _ v: Double, ul: Double? = nil) { t[m] = Target(value: v, isLimit: false, upper: ul) }
         func lim(_ m: Micro, _ v: Double) { t[m] = Target(value: v, isLimit: true) }
+        /// 按性别取值
+        func mf(_ m: Double, _ f: Double) -> Double { male ? m : f }
         // 膳食纤维：中国 25–30 g；美国 14 g / 1000 千卡
         rec(.fiber, china ? 25 : max(21, (kcal * 14 / 1000).rounded()))
         // 糖：添加糖 < 10% 能量（两国一致；此处是总糖的粗略上限）
@@ -165,17 +279,71 @@ enum MicroReference {
         lim(.saturatedFat, (kcal * 0.10 / 9).rounded())
         lim(.cholesterol, 300)
         lim(.sodium, china ? 2000 : 2300)
-        rec(.potassium, china ? 2000 : (male ? 3400 : 2600))
-        rec(.calcium, china ? 800 : ((!male && age > 50) || age > 70 ? 1200 : 1000))
-        rec(.iron, china ? (male ? 12 : (age > 50 ? 10 : 18)) : (male || age > 50 ? 8 : 18))
-        rec(.magnesium, china ? 330 : (male ? (age > 30 ? 420 : 400) : (age > 30 ? 320 : 310)))
-        rec(.zinc, china ? (male ? 12 : 8.5) : (male ? 11 : 8))
-        rec(.vitaminA, china ? (male ? 770 : 660) : (male ? 900 : 700))
-        rec(.vitaminC, china ? 100 : (male ? 90 : 75))
-        rec(.vitaminD, china ? (age >= 65 ? 15 : 10) : (age > 70 ? 20 : 15))
-        rec(.vitaminE, china ? 14 : 15)
-        rec(.vitaminB12, 2.4)
-        rec(.folate, 400)
+        if china {
+            // 中国 DRIs 2023（RNI / AI；UL）。逐项与 WS/T 578.2–578.5 修订稿（2025，引用 DRIs 2023）及
+            // China CDC Weekly 2024/2025 补充表、2013 版现行标准（WS/T 578-2017/2018）核对；
+            // 磷、氯、铬、锰（分性别）、氟、铜（75+）、B6 的 UL（50+）只在修订稿中查到
+            let a50 = age >= 50, a65 = age >= 65, a75 = age >= 75
+            rec(.potassium, 2000)                                             // AI
+            rec(.calcium, 800, ul: 2000)
+            rec(.phosphorus, age < 30 ? 720 : (a65 ? 680 : 710), ul: a65 ? 3000 : 3500)
+            rec(.magnesium, age < 30 ? 330 : (a75 ? 300 : (a65 ? 310 : 320)))
+            rec(.chloride, a65 ? 2200 : 2300)                                 // AI
+            rec(.iron, male ? 12 : (a50 ? 10 : 18), ul: 42)                   // 女性 50+ 按已绝经（仍有月经为 18）
+            rec(.zinc, mf(12, 8.5), ul: 40)
+            rec(.selenium, 60, ul: 400)
+            rec(.iodine, 120, ul: 600)
+            rec(.copper, a75 ? 0.7 : 0.8, ul: 8)
+            rec(.manganese, mf(4.5, 4.0), ul: 11)                             // AI
+            rec(.fluoride, 1.5, ul: 3.5)                                      // AI
+            rec(.chromium, a50 ? mf(30, 25) : mf(35, 30))                     // AI
+            rec(.molybdenum, 25, ul: 900)
+            rec(.vitaminA, male ? (a75 ? 710 : (a65 ? 730 : (a50 ? 750 : 770))) : (a75 ? 600 : (a65 ? 640 : 660)))  // μg RAE；UL 3000 只针对预成型维生素 A
+            rec(.vitaminD, a65 ? 15 : 10, ul: 50)
+            rec(.vitaminE, 14)                                                // AI，mg α-TE；UL 700
+            rec(.vitaminK, 80)                                                // AI
+            rec(.vitaminC, 100, ul: 2000)
+            rec(.thiamin, mf(1.4, 1.2))
+            rec(.riboflavin, mf(1.4, 1.2))
+            rec(.niacin, mf(15, 12))                                          // mg NE；UL 35（烟酸）/ 310（烟酰胺）针对补充剂
+            rec(.vitaminB6, a50 ? 1.6 : 1.4, ul: a50 ? 55 : 60)
+            rec(.folate, 400)                                                 // μg DFE；UL 1000 只针对合成叶酸
+            rec(.vitaminB12, 2.4)
+            rec(.pantothenicAcid, 5)                                          // AI
+            rec(.biotin, 40)                                                  // AI
+            rec(.choline, mf(450, 380), ul: 3000)                             // AI
+        } else {
+            // 美国 DRI（RDA / AI；UL 见 National Academies DRI Summary Tables、Health Canada DRI 表，两处一致）
+            let over50 = age > 50, over70 = age > 70
+            rec(.potassium, mf(3400, 2600))                                   // AI，2019 更新
+            rec(.calcium, (!male && over50) || over70 ? 1200 : 1000, ul: over50 ? 2000 : 2500)
+            rec(.phosphorus, 700, ul: over70 ? 3000 : 4000)
+            rec(.magnesium, male ? (age > 30 ? 420 : 400) : (age > 30 ? 320 : 310))   // UL 350 只针对补充剂
+            rec(.chloride, over70 ? 1800 : (over50 ? 2000 : 2300), ul: 3600)  // AI
+            rec(.iron, male || over50 ? 8 : 18, ul: 45)
+            rec(.zinc, mf(11, 8), ul: 40)
+            rec(.selenium, 55, ul: 400)
+            rec(.iodine, 150, ul: 1100)
+            rec(.copper, 0.9, ul: 10)
+            rec(.manganese, mf(2.3, 1.8), ul: 11)                             // AI
+            rec(.fluoride, mf(4, 3), ul: 10)                                  // AI
+            rec(.chromium, male ? (over50 ? 30 : 35) : (over50 ? 20 : 25))     // AI，无 UL
+            rec(.molybdenum, 45, ul: 2000)
+            rec(.vitaminA, mf(900, 700))                                      // μg RAE；UL 3000 只针对预成型维生素 A
+            rec(.vitaminD, over70 ? 20 : 15, ul: 100)
+            rec(.vitaminE, 15)                                                // UL 1000 只针对补充剂
+            rec(.vitaminK, mf(120, 90))                                       // AI
+            rec(.vitaminC, mf(90, 75), ul: 2000)
+            rec(.thiamin, mf(1.2, 1.1))
+            rec(.riboflavin, mf(1.3, 1.1))
+            rec(.niacin, mf(16, 14))                                          // mg NE；UL 35 只针对补充剂 / 强化剂
+            rec(.vitaminB6, over50 ? mf(1.7, 1.5) : 1.3, ul: 100)
+            rec(.folate, 400)                                                 // μg DFE；UL 1000 只针对合成叶酸
+            rec(.vitaminB12, 2.4)
+            rec(.pantothenicAcid, 5)                                          // AI
+            rec(.biotin, 30)                                                  // AI
+            rec(.choline, mf(550, 425), ul: 3500)                             // AI
+        }
         return t
     }
 

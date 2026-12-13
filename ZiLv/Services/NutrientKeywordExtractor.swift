@@ -9,8 +9,10 @@ import Foundation
 enum NutrientKeywordExtractor {
     enum Key: String, CaseIterable {
         case energy, protein, fat, saturatedFat, transFat, cholesterol, carbs, sugar, addedSugar, fiber, sodium
-        /// 维生素、矿物质（App 里有对应项的；B1、B2、烟酸、磷等没有对应项，按 .other 只截断）
+        /// 维生素、矿物质（都对应 Micro 里的一项）
         case potassium, calcium, iron, magnesium, zinc, vitaminA, vitaminC, vitaminD, vitaminE, vitaminB12, folate
+        case thiamin, riboflavin, niacin, vitaminB6, pantothenicAcid, biotin, choline, vitaminK
+        case phosphorus, selenium, iodine, copper, manganese, chromium, molybdenum, fluoride, chloride
         /// 不用的营养素（钙、维生素……）：只用来截断上一个关键词的取值范围
         case other
         /// 表头（营养素参考值、NRV、%DV）：不对应任何数值
@@ -30,6 +32,23 @@ enum NutrientKeywordExtractor {
             case .vitaminE: return .vitaminE
             case .vitaminB12: return .vitaminB12
             case .folate: return .folate
+            case .thiamin: return .thiamin
+            case .riboflavin: return .riboflavin
+            case .niacin: return .niacin
+            case .vitaminB6: return .vitaminB6
+            case .pantothenicAcid: return .pantothenicAcid
+            case .biotin: return .biotin
+            case .choline: return .choline
+            case .vitaminK: return .vitaminK
+            case .phosphorus: return .phosphorus
+            case .selenium: return .selenium
+            case .iodine: return .iodine
+            case .copper: return .copper
+            case .manganese: return .manganese
+            case .chromium: return .chromium
+            case .molybdenum: return .molybdenum
+            case .fluoride: return .fluoride
+            case .chloride: return .chloride
             default: return nil
             }
         }
@@ -70,23 +89,36 @@ enum NutrientKeywordExtractor {
         ("膳食[纤纖][维維]", .fiber), ("dietary\\s*fib(?:er|re)", .fiber), ("\\bfib(?:er|re)\\b", .fiber),
         ("糖醇", .other), ("乳糖", .sugar), ("total\\s*sugars?", .sugar), ("sugars?", .sugar), ("糖", .sugar),
         ("[钠鈉]", .sodium), ("sodium", .sodium),
+        // 配料里的盐类（氯化钠、磷酸氢钙、磷脂…）不是营养素
+        ("[氯][化]\\s*[钠鈉钾鉀镁鎂钙鈣]", .other), ("磷[脂酸]", .other),
         ("[钙鈣]", .calcium), ("[铁鐵]", .iron), ("[锌鋅]", .zinc), ("[钾鉀]", .potassium), ("[镁鎂]", .magnesium),
-        ("磷", .other), ("硒", .other), ("碘", .other), ("[铜銅]", .other), ("[锰錳]", .other), ("[铬鉻]", .other), ("[钼鉬]", .other), ("氟", .other),
-        // 维生素：具体的在前，其余（B1、B2、B6、K…）按 .other 截断
+        ("磷", .phosphorus), ("硒", .selenium), ("碘", .iodine), ("[铜銅]", .copper), ("[锰錳]", .manganese),
+        ("[铬鉻]", .chromium), ("[钼鉬]", .molybdenum), ("氟", .fluoride), ("氯", .chloride),
+        // 维生素：具体的在前（B12 在 B1 前），其余按 .other 截断
         ("[维維]生素\\s*a(?![a-z0-9])", .vitaminA), ("[维維]生素\\s*c(?![a-z0-9])", .vitaminC),
         ("[维維]生素\\s*d\\s*3?(?![a-z0-9])", .vitaminD), ("[维維]生素\\s*e(?![a-z0-9])", .vitaminE),
         ("[维維]生素\\s*b\\s*12(?![0-9])", .vitaminB12), ("[叶葉]酸", .folate),
-        ("硫胺素", .other), ("核[黄黃]素", .other), ("[烟煙]酸", .other), ("尼克酸", .other), ("泛酸", .other), ("生物素", .other), ("胆碱|膽鹼", .other),
+        ("[维維]生素\\s*b\\s*1(?![0-9])", .thiamin), ("[维維]生素\\s*b\\s*2(?![0-9])", .riboflavin),
+        ("[维維]生素\\s*b\\s*3(?![0-9])", .niacin), ("[维維]生素\\s*b\\s*5(?![0-9])", .pantothenicAcid),
+        ("[维維]生素\\s*b\\s*6(?![0-9])", .vitaminB6), ("[维維]生素\\s*b\\s*7(?![0-9])", .biotin),
+        ("[维維]生素\\s*k\\s*[12]?(?![a-z0-9])", .vitaminK),
+        ("硫胺素", .thiamin), ("核[黄黃]素", .riboflavin), ("[烟煙]酸", .niacin), ("尼克酸", .niacin), ("[烟煙][酰醯]胺", .niacin),
+        ("泛酸", .pantothenicAcid), ("生物素", .biotin), ("胆碱|膽鹼", .choline),
         ("[维維]生素\\s*[a-z0-9]*", .other), ("[每日参參考值]{4,}", .header),
         ("vitamin\\s*a(?![a-z0-9])", .vitaminA), ("vitamin\\s*c(?![a-z0-9])", .vitaminC),
         ("vitamin\\s*d\\s*3?(?![a-z0-9])", .vitaminD), ("vitamin\\s*e(?![a-z0-9])", .vitaminE),
         ("vitamin\\s*b\\s*-?\\s*12(?![0-9])", .vitaminB12),
+        ("vitamin\\s*b\\s*-?\\s*1(?![0-9])", .thiamin), ("vitamin\\s*b\\s*-?\\s*2(?![0-9])", .riboflavin),
+        ("vitamin\\s*b\\s*-?\\s*3(?![0-9])", .niacin), ("vitamin\\s*b\\s*-?\\s*5(?![0-9])", .pantothenicAcid),
+        ("vitamin\\s*b\\s*-?\\s*6(?![0-9])", .vitaminB6), ("vitamin\\s*b\\s*-?\\s*7(?![0-9])", .biotin),
+        ("vitamin\\s*k\\s*[12]?(?![a-z0-9])", .vitaminK),
         ("folic\\s*acid", .other), ("folate", .folate),
         ("vitamin\\s*[a-z0-9]*", .other),
         ("calcium", .calcium), ("\\biron\\b", .iron), ("potassium", .potassium), ("magnesium", .magnesium), ("\\bzinc\\b", .zinc),
-        ("thiamine?", .other), ("riboflavin", .other), ("niacin", .other), ("biotin", .other), ("pantothenic\\s*acid", .other),
-        ("phosphorus", .other), ("iodine", .other), ("selenium", .other), ("copper", .other), ("manganese", .other),
-        ("chromium", .other), ("molybdenum", .other), ("chloride", .other), ("choline", .other),
+        ("thiamine?", .thiamin), ("riboflavin", .riboflavin), ("niacin(?:amide)?", .niacin), ("nicotinamide", .niacin),
+        ("biotin", .biotin), ("pantothenic\\s*acid", .pantothenicAcid), ("pyridoxine", .vitaminB6),
+        ("phosphorus", .phosphorus), ("iodine", .iodine), ("selenium", .selenium), ("copper", .copper), ("manganese", .manganese),
+        ("chromium", .chromium), ("molybdenum", .molybdenum), ("chloride", .chloride), ("fluoride", .fluoride), ("choline", .choline),
         ("净含量", .other), ("规格", .other), ("配料表?", .other), ("原料", .other), ("保质期", .other), ("贮存", .other),
         ("net\\s*(?:wt|weight|contents?)", .other), ("ingredients?", .other),
         ("营养素参考值", .header), ("nrv", .header), ("daily\\s*value", .header),

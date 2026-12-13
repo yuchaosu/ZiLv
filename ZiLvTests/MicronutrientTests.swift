@@ -47,7 +47,7 @@ final class MicronutrientTests: XCTestCase {
         let parts = key.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         let i = Ingredient(name: parts[0], variant: parts[1], amount: 200, unit: "g", unitGrams: 100,
                            per100: Per100(kcal: 1, protein: 0, carbs: 0, fat: 0), source: .database)
-        XCTAssertEqual(i.micros[.sodium]!, row[Micro.sodium.rawValue] * 2, accuracy: 0.001)
+        XCTAssertEqual(i.micros[.sodium]!, row[Micro.sodium.rawValue]! * 2, accuracy: 0.001)
     }
 
     func testEveryDatabaseVariantHasMicronutrients() throws {
@@ -59,7 +59,9 @@ final class MicronutrientTests: XCTestCase {
         XCTAssertTrue(missing.isEmpty, "缺少：\(missing)")
         for (k, row) in MicronutrientTable.per100 {
             XCTAssertEqual(row.count, Micro.allCases.count, k)
-            XCTAssertTrue(row.allSatisfy { $0 >= 0 && $0.isFinite }, k)
+            XCTAssertTrue(row.allSatisfy { $0.map { $0 >= 0 && $0.isFinite } ?? true }, k)
+            // 原有 16 项（成分表 / USDA 都有）每个食物都有数据
+            XCTAssertTrue(row.prefix(16).allSatisfy { $0 != nil }, k)
         }
     }
 
