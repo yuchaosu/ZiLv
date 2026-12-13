@@ -351,9 +351,20 @@ struct PlanWeightRow: View {
     @Binding var weightKg: Double?
     let name: String
 
+    /// 当前显示单位；切换时记成这个动作的单位（和训练中切 kg / lb 是同一个设置），重量本身按公斤存，不变
+    @State private var unit: WeightUnit = .kg
+    @State private var loaded = false
+
     var body: some View {
-        let unit = WeightUnit.forExercise(name)
         let group = WeightEquipmentGroup.of(ExerciseLibrary.named(name)?.equipment.rawValue)
+        Picker("重量单位", selection: Binding(get: { unit }, set: { u in
+            unit = u
+            WeightUnit.setExerciseOverride(u, for: ExerciseLibrary.canonicalName(name))
+        })) {
+            ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .onAppear { if !loaded { unit = WeightUnit.forExercise(name); loaded = true } }
         Stepper {
             LabeledContent("重量（\(unit.symbol)）") {
                 TextField("可不填", value: Binding<Double?>(
