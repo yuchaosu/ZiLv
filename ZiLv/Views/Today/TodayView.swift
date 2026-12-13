@@ -196,8 +196,9 @@ struct TodayView: View {
                 .padding(.bottom)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("紫律")
-            .navigationBarTitleDisplayMode(.inline)
+            // 首页不显示标题（返回按钮里仍叫「首页」）
+            .navigationTitle("首页")
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable { await health.refreshToday() }
             .task { VLCDPlan.autoExitIfNeeded(profile) }
         }
