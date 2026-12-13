@@ -50,6 +50,7 @@ final class AppResetTests: XCTestCase {
                          mode: .oneWay, source: .planned),
             BodyMeasurement(),
             ExerciseGroup(name: "胸"),
+            BuiltInFoodPhoto(key: "鸡蛋", photoData: Data([1, 2, 3])),
         ]
         objects.forEach { c.insert($0) }
         try? c.save()

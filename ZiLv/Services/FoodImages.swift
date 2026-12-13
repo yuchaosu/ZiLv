@@ -89,11 +89,16 @@ enum FoodImages {
     ]
 }
 
-/// 食物缩略图：内置开放许可配图（快餐菜品按菜名匹配通用配图），没有时显示占位图标
+/// 食物缩略图：用户设的图片（自建食物 / 内置食物换的图）优先，其次内置开放许可配图（快餐菜品按菜名匹配通用配图），没有时显示占位图标
 struct FoodThumbnail: View {
     var foodName: String = ""
     var dishName: String? = nil
     var category: String = ""
+    /// 记录 / 食材的状态和来源：来自自建食物时用那条的图片，来自内置库时用内置食物换的图
+    var variant: String = ""
+    var source: IngredientSource? = nil
+    /// 直接给出的图片（自建食物列表行）；nil 时按名称查找
+    var photo: Data? = nil
     var size: CGFloat = 40
 
     var body: some View {
@@ -111,7 +116,10 @@ struct FoodThumbnail: View {
     }
 
     private var localImage: UIImage? {
+        if let photo, let img = FoodPhotoCache.image(photo) { return img }
         if let dishName { return FoodImages.genericImage(forDish: dishName, category: category) }
+        if let d = FoodPhotoIndex.shared.photo(name: foodName, variant: variant, source: source),
+           let img = FoodPhotoCache.image(d) { return img }
         return FoodImages.image(forFood: foodName)
     }
 }

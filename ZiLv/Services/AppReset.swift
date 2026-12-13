@@ -13,6 +13,7 @@ enum AppSchema {
         UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
         CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
         BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self,
+        BuiltInFoodPhoto.self,
     ]
     static var schema: Schema { Schema(models) }
 }
@@ -175,6 +176,7 @@ enum AppReset {
 
         // 6. 内存里的状态
         CoachStore.shared.resetAll()
+        FoodPhotoIndex.shared.clear()
         TutorialCenter.shared.resetForAppReset()
         WidgetCenter.shared.reloadAllTimelines()
         log.info("初始化完成，删除文件 \(removed)")

@@ -9,6 +9,7 @@ struct StorageManagementView: View {
     @State private var selection = Set<String>()
     @State private var confirmMaps = false
     @State private var editMode: EditMode = .inactive
+    @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt == nil }) private var activeSessions: [WorkoutSession]
 
     private static let browseID = "__browse__"
@@ -17,7 +18,8 @@ struct StorageManagementView: View {
         List(selection: $selection) {
             Section {
                 if let usage {
-                    LabeledContent("记录数据（含我的食物、配料表）", value: usage.database.byteText)
+                    LabeledContent("记录数据（含我的食物、配料表）", value: usage.records.byteText)
+                    LabeledContent("食物图片", value: usage.foodPhotos.byteText)
                     LabeledContent("体态照片", value: usage.bodyPhotos.byteText)
                     LabeledContent("轨迹分析视频", value: usage.barPathVideos.byteText)
                     LabeledContent("地图缓存", value: usage.maps.byteText)
@@ -30,7 +32,7 @@ struct StorageManagementView: View {
             } header: {
                 Text("占用空间")
             } footer: {
-                Text("记录数据、体态照片和轨迹分析视频是你自己的数据，只能在对应记录里删除；缓存可以随时清理，需要时会重新下载。")
+                Text("记录数据、食物图片、体态照片和轨迹分析视频是你自己的数据，只能在对应记录里删除（食物图片在食材 / 成品的编辑页）；缓存可以随时清理，需要时会重新下载。")
             }
             .selectionDisabled()
 
@@ -128,8 +130,10 @@ struct StorageManagementView: View {
         packs = MapTileStore.shared.packs
         browse = MapTileStore.shared.browseCacheBytes()
         let mapBytes = packs.reduce(0) { $0 + $1.bytes } + browse.bytes
+        let photoBytes = StorageUsage.foodPhotoBytes(context)
         Task {
-            let u = await Task.detached(priority: .utility) { StorageUsage.measure(maps: mapBytes) }.value
+            var u = await Task.detached(priority: .utility) { StorageUsage.measure(maps: mapBytes) }.value
+            u.foodPhotos = photoBytes
             usage = u
         }
     }
@@ -150,7 +154,19 @@ struct StorageUsage: Sendable {
     var bodyPhotos = 0
     var barPathVideos = 0
     var maps = 0
+    /// 食物图片（存在数据库里或数据库旁的外部文件里，已算在 database 中）
+    var foodPhotos = 0
     var total: Int { database + bodyPhotos + barPathVideos + maps }
+    /// 除食物图片以外的记录数据
+    var records: Int { max(0, database - foodPhotos) }
+
+    /// 自建食物和内置食物换的图片一共多大
+    @MainActor
+    static func foodPhotoBytes(_ context: ModelContext) -> Int {
+        let foods = (try? context.fetch(FetchDescriptor<CustomFood>())) ?? []
+        let builtIns = BuiltInFoodPhoto.inSchema(context) ? ((try? context.fetch(FetchDescriptor<BuiltInFoodPhoto>())) ?? []) : []
+        return foods.reduce(0) { $0 + ($1.photoData?.count ?? 0) } + builtIns.reduce(0) { $0 + ($1.photoData?.count ?? 0) }
+    }
 
     static func measure(maps: Int) -> StorageUsage {
         let support = URL.applicationSupportDirectory
@@ -159,6 +175,7 @@ struct StorageUsage: Sendable {
         let db = ((try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
             .filter { $0.lastPathComponent.hasPrefix("default.store") }
             .reduce(0) { $0 + size(of: $1) }
+            + directorySize(BackupService.externalDataDir(for: BackupService.defaultStore))
         return StorageUsage(database: db,
                             bodyPhotos: directorySize(BodyMeasurement.photoDir),
                             barPathVideos: directorySize(BarPathStorage.directory),

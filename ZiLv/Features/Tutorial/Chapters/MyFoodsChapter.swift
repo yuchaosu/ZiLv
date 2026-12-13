@@ -35,7 +35,7 @@ extension TourDemo {
     /// 引导示例数据的内存数据库（示例食物、示例菜谱），从不写入真实数据
     @MainActor static let store: ModelContainer = {
         do {
-            return try ModelContainer(for: CustomFood.self, Recipe.self, RecipeBatch.self, FoodEntry.self,
+            return try ModelContainer(for: CustomFood.self, Recipe.self, RecipeBatch.self, FoodEntry.self, BuiltInFoodPhoto.self,
                                       configurations: ModelConfiguration("tourDemo", isStoredInMemoryOnly: true))
         } catch { fatalError("示例数据库：\(error)") }
     }()

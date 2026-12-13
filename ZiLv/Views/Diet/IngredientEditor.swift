@@ -53,7 +53,7 @@ struct IngredientRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                FoodThumbnail(foodName: item.name, size: 32)
+                FoodThumbnail(foodName: item.name, variant: item.variant, source: item.source, size: 32)
                 Text(item.name).font(.body)
                 if let food, food.hasVariants {
                     Menu {
@@ -232,7 +232,7 @@ struct FoodPickerView: View {
     /// 液体的热量按每 100 mL（或每 8 fl oz，按设置）显示（= 每 100 g × 密度 × 体积）
     private func row(_ name: String, detail: String, kcal: Double, liquidDensity: Double? = nil, builtInTag: Bool = false) -> some View {
         HStack {
-            FoodThumbnail(foodName: name, size: 40)
+            FoodThumbnail(foodName: name, source: .database, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(name).foregroundStyle(.primary)

@@ -41,6 +41,8 @@ struct ZiLvApp: App {
                     // 动作库归类调整后，旧训练 / 计划里的（动作, 变体）改成新写法（只执行一次）
                     ExerciseRenames.migrateIfNeeded(container.mainContext)
                     WatchSync.shared.activate(container: container)
+                    // 食物图片：记录 / 食材行按名称查找用户设的图片
+                    FoodPhotoIndex.shared.attach(container)
                     PhoneSessionBridge.shared.container = container
                     #if DEBUG
                     if UserDefaults.standard.bool(forKey: "watchLiveDemo") { WatchSync.shared.injectLiveDemo() }

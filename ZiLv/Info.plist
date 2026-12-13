@@ -44,7 +44,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>拍摄食物、营养成分表、条码，或录制训练视频分析动作轨迹。</string>
+	<string>拍摄食物照片（识别饮食或作为食材、成品的图片）、营养成分表、条码，或录制训练视频分析动作轨迹。</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>读取步数、活动能量、心率、体重、身高、体能训练（含户外路线）和经期数据，用于计算每日热量收支、实时记录训练和预测生理周期。</string>
 	<key>NSHealthUpdateUsageDescription</key>
@@ -60,7 +60,7 @@
 	<key>NSMotionUsageDescription</key>
 	<string>用气压计测量户外运动中的海拔变化和累计爬升；录制轨迹分析视频时用陀螺仪 / 加速度计显示水平仪。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>从相册选择食物、营养成分表照片或训练视频。</string>
+	<string>从相册选择食物照片（识别饮食或作为食材、成品的图片）、营养成分表照片或训练视频。</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

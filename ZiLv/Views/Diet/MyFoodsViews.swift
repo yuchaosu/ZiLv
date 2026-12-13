@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import VisionKit
+import PhotosUI
 
 // MARK: - 自建食物的编辑草稿（复用扫描页的 LabelEdit：数值按"标签上印的"基准，保存时换算每 100 g）
 
@@ -159,7 +160,15 @@ struct CustomFoodFormView: View {
     /// 打开时的内容：和它比有没有改动（有改动时下滑不能关、点取消要确认）
     @State private var initial: LabelEdit?
     @State private var initialKind = FoodKind.ingredient
-    private var hasChanges: Bool { loaded && (initial != edit || initialKind != currentKind) }
+    /// 食物图片（已缩小、去元数据）；photoChanged = 这次打开后换过 / 删过
+    @State private var photo: Data?
+    @State private var photoChanged = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var cameraImage: UIImage?
+    @State private var showCamera = false
+    @State private var processingPhoto = false
+    private var nutritionChanged: Bool { loaded && (initial != edit || initialKind != currentKind) }
+    private var hasChanges: Bool { nutritionChanged || photoChanged }
 
     static let variantChips = ["生", "熟", "水煮", "蒸", "炒", "煎", "烤", "干"]
     static let commonUnitChips = ["个", "片", "根", "勺", "碗", "杯"]
@@ -193,6 +202,7 @@ struct CustomFoodFormView: View {
                         Text("这是你的一份副本，内置那条原样保留；搜索和选择时两条都会出现（「自定义」「内置」标签）。不需要了删掉这份副本即可。")
                     }
                 }
+                photoSection
                 Section {
                     Picker("种类", selection: kindBinding) {
                         ForEach(FoodKind.allCases) { Text($0.title).tag($0) }
@@ -251,6 +261,20 @@ struct CustomFoodFormView: View {
                     BarcodeScanSheet { code in scanned(code) }
                 }
             }
+            .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $cameraImage).ignoresSafeArea() }
+            .onChange(of: cameraImage) { _, img in
+                guard let img else { return }
+                cameraImage = nil
+                processPhoto { FoodPhotoProcessor.process(img) }
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                photoItem = nil
+                processPhoto {
+                    guard let raw = try? await item.loadTransferable(type: Data.self) else { return nil }
+                    return FoodPhotoProcessor.process(data: raw)
+                }
+            }
             .usableAsIngredientAlert(isPresented: $askUsable) { usable in
                 edit.usableAsIngredient = usable
                 save()
@@ -272,6 +296,71 @@ struct CustomFoodFormView: View {
     }
 
     private var canSave: Bool { edit.canSave && (currentKind == .product || !edit.perServing) }
+
+    // MARK: 图片
+
+    /// 内置食物换图（没改营养时只存图片，不复制）
+    private var builtInPhotoKey: String? { builtIn?.name }
+
+    private var photoSection: some View {
+        Section {
+            HStack(spacing: 14) {
+                Group {
+                    if let photo, let img = FoodPhotoCache.image(photo) {
+                        Image(uiImage: img).resizable().scaledToFill()
+                            .frame(width: 72, height: 72).clipShape(RoundedRectangle(cornerRadius: 14))
+                    } else {
+                        // 没设图片：内置配图（按名称）或默认图标
+                        FoodThumbnail(foodName: builtIn?.name ?? edit.name, size: 72)
+                    }
+                }
+                .overlay { if processingPhoto { ProgressView() } }
+                .accessibilityIdentifier("foodForm.photo")
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button { dismissKeyboard(); showCamera = true } label: {
+                                Label(photo == nil ? "拍照" : "重拍", systemImage: "camera")
+                            }
+                        }
+                        PhotosPicker(selection: $photoItem, matching: .images) {
+                            Label(photo == nil ? "从相册选" : "更换", systemImage: "photo.on.rectangle")
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    if photo != nil {
+                        Button(role: .destructive) { setPhoto(nil) } label: {
+                            Label(builtIn != nil ? "恢复默认图片" : "删除图片", systemImage: builtIn != nil ? "arrow.uturn.backward" : "trash")
+                        }
+                        .buttonStyle(.borderless).font(.subheadline)
+                    }
+                }
+                .disabled(processingPhoto)
+            }
+            .tourAnchor("foodForm.photo")
+        } header: {
+            Text("图片")
+        } footer: {
+            Text(builtIn != nil
+                 ? "只换图片不会复制成自定义食材，内置数据不变；改了营养才存成一份副本（带上这张图片）。只保存一张小图（长边 400 像素），不含拍摄位置等信息。"
+                 : "列表和记录里显示这张图片。只保存一张小图（长边 400 像素），不含拍摄位置等信息。")
+        }
+    }
+
+    private func setPhoto(_ data: Data?) {
+        photo = data
+        photoChanged = true
+    }
+
+    /// 缩小、转正、去元数据放到后台做
+    private func processPhoto(_ work: @escaping @Sendable () async -> Data?) {
+        processingPhoto = true
+        Task {
+            let data = await Task.detached(priority: .userInitiated) { await work() }.value
+            processingPhoto = false
+            if let data { setPhoto(data) }
+        }
+    }
 
     // MARK: 食材
 
@@ -601,8 +690,10 @@ struct CustomFoodFormView: View {
             currentKind = .ingredient
             edit = LabelEdit(builtIn: f, variant: v)
             showMore = true
+            photo = BuiltInFoodPhoto.find(f.name, in: context)?.photoData
         } else if let e = existing {
             edit = LabelEdit(food: e)
+            photo = e.photoData
             currentKind = e.kind
             // 有数据时展开（成品的钠、纤维等已在营养成分里，只看维生素 / 矿物质 / GI）
             showMore = (e.kind == .ingredient && [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 })
@@ -627,16 +718,29 @@ struct CustomFoodFormView: View {
     private func save() {
         // 使用指南进行中只演示，不保存
         guard !TutorialCenter.isActive else { return }
+        // 内置食物：图片存成这条内置的自选图片；只换了图片时不复制
+        if existing == nil, let key = builtInPhotoKey {
+            if photoChanged { BuiltInFoodPhoto.set(photo, for: key, in: context) }
+            guard BuiltInFoodPhoto.createsCopy(nutritionChanged: nutritionChanged, photoChanged: photoChanged) else {
+                dismiss()
+                return
+            }
+        }
         edit.prepare(for: currentKind)
         let food: CustomFood
         if let e = existing {
             food = e
             edit.apply(to: e, kind: currentKind)
+            if photoChanged { e.photoData = photo }
         } else {
             food = edit.makeFood(kind: currentKind, source: prefill?.source ?? .custom)
+            // 复制内置食物时带上它的图片（自选的；没换过就没有，仍按名称显示内置配图）
+            food.photoData = photo
             if let f = builtIn { food.basedOnBuiltInKey = CustomFood.builtInKey(f.name, builtInVariant) }
             context.insert(food)
         }
+        try? context.save()
+        FoodPhotoIndex.shared.reload(context)
         onSave(food)
         dismiss()
     }
@@ -673,7 +777,7 @@ struct CustomFoodRow: View {
 
     var body: some View {
         HStack {
-            FoodThumbnail(foodName: food.name, size: 40)
+            FoodThumbnail(foodName: food.name, variant: food.variant, source: food.source, photo: food.photoData, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(food.displayName).foregroundStyle(.primary)
@@ -857,7 +961,7 @@ extension View {
 struct MyFoodsDebugScreen: View {
     let screen: String
     @State private var container: ModelContainer = {
-        let c = try! ModelContainer(for: CustomFood.self, UserProfile.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let c = try! ModelContainer(for: CustomFood.self, UserProfile.self, BuiltInFoodPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let ctx = c.mainContext
         let egg = CustomFood(name: "土鸡蛋", variant: "水煮", per100: Per100(kcal: 151, protein: 12.8, carbs: 1.3, fat: 10.5))
         egg.kind = .ingredient; egg.fiber = 0; egg.sodiumMg = 131
@@ -882,6 +986,12 @@ struct MyFoodsDebugScreen: View {
         soy.kind = .ingredient; soy.isLiquid = true; soy.density = 1.15
         soy.commonUnits = [FoodUnit(name: "勺", grams: 15 * 1.15), FoodUnit(name: "茶匙", grams: 5 * 1.15), FoodUnit(name: "碗", grams: 200 * 1.15)]
         [egg, oil, bar, tomato, milk, copy, soy].forEach(ctx.insert)
+        // -debugFoodPhoto YES：示例图片（程序画的，不是真实照片）
+        if UserDefaults.standard.bool(forKey: "debugFoodPhoto") {
+            egg.photoData = FoodPhotoProcessor.process(Self.demoImage(.systemOrange))
+            bar.photoData = FoodPhotoProcessor.process(Self.demoImage(.systemBrown))
+            ctx.insert(BuiltInFoodPhoto(key: "鸡蛋", photoData: FoodPhotoProcessor.process(Self.demoImage(.systemTeal))))
+        }
         return c
     }()
 
@@ -903,6 +1013,15 @@ struct MyFoodsDebugScreen: View {
             }
         }
         .modelContainer(container)
+    }
+
+    /// 示例图片：彩色底 + 盘子 + 蛋黄（1200×900，处理后长边 400）
+    static func demoImage(_ color: UIColor) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 900), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).image { ctx in
+            color.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 900))
+            UIColor.white.setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 250, y: 100, width: 700, height: 700))
+            UIColor.systemYellow.setFill(); ctx.cgContext.fillEllipse(in: CGRect(x: 480, y: 330, width: 240, height: 240))
+        }
     }
 
     private func fetch(_ name: String) -> CustomFood? {

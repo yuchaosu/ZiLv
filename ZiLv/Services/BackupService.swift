@@ -1,12 +1,18 @@
 import Foundation
 import SwiftData
 
-/// 备份与恢复：把数据库文件、体态照片和设置打包成一个 .zip（标准 ZIP，不压缩）。
+/// 备份与恢复：把数据库文件（含较大字段的外部文件，如食物图片）、体态照片和设置打包成一个 .zip（标准 ZIP，不压缩）。
 /// 恢复在下次启动、打开数据库之前进行，保证完整一致。Key（钥匙串）不在备份里。
 enum BackupService {
     static let marker = "zilv-backup.json"
     static var pendingDir: URL { URL.applicationSupportDirectory.appending(path: "PendingRestore", directoryHint: .isDirectory) }
     static var defaultStore: URL { URL.applicationSupportDirectory.appending(path: "default.store") }
+
+    /// SwiftData 把较大的字段（@Attribute(.externalStorage)，如食物图片）存在数据库旁边的这个目录里
+    static func externalDataDir(for store: URL) -> URL {
+        store.deletingLastPathComponent()
+            .appending(path: ".\(store.deletingPathExtension().lastPathComponent)_SUPPORT/_EXTERNAL_DATA", directoryHint: .isDirectory)
+    }
 
     struct Info: Codable { var app = "紫律"; var version = 1; var createdAt: Date; var files: [String] }
 
@@ -23,6 +29,9 @@ enum BackupService {
             if let d = try? Data(contentsOf: u) { entries.append(("store/" + u.lastPathComponent, d)) }
         }
         guard entries.contains(where: { $0.0 == "store/" + store.lastPathComponent }) else { throw CocoaError(.fileNoSuchFile) }
+        for f in (try? FileManager.default.contentsOfDirectory(at: externalDataDir(for: store), includingPropertiesForKeys: nil)) ?? [] {
+            if let d = try? Data(contentsOf: f) { entries.append(("store-ext/" + f.lastPathComponent, d)) }
+        }
         let photos = BodyMeasurement.photoDir
         for f in (try? FileManager.default.contentsOfDirectory(at: photos, includingPropertiesForKeys: nil)) ?? [] {
             if let d = try? Data(contentsOf: f) { entries.append(("photos/" + f.lastPathComponent, d)) }
@@ -81,6 +90,14 @@ enum BackupService {
             for f in files {
                 let suffix = f.lastPathComponent.hasSuffix("-wal") ? "-wal" : f.lastPathComponent.hasSuffix("-shm") ? "-shm" : ""
                 try? fm.copyItem(at: f, to: URL(fileURLWithPath: store.path + suffix))
+            }
+            // 外部字段文件跟着数据库一起换（备份里没有就清空，旧库的不再被引用）
+            let ext = externalDataDir(for: store)
+            try? fm.removeItem(at: ext)
+            if let extFiles = try? fm.contentsOfDirectory(at: pendingDir.appending(path: "store-ext"), includingPropertiesForKeys: nil),
+               !extFiles.isEmpty {
+                try? fm.createDirectory(at: ext, withIntermediateDirectories: true)
+                for f in extFiles { try? fm.copyItem(at: f, to: ext.appending(path: f.lastPathComponent)) }
             }
         }
         let photos = pendingDir.appending(path: "photos")

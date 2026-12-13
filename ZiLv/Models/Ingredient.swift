@@ -182,6 +182,8 @@ final class CustomFood {
     var giReference: String = ""
     /// 包装上的配料表原文（拍照识别 / 粘贴 / 条码数据库补充）；nil = 没有。分析结果每次现算，不存
     var ingredientsText: String? = nil
+    /// 食物图片（长边 400 px 的 HEIC / JPEG，已去掉拍摄位置等元数据）；nil = 没设，显示内置配图或默认图标
+    @Attribute(.externalStorage) var photoData: Data? = nil
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,

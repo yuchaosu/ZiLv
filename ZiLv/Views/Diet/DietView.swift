@@ -199,9 +199,10 @@ struct FoodEntryRow: View {
     var outsideWindow = false
     var body: some View {
         HStack {
-            FoodThumbnail(foodName: entry.ingredients.first?.name ?? entry.name,
+            let first = entry.ingredients.first
+            FoodThumbnail(foodName: first?.name ?? entry.name,
                           dishName: entry.name.contains("Popeyes") || entry.name.contains("Five Guys") || entry.name.contains("Cane") || entry.name.contains("McDonald") ? entry.name : nil,
-                          size: 40)
+                          variant: first?.variant ?? "", source: first?.source, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
                 HStack(spacing: 4) {
