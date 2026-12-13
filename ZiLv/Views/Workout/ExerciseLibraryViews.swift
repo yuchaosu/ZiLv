@@ -27,6 +27,8 @@ struct ExerciseLibraryView: View {
     @State private var createDraft: ExerciseSearch.Prefill?
     /// 选择模式下新建后要选中的动作（等新建表单收起再交给 onPick）
     @State private var pendingPick: Exercise?
+    /// 「常用」排名（打开时算一次，见 FrequentExercises）
+    @State private var frequent: [ExerciseRef] = []
 
     var body: some View {
         let showPinned = onPick != nil && !pinned.isEmpty && query.isEmpty && part == nil && equipment == nil
@@ -62,6 +64,20 @@ struct ExerciseLibraryView: View {
                     }
                 }
             } else {
+            // 常用：练得最多的 5 个（没在搜索时显示，跟随部位 / 器械筛选；使用指南进行中不显示）
+            if FrequentRanking.shows(query: query, touring: TutorialCenter.isActive) {
+                let top = FrequentExercises.resolve(frequent, customs: customs) {
+                    (part == nil || $0.bodyPart == part) && (equipment == nil || $0.equipment == equipment)
+                }
+                if !top.isEmpty {
+                    Section("常用") {
+                        // 同一动作的不同变体分开排名（Exercise 相等不看变体），按位置区分
+                        ForEach(Array(top.enumerated()), id: \.offset) { _, e in
+                            row(e.withVariant(nil), variant: e.pickedVariant)
+                        }
+                    }
+                }
+            }
             if showPinned {
                 Section(pinnedTitle) {
                     ForEach(Array(pinned.enumerated()), id: \.element) { i, e in
@@ -126,6 +142,7 @@ struct ExerciseLibraryView: View {
             }
         }
         .onAppear {
+            if !TutorialCenter.isActive { frequent = FrequentExercises.ranked(context: context) }
             if part == nil, let initialPart { part = initialPart }
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
         }

@@ -861,6 +861,8 @@ struct MyFoodsView: View {
     @State private var editing: CustomFood?
     @State private var creating: FoodKind?
     @State private var createLiquid = false
+    /// 「常用」排名（打开时算一次，见 FrequentFoods）
+    @State private var frequent: [FoodRef] = []
 
     private var current: FoodKind { kind ?? initialKind }
 
@@ -880,6 +882,19 @@ struct MyFoodsView: View {
                 .tourAnchor("myFoods.kind")
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
+            }
+            // 常用：这一类里吃得最多的 5 样（没在搜索时显示；示例 / 使用指南不显示）
+            if FrequentRanking.shows(query: query, demo: shownDemo != nil, touring: TutorialCenter.isActive) {
+                let top = FrequentFoods.resolve(frequent.filter { !$0.builtIn }, customFoods: CustomFood.managed(foods, tab: current))
+                if !top.isEmpty {
+                    Section("常用") {
+                        ForEach(top) { item in
+                            if case .custom(let f) = item {
+                                Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
+                            }
+                        }
+                    }
+                }
             }
             IntentChipsRow(chips: search.chips, query: $query)
             Section {
@@ -937,6 +952,7 @@ struct MyFoodsView: View {
         .sheet(item: $creating) { k in
             CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { f in kind = f.kind }
         }
+        .onAppear { if shownDemo == nil && !TutorialCenter.isActive { frequent = FrequentFoods.ranked(context: context) } }
         .tourScreen("myFoods")
         .onTourRequest("myFoods.useDemo") { tourDemoFoods = TourDemo.myFoods }
     }

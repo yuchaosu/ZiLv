@@ -179,10 +179,21 @@ struct FoodPickerView: View {
     @State private var builtInEdit: BuiltInEditTarget?
     /// 从搜索新建时：是否液体（只带类别提示）
     @State private var createLiquid = false
+    /// 「常用」排名（打开时算一次，见 FrequentFoods）
+    @State private var frequent: [FoodRef] = []
 
     var body: some View {
         NavigationStack {
             List {
+                // 常用：吃得最多的 5 样（没在搜索时显示；使用指南进行中不显示）
+                if FrequentRanking.shows(query: query, touring: TutorialCenter.isActive) {
+                    let top = FrequentFoods.resolve(frequent, customFoods: customFoods)
+                    if !top.isEmpty {
+                        Section("常用") {
+                            ForEach(top) { frequentRow($0) }
+                        }
+                    }
+                }
                 Section {
                     Button { showLabel = true } label: { Label("拍营养成分表（成品）", systemImage: "doc.text.viewfinder") }
                     Button { showBarcode = true } label: { Label("扫条码（Open Food Facts）", systemImage: "barcode.viewfinder") }
@@ -243,6 +254,20 @@ struct FoodPickerView: View {
             }
             .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
             .sheet(item: $builtInEdit) { t in CustomFoodFormView(builtIn: t.food, builtInVariant: t.variant) }
+            .onAppear { if !TutorialCenter.isActive { frequent = FrequentFoods.ranked(context: context) } }
+        }
+    }
+
+    /// 「常用」一行：内置食物按常吃的那个状态选中（单位同列表里点它），自建食物同「我的食材 / 成品」里点它
+    @ViewBuilder
+    private func frequentRow(_ item: FrequentFood) -> some View {
+        switch item {
+        case .builtIn(let f, let v):
+            Button { pick(f.pickedIngredient(variant: v)) } label: {
+                row(f.name, detail: v.label.isEmpty ? f.servingText : v.label, kcal: v.per100.kcal, liquidDensity: f.density)
+            }
+        case .custom(let c):
+            Button { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c, showKindTag: true) }
         }
     }
 
