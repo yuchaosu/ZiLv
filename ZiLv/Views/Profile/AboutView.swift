@@ -54,8 +54,10 @@ struct AboutView: View {
                 source("动作库与动作说明", "动作名称和分类参考了常见训练叫法；动作要点、注意事项为本 App 自己编写，不含第三方配图。")
                 source("轨迹分析 · 人体重心", "身体各节段质量与重心位置采用 de Leva (1996) 对 Zatsiorsky-Seluyanov 人体惯性参数的修正值。")
                 source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息（每家菜单页底部注明来源与获取日期），版权归各餐厅所有。菜品配图为内置的通用开放许可图片，不是餐厅实物照片。")
-                source("条码查询", "Open Food Facts（ODbL 开放数据库许可）。只在扫条码时发送条码号。",
+                source("条码查询", "Open Food Facts（ODbL 开放数据库许可）：营养成分、配料表和添加剂编号。只在扫条码或查询条码时发送条码号；包装上拍的配料表优先。",
                        link: "https://world.openfoodfacts.org")
+                source("营养成分表与配料表识别", "用 iPhone 本机的文字识别（Apple Vision），照片不上传、不使用 AI。只印了百分比的微量营养素按中国 GB 28050《预包装食品营养标签通则》的营养素参考值（NRV）或美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）的每日参考值（Daily Value）推算。")
+                source("成分健康度", "中国标准：GB 28050《预包装食品营养标签通则》、GB 2760《食品添加剂使用标准》、GB 7718《预包装食品标签通则》、《中国居民膳食指南（2022）》。美国：美国食品药品监督管理局（FDA）每日参考值与营养声称规定、食品添加剂和色素添加剂许可状态。欧盟：英国食品标准局包装正面营养标识指南（FSA Front-of-Pack Nutrition Labelling Guidance）、营养评分（Nutri-Score，2023 更新算法）、欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）、欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）。另参考 NOVA 加工分类、WHO 游离糖与非糖甜味剂指南、国际癌症研究机构（IARC）分类、JECFA 与欧洲食品安全局（EFSA）评估。全部在本机按规则计算。")
                 source("天气与海拔", "Open-Meteo（CC BY 4.0）。只在户外模式查询时发送大致位置。",
                        link: "https://open-meteo.com")
                 source("离线地形图", "OpenTopoMap（CC BY-SA），地图数据 © OpenStreetMap 贡献者。",
@@ -67,9 +69,9 @@ struct AboutView: View {
             }
 
             Section {
-                permission("相机", "camera", camera, "拍食物、营养成分表、条码，或录训练视频分析动作轨迹。")
+                permission("相机", "camera", camera, "拍食物、营养成分表、配料表、条码，或录训练视频分析动作轨迹。")
                 permission("麦克风", "mic", microphone, "录训练视频时同时录音；轨迹分析只用画面。")
-                permission("照片", "photo.on.rectangle", photos, "从相册选食物照片、成分表或训练视频。使用系统选择器时，只读取你选中的那几张。")
+                permission("照片", "photo.on.rectangle", photos, "从相册选食物照片、营养成分表、配料表或训练视频。使用系统选择器时，只读取你选中的那几张。")
                 permission("位置", "location", location, "户外模式记录轨迹、显示位置和路线进度、查询当地天气（只发送大致位置）。轨迹只保存在本机。")
                 permission("运动与健身", "figure.walk.motion", motion, "用气压计测户外海拔变化和累计爬升；录轨迹分析视频时用陀螺仪 / 加速度计显示水平仪。")
                 permission("通知", "bell", notifications, "生理周期提醒、断食窗口和饮食模式提醒。")

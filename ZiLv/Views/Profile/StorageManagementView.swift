@@ -17,7 +17,7 @@ struct StorageManagementView: View {
         List(selection: $selection) {
             Section {
                 if let usage {
-                    LabeledContent("记录数据", value: usage.database.byteText)
+                    LabeledContent("记录数据（含我的食物、配料表）", value: usage.database.byteText)
                     LabeledContent("体态照片", value: usage.bodyPhotos.byteText)
                     LabeledContent("轨迹分析视频", value: usage.barPathVideos.byteText)
                     LabeledContent("地图缓存", value: usage.maps.byteText)
