@@ -13,6 +13,7 @@ struct IngredientListEditor: View {
         Section {
             ForEach($ingredients) { $item in
                 IngredientRow(item: $item)
+                    .tourAnchor(item.id == ingredients.first?.id ? "recipe.firstIngredient" : nil)
             }
             .onDelete { ingredients.remove(atOffsets: $0) }
             .onMove { ingredients.move(fromOffsets: $0, toOffset: $1) }
@@ -22,11 +23,13 @@ struct IngredientListEditor: View {
                 showPicker = true
             } label: { Label("添加食材", systemImage: "plus.circle") }
                 .id(AppendAnchor.add)
+                .tourAnchor("recipe.addIngredient")
                 .sheet(isPresented: $showPicker) {
                     FoodPickerView {
                         ingredients.append($0)
                         scrollProxy?.scrollAfterAppend(to: AppendAnchor.add)
                     }
+                    .tourScreen("foodPicker")
                 }
         } header: {
             HStack {

@@ -171,6 +171,7 @@ struct CustomFoodFormView: View {
                 if let basedOnText {
                     Section {
                         Label("自定义（基于内置「\(basedOnText)」）", systemImage: "square.on.square").foregroundStyle(Color.brand)
+                            .tourAnchor("foodForm.basedOn")
                     } footer: {
                         Text("这是你的一份副本，内置那条原样保留；搜索和选择时两条都会出现（「自定义」「内置」标签）。不需要了删掉这份副本即可。")
                     }
@@ -180,6 +181,7 @@ struct CustomFoodFormView: View {
                         ForEach(FoodKind.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .tourAnchor("foodForm.kind")
                 } footer: {
                     Text(currentKind == .ingredient
                          ? "食材：按每 100 g（液体每 100 mL）录入，如自家常吃但库里没有的肉、菜、粮。"
@@ -200,7 +202,9 @@ struct CustomFoodFormView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { if hasChanges { confirmDiscard = true } else { dismiss() } }
+                    // 使用指南进行中不弹确认（填的内容本来就不保存）
+                    Button("取消") { if hasChanges && !TutorialCenter.isActive { confirmDiscard = true } else { dismiss() } }
+                        .tourAnchor("foodForm.cancel")
                         .confirmationDialog("放弃修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
                             Button("放弃修改", role: .destructive) { dismiss() }
                             Button("继续编辑", role: .cancel) {}
@@ -210,11 +214,12 @@ struct CustomFoodFormView: View {
                     // 新建成品保存前问一次：能不能当食材用
                     Button("保存") { if currentKind == .product && !isEditing { askUsable = true } else { save() } }
                         .disabled(!canSave)
+                        .tourAnchor("foodForm.save")
                 }
             }
             .confirmationDialog("删除「\(edit.name)」？", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("删除", role: .destructive) {
-                    if let existing { context.delete(existing) }
+                    if let existing, !TutorialCenter.isActive { context.delete(existing) }
                     dismiss()
                 }
             } message: { Text("已记录的饮食和菜谱不受影响。") }
@@ -237,9 +242,13 @@ struct CustomFoodFormView: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 proxy.scrollTo(target, anchor: .top)
             }
+            // 使用指南：滚到要讲的那一行
+            .onTourRequest("foodForm.scroll.usable") { withAnimation { proxy.scrollTo("foodForm.usable", anchor: .center) } }
+            .onTourRequest("foodForm.scroll.units") { withAnimation { proxy.scrollTo("units", anchor: .center) } }
           }
         }
         .interactiveDismissDisabled(hasChanges)
+        .tourScreen("foodForm")
     }
 
     private var canSave: Bool { edit.canSave && (currentKind == .product || !edit.perServing) }
@@ -290,6 +299,8 @@ struct CustomFoodFormView: View {
             unitRows($edit.extraServingUnits, markDefault: false)
             addUnitControls($edit.extraServingUnits, chips: Self.servingUnitChips + Self.commonUnitChips, title: "添加其他单位")
             Toggle("也可作为食材", isOn: $edit.usableAsIngredient)
+                .id("foodForm.usable")
+                .tourAnchor("foodForm.usable")
             Picker("标签数值按", selection: perServingBinding) {
                 Text(per100Title).tag(false)
                 Text("每\(unitName)").tag(true)
@@ -372,6 +383,7 @@ struct CustomFoodFormView: View {
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 80)
                 Text(amountUnit).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
             }
+            .tourAnchor(markDefault && u.id == list.wrappedValue.first?.id ? "foodForm.units" : nil)
             .contextMenu {
                 if markDefault, u.id != list.wrappedValue.first?.id {
                     Button { moveToFront(list, id: u.id) } label: { Label("设为默认", systemImage: "star") }
@@ -593,6 +605,8 @@ struct CustomFoodSections: View {
 
 struct MyFoodsView: View {
     var initialKind: FoodKind = .ingredient
+    /// 使用指南：显示这些示例食物（内存里的，不保存），不显示自己的
+    var demoFoods: [CustomFood]? = nil
     @Environment(\.modelContext) private var context
     @Query(sort: \CustomFood.createdAt, order: .reverse) private var foods: [CustomFood]
     @State private var kind: FoodKind?
@@ -603,6 +617,7 @@ struct MyFoodsView: View {
     private var current: FoodKind { kind ?? initialKind }
 
     var body: some View {
+        let foods = demoFoods ?? foods
         let list = CustomFood.managed(foods, tab: current).filter { (query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query)) }
         List {
             Section {
@@ -612,14 +627,19 @@ struct MyFoodsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .tourAnchor("myFoods.kind")
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
             Section {
                 ForEach(list) { f in
                     Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
+                        .tourAnchor(demoFoods != nil && f.id == list.first { !$0.basedOnBuiltInKey.isEmpty }?.id ? "myFoods.copy" : nil)
                 }
-                .onDelete { idx in for i in idx { context.delete(list[i]) } }
+                .onDelete { idx in
+                    guard demoFoods == nil else { return }
+                    for i in idx { context.delete(list[i]) }
+                }
                 if list.isEmpty {
                     Button { creating = current } label: {
                         Label(query.isEmpty ? "还没有\(current.title)，点这里新建" : "没有找到「\(query)」，新建一个", systemImage: "plus.circle")
@@ -646,6 +666,7 @@ struct MyFoodsView: View {
         .sheet(item: $creating) { k in
             CustomFoodFormView(initialName: query, kind: k) { f in kind = f.kind }
         }
+        .tourScreen("myFoods")
     }
 }
 

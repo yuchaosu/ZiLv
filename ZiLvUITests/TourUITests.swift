@@ -234,6 +234,66 @@ final class TourUITests: XCTestCase {
         back()
         waitText("点「取消」关闭")
         tapTopmost("取消")
+
+    // MARK: c1：扫条码、自制菜谱、管理我的食材 / 成品、快餐店
+
+    private func startChapter(_ id: String) {
+        launch(["-debugScreen", "tour", "-debugTourChapter", id, "-startTab", "2"])
+    }
+
+    /// 被引导拦下的亮洞（无障碍元素的名字就是气泡标题）
+    private func tapHole(_ title: String) {
+        let hole = app.buttons[title]
+        XCTAssertTrue(hole.waitForExistence(timeout: 8), "没有亮洞：\(title)")
+        hole.tap()
+    }
+
+    private func tapPlus() {
+        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+    }
+
+    /// 推入页面左上角的返回按钮（标题为 navTitle 的导航栏）
+    private func tapBack(_ navTitle: String) {
+        let bar = app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", navTitle)).firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "没有导航栏：\(navTitle)")
+        bar.buttons.element(boundBy: 0).tap()
+    }
+
+    private func tapFirst(_ query: XCUIElementQuery, _ predicate: String) {
+        let e = query.matching(NSPredicate(format: predicate)).firstMatch
+        XCTAssertTrue(e.waitForExistence(timeout: 8), "找不到：\(predicate)")
+        // 按坐标点（上面盖着引导浮层，元素本身不算「可点」，也不要让测试去滚动）
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    func testBarcodeChapterSavesNothing() {
+        startChapter("barcode")
+        let before = counts
+        waitText("点＋，选扫条码")
+        tapPlus()
+        waitText("条码对准这个取景框")
+        // 亮洞在取景框上（屏幕上方三分之一处）
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        waitText("这是查到的营养数据")
+        shot("c1-barcode-result")
+        next()
+        waitText("点这里核对")
+        app.buttons["核对并保存为我的食物"].tap()
+        waitText("包装食品选「成品」")
+        next()
+        waitText("也能作为食材吗？")
+        shot("c1-barcode-usable")
+        next()
+        waitText("这里保存")
+        tapHole("这里保存")
+        waitText("这里保存")
+        next()
+        waitText("点这里退出")
+        tapTopmost("取消")
+        waitText("再点这里关闭")
+        tapTopmost("取消")
+        waitText("存好的在＋菜单里")
+        next()
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
     }
@@ -324,6 +384,100 @@ final class TourUITests: XCTestCase {
         waitText("点这里返回")
         back()
         waitText("点「取消」关闭")
+    func testRecipeChapterSavesNothing() {
+        startChapter("recipe")
+        let before = counts
+        waitText("点＋，选自制菜谱")
+        tapPlus()
+        waitText("点「新建菜谱」")
+        tapFirst(app.buttons, "label CONTAINS '新建菜谱'")
+        waitText("点「添加食材」")
+        // 亮洞（新建菜谱页的「添加食材」）
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.347)).tap()
+        waitText("点一个食材")
+        app.staticTexts["米饭"].firstMatch.tap()
+        waitText("填数量，点单位切换")
+        next()
+        waitText("做好后称整锅熟重")
+        shot("c1-recipe-weight")
+        next()
+        waitText("这里保存菜谱")
+        next()
+        waitText("点这里返回")
+        tapBack("新建菜谱")
+        waitText("点这道示例菜")
+        app.staticTexts["示例番茄炖牛肉"].firstMatch.tap()
+        waitText("进度条：已吃和还剩")
+        shot("c1-recipe-progress")
+        next()
+        waitText("填这顿吃了几克")
+        next()
+        waitText("剩下的一次吃完点这")
+        next()
+        waitText("这里记录这一顿")
+        tapHole("这里记录这一顿")
+        waitText("这里记录这一顿")
+        next()
+        waitText("点这里返回")
+        tapBack("示例番茄炖牛肉")
+        waitText("点这里关闭")
+        tapTopmost("取消")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+        // 示例菜谱没有进入自己的菜谱
+        tapPlus()
+        tapFirst(app.buttons, "label CONTAINS '自制菜谱'")
+        XCTAssertTrue(app.navigationBars["自制菜谱"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["示例番茄炖牛肉"].exists, "示例菜谱不应保存")
+    }
+
+    func testMyFoodsChapterSavesNothing() {
+        startChapter("myFoods")
+        let before = counts
+        waitText("点＋，管理我的食材")
+        tapPlus()
+        waitText("食材｜成品在这切换")
+        shot("c1-myfoods-kind")
+        next()
+        waitText("点开这条自定义食材")
+        tapFirst(app.staticTexts, "label BEGINSWITH '示例鸡蛋'")
+        waitText("它复制自内置食物")
+        next()
+        waitText("顶部切换食材/成品")
+        next()
+        waitText("一个食材可有多个单位")
+        shot("c1-myfoods-units")
+        next()
+        waitText("这里保存")
+        next()
+        waitText("点这里退出")
+        tapTopmost("取消")
+        waitText("点这里返回")
+        tapBack("我的食材")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+    }
+
+    func testRestaurantChapterSavesNothing() {
+        startChapter("restaurant")
+        let before = counts
+        waitText("点＋，选快餐店")
+        tapPlus()
+        waitText("点一家快餐店")
+        tapFirst(app.staticTexts, "label CONTAINS '个菜品'")
+        waitText("点一个菜品")
+        tapFirst(app.buttons, "label CONTAINS '千卡' AND label CONTAINS '蛋白'")
+        waitText("按＋－选份数")
+        shot("c1-restaurant-servings")
+        next()
+        waitText("这里记录")
+        shot("c1-restaurant-record")
+        next()
+        waitText("点这里退出")
+        tapTopmost("取消")
+        waitText("点这里返回")
+        app.navigationBars.matching(NSPredicate(format: "identifier != '饮食'")).firstMatch.buttons.element(boundBy: 0).tap()
+        waitText("再点这里关闭")
         tapTopmost("取消")
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")

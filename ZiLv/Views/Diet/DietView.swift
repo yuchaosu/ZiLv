@@ -3,6 +3,8 @@ import SwiftData
 
 enum AddFoodMode: String, Identifiable {
     case search, photo, recipe, label, barcode, restaurant, manual
+    /// 使用指南：示例条码结果 / 示例菜谱（不扫码、不联网、不保存）
+    case barcodeDemo, recipeDemo
     var id: String { rawValue }
 }
 
@@ -18,6 +20,8 @@ struct DietView: View {
     @State private var amountToLog: PendingAmount?
     @State private var meal = MealType.suggested()
     @State private var showMyFoods = false
+    /// 使用指南：管理页显示示例食材（不保存）
+    @State private var myFoodsDemo = false
 
     private var dayFoods: [FoodEntry] { foods.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
 
@@ -134,10 +138,15 @@ struct DietView: View {
                 }
                 .tourAnchor("diet.add")
             }
-            .navigationDestination(isPresented: $showMyFoods) { MyFoodsView() }
+            .navigationDestination(isPresented: $showMyFoods) { MyFoodsView(demoFoods: myFoodsDemo ? TourDemo.myFoods : nil) }
+            .onChange(of: showMyFoods) { _, shown in if !shown { myFoodsDemo = false } }
             // 使用指南让这一页打开某个记录方式
             .onTourRequest("diet.openSearch") { meal = MealType.suggested(); self.mode = .search }
             .onTourRequest("diet.openLabel") { meal = MealType.suggested(); self.mode = .label }
+            .onTourRequest("diet.openBarcodeDemo") { self.mode = .barcodeDemo }
+            .onTourRequest("diet.openRecipeDemo") { meal = MealType.suggested(); self.mode = .recipeDemo }
+            .onTourRequest("diet.openRestaurant") { meal = MealType.suggested(); self.mode = .restaurant }
+            .onTourRequest("diet.openMyFoodsDemo") { myFoodsDemo = true; showMyFoods = true }
             .sheet(item: $amountToLog) { p in
                 FoodAmountView(ingredient: p.ingredient, meal: meal, date: p.date)
                     .presentationDetents([.medium, .large])
@@ -152,6 +161,8 @@ struct DietView: View {
                 case .recipe: RecipeListView(meal: meal, date: logDate)
                 case .label: NutritionLabelScanView { food in addCustom(food, logDate) }
                 case .barcode: BarcodeLookupView { food in addCustom(food, logDate) }
+                case .barcodeDemo: BarcodeLookupView(onSave: { _ in }, demo: TourDemo.barcodeReading)
+                case .recipeDemo: RecipeListView(meal: meal, date: logDate, demo: TourDemo.recipe)
                 case .restaurant: RestaurantListView(meal: meal, date: logDate)
                 case .manual: ManualFoodView(meal: meal, date: logDate)
                 }

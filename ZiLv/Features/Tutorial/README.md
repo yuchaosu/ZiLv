@@ -105,6 +105,15 @@
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.showRecords`（切到「记录」）、`training.openDemoSession|openDemoRecord`、`session.demo.variant|unilateral|addSet|setDone`、`library.demo.part|search`。
 
 示例训练（`TourDemo.liftSession()` 等）是没插入数据库的 `WorkoutSession`，uid 以 `tour-demo-` 开头：训练界面据此不连手表、不发通知、不开始实时记录、不保存。注意 kg / lb 会按动作记到 UserDefaults，所以引导里只指不切。
+| `barcode.scan` / `.result` / `.review` / `.cancel` | 扫条码（示例）：取景框 / 查到的能量行 / 核对并保存 / 取消 |
+| `foodForm.basedOn` / `.kind` / `.usable` / `.units` / `.save` / `.cancel` | 新建 / 编辑食材成品：基于内置 / 种类切换 / 也可作为食材 / 第一个常用单位 / 保存 / 取消 |
+| `myFoods.kind` / `myFoods.copy` | 管理我的食材 / 成品：种类切换 / （示例）第一条自定义副本 |
+| `recipe.new` / `.demo` / `.addIngredient` / `.firstIngredient`、`recipeList.cancel` | 自制菜谱：新建菜谱 / 示例菜 / 添加食材 / 第一行食材、列表「取消」 |
+| `batch.weight` / `batch.save`、`eat.progress` / `.grams` / `.finish` / `.record` | 菜谱编辑页：整锅熟重 / 保存；吃这一锅：进度条 / 吃了几克 / 全吃了 / 记录 |
+| `restaurant.first`、`restaurantMenu.first`、`restaurantItem.servings` / `.record` / `.cancel`、`restaurantList.cancel` | 快餐店：第一家 / 第一个菜品 / 份数 / 记录 / 取消、列表「取消」 |
+页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`barcode`、`foodForm`、`myFoods`、`recipeList`、`batchEditor`、`foodPicker`、`eatBatch`、`restaurantList`、`restaurantMenu`、`restaurantItem`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`diet.openBarcodeDemo|openRecipeDemo|openRestaurant|openMyFoodsDemo`、`barcode.showDemo`、`foodForm.scroll.usable|units`、`batch.scroll.weight`。
+示例数据库：`TourDemo.store`（内存，`MyFoodsChapter.swift`）放示例菜谱和示例食物，页面里的删除 / 保存都有 `TutorialCenter.isActive` 保险。
 
 ## 调试
 

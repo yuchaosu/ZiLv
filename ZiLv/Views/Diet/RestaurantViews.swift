@@ -22,12 +22,14 @@ struct RestaurantListView: View {
                             Text("\(r.items.count) 个菜品 · 官方数据 \(r.retrieved)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .tourAnchor(r.id == RestaurantMenus.all.first?.id ? "restaurant.first" : nil)
                 }
             }
             .navigationTitle("快餐店")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("restaurantList.cancel") } }
         }
+        .tourScreen("restaurantList")
     }
 }
 
@@ -42,6 +44,8 @@ struct RestaurantMenuView: View {
 
     var body: some View {
         let items = RestaurantMenus.search(query, in: restaurant).filter { category == nil || $0.category == category }
+        // 使用指南指向的第一个菜品
+        let firstID = groupedCategories(items).first.flatMap { c in items.first { $0.category == c } }?.id
         List {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -68,6 +72,7 @@ struct RestaurantMenuView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .tourAnchor(item.id == firstID ? "restaurantMenu.first" : nil)
                     }
                 }
             }
@@ -80,6 +85,7 @@ struct RestaurantMenuView: View {
         }
         .searchable(text: $query, prompt: "Big Mac、Chicken Sandwich…")
         .navigationTitle(restaurant.name)
+        .tourScreen("restaurantMenu")
         .sheet(item: $selected) { item in
             RestaurantItemSheet(restaurant: restaurant, item: item, meal: meal, date: date) { onDone() }
                 .presentationDetents([.medium, .large])
@@ -137,6 +143,7 @@ struct RestaurantItemSheet: View {
                     }
                     Stepper((servings > 0 ? "\(servings.cleanString) 份" : "份数未选") + (item.serving.map { "（每份 \($0)）" } ?? ""),
                             value: $servings, in: 0...10, step: 0.5)
+                        .tourAnchor("restaurantItem.servings")
                     LabeledContent("热量", value: "\(Int(item.calories * servings)) 千卡")
                     NutritionLine(n: item.nutrition.scaled(servings))
                 }
@@ -148,9 +155,11 @@ struct RestaurantItemSheet: View {
             .navigationTitle(item.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("restaurantItem.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("记录") {
+                        // 使用指南进行中只演示，不记录
+                        guard !TutorialCenter.isActive else { return }
                         let ing = item.ingredient(restaurant: restaurant, servings: servings)
                         let entry = FoodEntry(date: date, meal: meal, name: ing.name, ingredients: [ing], source: .database,
                                               note: "官方数据：\(restaurant.source)")
@@ -159,8 +168,10 @@ struct RestaurantItemSheet: View {
                         onDone()
                     }
                     .disabled(servings <= 0)
+                    .tourAnchor("restaurantItem.record")
                 }
             }
         }
+        .tourScreen("restaurantItem")
     }
 }

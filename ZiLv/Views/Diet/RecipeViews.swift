@@ -9,6 +9,8 @@ struct RecipeListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Recipe.updatedAt, order: .reverse) private var recipes: [Recipe]
     @State private var query = ""
+    /// 使用指南：只显示这道示例菜（内存里的，不保存），不显示自己的菜谱
+    var demo: Recipe? = nil
 
     var body: some View {
         NavigationStack {
@@ -19,8 +21,25 @@ struct RecipeListView: View {
                     } label: {
                         Label("新建菜谱", systemImage: "plus.circle.fill").foregroundStyle(Color.brand)
                     }
+                    .tourAnchor("recipe.new")
                 }
-                let list = recipes.filter { query.isEmpty || $0.name.contains(query) }
+                if let demo, let b = demo.openBatch() {
+                    Section("我的菜谱") {
+                        NavigationLink {
+                            EatFromBatchView(batch: b, meal: meal, date: date, inNavigation: true) { dismiss() }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(demo.name)
+                                Text(demo.ingredients.map(\.displayName).joined(separator: "、"))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text("上一锅还剩 \(Int(b.gramsLeft)) 克，点开接着吃")
+                                    .font(.caption2).foregroundStyle(Color.brand)
+                            }
+                        }
+                        .tourAnchor("recipe.demo")
+                    }
+                }
+                let list = demo != nil ? [] : recipes.filter { query.isEmpty || $0.name.contains(query) }
                 if !list.isEmpty {
                     Section("我的菜谱") {
                         ForEach(list) { r in
@@ -51,8 +70,9 @@ struct RecipeListView: View {
             .searchable(text: $query, prompt: "搜索菜谱")
             .navigationTitle("自制菜谱")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("recipeList.cancel") } }
         }
+        .tourScreen("recipeList")
     }
 }
 
@@ -197,6 +217,7 @@ struct BatchEditorView: View {
                      : "没称时按生食材合计 \(Int(ingredients.totalGrams)) 克估算。做好后连锅称一下（减去锅重）更准：炖煮会损失水分，米饭面条会吸水。")
             }
             .id("weight")
+            .tourAnchor("batch.weight")
             Section("营养") {
                 LabeledContent("整锅", value: "\(Int(total.calories)) 千卡")
                 LabeledContent("每 100 克", value: "\(Int(total.calories * per100)) 千卡")
@@ -231,6 +252,7 @@ struct BatchEditorView: View {
             if g > 0 { eatNow = g }
         }
         #endif
+        .onTourRequest("batch.scroll.weight") { withAnimation { proxy.scrollTo("weight", anchor: .center) } }
         }
         .navigationTitle(title)
         .keyboardDoneButton()
@@ -239,8 +261,10 @@ struct BatchEditorView: View {
             Button("保存") { save() }
                 .disabled(ingredients.isEmpty || !ingredients.allHaveAmounts || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty)
                           || (!isEdit && eatNow > weight + 1))
+                .tourAnchor("batch.save")
         }
         .onAppear(perform: load)
+        .tourScreen("batchEditor")
         .sheet(item: $eatingLeftover) { b in
             EatFromBatchView(batch: b, meal: meal, date: date) { onDone() }
                 .presentationDetents([.medium, .large])
@@ -272,6 +296,8 @@ struct BatchEditorView: View {
     }
 
     private func save() {
+        // 使用指南进行中只演示，不保存
+        guard !TutorialCenter.isActive else { return }
         switch mode {
         case .editBatch(let b):
             b.ingredients = ingredients
@@ -331,9 +357,11 @@ struct EatFromBatchView: View {
             }
             Section {
                 BatchProgress(weight: batch.weight, eaten: batch.gramsEaten, now: grams)
+                    .tourAnchor("eat.progress")
             }
             Section {
                 GramsInput(title: "吃了", grams: $grams, placeholder: "称一下盛出来的克数", whole: batch.weight)
+                    .tourAnchor("eat.grams")
                 if tooMuch {
                     Text("超过这一锅剩下的 \(Int(batch.gramsLeft)) 克，请检查").font(.caption).foregroundStyle(.red)
                 }
@@ -354,6 +382,7 @@ struct EatFromBatchView: View {
                     } label: {
                         Label("剩下的 \(Int(batch.gramsLeft)) 克全吃了", systemImage: "checkmark.circle.fill")
                     }
+                    .tourAnchor("eat.finish")
                 } footer: {
                     Text("记下这一顿并把这一锅标记为吃完；下次再点这道菜就是新做一锅。")
                 }
@@ -378,8 +407,10 @@ struct EatFromBatchView: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("记录") { record(grams: grams, finish: false) }
                     .disabled(grams <= 0 || tooMuch)
+                    .tourAnchor("eat.record")
             }
         }
+        .tourScreen("eatBatch")
         .onAppear {
             guard !loaded else { return }
             loaded = true
@@ -393,7 +424,8 @@ struct EatFromBatchView: View {
     private var tooMuch: Bool { batch.isOpen ? grams > batch.gramsLeft + 1 : grams > batch.weight + 1 }
 
     private func record(grams: Double, finish: Bool) {
-        guard grams > 0 else { return }
+        // 使用指南进行中只演示（示例的一锅），不记录
+        guard grams > 0, !TutorialCenter.isActive else { return }
         RecipeLogger.eat(batch: batch, grams: grams, meal: meal, date: date, context: context, health: health)
         // 点了"全吃了"，或者这顿吃完已经不剩了：这一锅结束
         if finish || batch.gramsLeft < 1 { batch.finished = true }

@@ -553,8 +553,10 @@ struct BarcodeLookupView: View {
     @State private var loading = false
     @State private var showForm = false
     @State private var error: String?
+    /// 使用指南：示例条码的查询结果（不开相机、不联网、不保存）
+    var demo: LabelReading? = nil
 
-    private var scannerAvailable: Bool { DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
+    private var scannerAvailable: Bool { demo == nil && DataScannerViewController.isSupported && DataScannerViewController.isAvailable }
 
     var body: some View {
         NavigationStack {
@@ -566,6 +568,14 @@ struct BarcodeLookupView: View {
                         }
                         .frame(height: 220)
                         .listRowInsets(EdgeInsets())
+                    } footer: { Text("把商品条码放进取景框") }
+                }
+                if demo != nil && reading == nil {
+                    // 使用指南：示例取景框（点它由引导换成示例结果）
+                    Section {
+                        Image(systemName: "barcode.viewfinder").font(.system(size: 80)).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 160)
+                            .tourAnchor("barcode.scan")
                     } footer: { Text("把商品条码放进取景框") }
                 }
                 Section {
@@ -580,24 +590,32 @@ struct BarcodeLookupView: View {
                 if let r = reading {
                     Section("\(r.brand) \(r.name)") {
                         LabeledContent("能量", value: "\(Int(r.per100.kcal)) 千卡/100g")
+                            .tourAnchor("barcode.result")
                         LabeledContent("蛋白 / 脂肪 / 碳水", value: String(format: "%.1f / %.1f / %.1f g", r.per100.protein, r.per100.fat, r.per100.carbs))
                         ForEach(r.warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(.orange) }
+                    }
+                    Section {
                         Button("核对并保存为我的食物") { showForm = true }
+                            .tourAnchor("barcode.review")
                     }
                 }
             }
             .navigationTitle("扫条码")
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("barcode.cancel") } }
+            .onTourRequest("barcode.showDemo") { if let demo { code = demo.barcode; reading = demo } }
             .sheet(isPresented: $showForm) {
                 CustomFoodFormView(prefill: reading) { food in onSave(food); dismiss() }
             }
             .errorAlert($error)
         }
+        .tourScreen("barcode")
     }
 
     private func lookup() async {
+        // 使用指南：示例结果，不联网
+        if let demo { reading = demo; return }
         let digits = code.filter(\.isNumber)
         // 已保存过的商品直接用本地数据
         if let saved = customFoods.first(where: { $0.barcode == digits && !digits.isEmpty }) {

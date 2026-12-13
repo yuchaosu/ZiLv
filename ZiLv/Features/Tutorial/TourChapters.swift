@@ -14,6 +14,11 @@ extension TourChapter {
         quickStart,
         meal,
         labelScan,
+        // MARK: c1
+        barcode,
+        recipe,
+        myFoods,
+        restaurant,
         // MARK: c2
         workoutSession,
         quickWorkout,
