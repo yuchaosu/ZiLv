@@ -346,7 +346,7 @@ struct RouteDetailView: View {
                     .disabled(downloading)
                 if let downloadError { Text(downloadError).font(.footnote).foregroundStyle(.red) }
             } footer: {
-                Text("约 \(MapTileStore.tiles(along: e.points).count) 块图块。没信号时也能看地形图；可在「我的 → 缓存管理」里删除。")
+                Text("约 \(MapTileStore.tiles(along: e.points).count) 块图块。没信号时也能看地形图；可在「我的 → 设置 → 存储管理」里删除。")
             }
             Section {
                 Button { WatchSync.shared.sendRoute(route.watchPayload(activityRaw: OutdoorActivities.healthType(route.activityName).rawValue)); sentToWatch = true } label: {
