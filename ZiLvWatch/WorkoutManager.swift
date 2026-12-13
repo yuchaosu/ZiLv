@@ -11,11 +11,18 @@ final class WorkoutManager: NSObject {
         var workoutUUID: UUID?
         var activeEnergyKcal: Double
         var averageHeartRate: Double?
+        var maxHeartRate: Double? = nil
+        var startDate: Date? = nil
         var endDate: Date
     }
 
     var heartRate: Double = 0
     var averageHeartRate: Double = 0
+    var maxHeartRate: Double = 0
+    /// 会话开始的时间
+    private(set) var startDate: Date?
+    /// 上次没能开始的原因
+    private(set) var lastError: String?
     var activeEnergy: Double = 0
     var isPaused = false
     /// 是否有正在进行的 HealthKit 训练会话
@@ -32,27 +39,41 @@ final class WorkoutManager: NSObject {
         try? await store.requestAuthorization(toShare: share, read: read)
     }
 
-    /// 开始训练（室内）
-    func start(activityRaw: UInt, at date: Date) async {
+    /// 开始训练（默认室内）；返回是否已在测量
+    @discardableResult
+    func start(activityRaw: UInt, at date: Date, indoor: Bool = true) async -> Bool {
         #if DEBUG
         // 截图：`-skipHealthAuth YES` 不启动体能训练会话（避免「健康」授权弹窗）
-        if UserDefaults.standard.bool(forKey: "skipHealthAuth") { return }
+        if UserDefaults.standard.bool(forKey: "skipHealthAuth") { lastError = "调试模式跳过「健康」"; return false }
         #endif
-        guard HKHealthStore.isHealthDataAvailable(), session == nil else { return }
+        guard HKHealthStore.isHealthDataAvailable() else { lastError = "这台设备不支持「健康」"; return false }
+        guard session == nil else { return true }
+        lastError = nil
         await requestAuthorization()
         let config = HKWorkoutConfiguration()
         config.activityType = HKWorkoutActivityType(rawValue: activityRaw) ?? .traditionalStrengthTraining
-        config.locationType = .indoor
+        config.locationType = indoor ? .indoor : .outdoor
         do {
             let s = try HKWorkoutSession(healthStore: store, configuration: config)
             let b = s.associatedWorkoutBuilder()
             b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
             attach(s, b)
+            startDate = date
             s.startActivity(with: date)
             try await b.beginCollection(at: date)
+            return true
         } catch {
+            lastError = error.localizedDescription
             reset()
+            return false
         }
+    }
+
+    /// 暂停 / 继续到指定状态
+    func setPaused(_ paused: Bool) {
+        guard let session else { return }
+        if paused, session.state == .running { session.pause() }
+        if !paused, session.state == .paused { session.resume() }
     }
 
     /// App 被系统重新启动后，接回仍在进行的训练会话；接不回来就从现在重新开始一个
@@ -63,9 +84,22 @@ final class WorkoutManager: NSObject {
         }
         if let recovered {
             attach(recovered, recovered.associatedWorkoutBuilder())
+            startDate = recovered.startDate
         } else {
             await start(activityRaw: activityRaw, at: .now)
         }
+    }
+
+    /// 只接回仍在进行的会话（接不回来不新开）；返回是否接回
+    func recoverExisting() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable(), session == nil else { return session != nil }
+        let recovered: HKWorkoutSession? = await withCheckedContinuation { cont in
+            store.recoverActiveWorkoutSession { s, _ in cont.resume(returning: s) }
+        }
+        guard let recovered else { return false }
+        attach(recovered, recovered.associatedWorkoutBuilder())
+        startDate = recovered.startDate
+        return true
     }
 
     /// 已进行的时间（不含暂停）；没有会话时返回 nil
@@ -82,7 +116,7 @@ final class WorkoutManager: NSObject {
     func end() async -> Result {
         let now = Date.now
         guard let session, let builder else {
-            return Result(workoutUUID: nil, activeEnergyKcal: activeEnergy, averageHeartRate: nil, endDate: now)
+            return Result(workoutUUID: nil, activeEnergyKcal: activeEnergy, averageHeartRate: nil, startDate: startDate, endDate: now)
         }
         session.end()
         // 等会话进入"已结束"状态（最多约 3 秒）
@@ -95,6 +129,8 @@ final class WorkoutManager: NSObject {
         let result = Result(workoutUUID: workout?.uuid,
                             activeEnergyKcal: activeEnergy,
                             averageHeartRate: averageHeartRate > 0 ? averageHeartRate : nil,
+                            maxHeartRate: maxHeartRate > 0 ? maxHeartRate : nil,
+                            startDate: workout?.startDate ?? startDate,
                             endDate: workout?.endDate ?? now)
         reset()
         return result
@@ -122,7 +158,9 @@ final class WorkoutManager: NSObject {
         isPaused = false
         heartRate = 0
         averageHeartRate = 0
+        maxHeartRate = 0
         activeEnergy = 0
+        startDate = nil
     }
 
     private func readStatistics(from b: HKLiveWorkoutBuilder) {
@@ -130,18 +168,20 @@ final class WorkoutManager: NSObject {
         apply(stats)
     }
 
-    private func apply(_ stats: (hr: Double?, avg: Double?, kcal: Double?)) {
+    private func apply(_ stats: (hr: Double?, avg: Double?, max: Double?, kcal: Double?)) {
         if let hr = stats.hr { heartRate = hr }
         if let avg = stats.avg { averageHeartRate = avg }
+        if let m = stats.max { maxHeartRate = m }
         if let kcal = stats.kcal { activeEnergy = kcal }
     }
 
-    nonisolated private static func statistics(from b: HKLiveWorkoutBuilder) -> (hr: Double?, avg: Double?, kcal: Double?) {
+    nonisolated private static func statistics(from b: HKLiveWorkoutBuilder) -> (hr: Double?, avg: Double?, max: Double?, kcal: Double?) {
         let bpm = HKUnit.count().unitDivided(by: .minute())
         let hr = b.statistics(for: HKQuantityType(.heartRate))
         let energy = b.statistics(for: HKQuantityType(.activeEnergyBurned))
         return (hr?.mostRecentQuantity()?.doubleValue(for: bpm),
                 hr?.averageQuantity()?.doubleValue(for: bpm),
+                hr?.maximumQuantity()?.doubleValue(for: bpm),
                 energy?.sumQuantity()?.doubleValue(for: .kilocalorie()))
     }
 }

@@ -9,6 +9,15 @@ enum HealthAutoSync {
     private static var running = false
 
     static let lastSyncKey = "health_last_sync"
+    private static let ignoredKey = "health_workout_import_ignored"
+
+    /// 不导入的体能训练（iPhone 上放弃了的训练，手表那边却已写入「健康」）
+    static func ignoreWorkout(_ id: String) {
+        var list = UserDefaults.standard.stringArray(forKey: ignoredKey) ?? []
+        guard !list.contains(id) else { return }
+        list.append(id)
+        UserDefaults.standard.set(Array(list.suffix(200)), forKey: ignoredKey)
+    }
 
     struct Result {
         var weights = 0, workouts = 0, cycleDays = 0
@@ -56,7 +65,7 @@ enum HealthAutoSync {
         let days = last.map { max(2, Int(Date.now.timeIntervalSince($0) / 86400) + 2) } ?? 30
         let summaries = await health.recentWorkouts(days: min(days, 30))
         let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
-        let existing = Set(records.compactMap(\.healthWorkoutID))
+        let existing = Set(records.compactMap(\.healthWorkoutID)).union(UserDefaults.standard.stringArray(forKey: ignoredKey) ?? [])
         var count = 0
         for s in summaries where !existing.contains(s.id.uuidString) {
             let ex = ExerciseLibrary.fromHealth(s.type)

@@ -64,22 +64,6 @@ enum FitnessActivities {
     }
 }
 
-/// 实际测得的消耗
-struct MeasuredWorkout {
-    enum Source { case iPhoneLive, external(String) }
-    var calories: Double
-    var healthWorkoutID: UUID
-    var source: Source
-    var averageHeartRate: Double?
-
-    var sourceText: String {
-        switch source {
-        case .iPhoneLive: return "iPhone 实时记录"
-        case .external(let name): return name
-        }
-    }
-}
-
 /// iPhone 上的实时体能训练（iOS 26+）：由系统按「健身」App 的方式记录活动能量，
 /// 连接了心率设备时同时记录心率。结束后保存为一次体能训练写入「健康」。
 @MainActor
@@ -151,12 +135,14 @@ final class LiveWorkoutManager {
             s.stopActivity(with: end)
             try await b.endCollection(at: end)
             let kcal = b.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
-            let hr = b.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?
-                .doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+            let hrStats = b.statistics(for: HKQuantityType(.heartRate))
+            let bpm = HKUnit.count().unitDivided(by: .minute())
             let workout = try await b.finishWorkout()
             s.end()
             guard let workout, kcal > 0 else { return nil }
-            return MeasuredWorkout(calories: kcal, healthWorkoutID: workout.uuid, source: .iPhoneLive, averageHeartRate: hr)
+            return MeasuredWorkout(calories: kcal, healthWorkoutID: workout.uuid, source: .iPhoneLive,
+                                   averageHeartRate: hrStats?.averageQuantity()?.doubleValue(for: bpm),
+                                   maxHeartRate: hrStats?.maximumQuantity()?.doubleValue(for: bpm))
         } catch {
             lastError = "保存实时记录失败：\(error.localizedDescription)"
             s.end()

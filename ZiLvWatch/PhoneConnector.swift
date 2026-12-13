@@ -83,6 +83,28 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         })
     }
 
+    // MARK: 为 iPhone 训练测量
+
+    /// 实时心率、消耗（只在可连接时发送）
+    func sendWorkoutMetrics(_ m: WatchWorkoutMetrics) {
+        guard let session, session.activationState == .activated, session.isReachable,
+              let data = WatchCoding.encode(m) else { return }
+        session.sendMessage([WatchWorkoutMetrics.key: data], replyHandler: nil, errorHandler: nil)
+    }
+
+    /// 测量结果：可连接时即时发送，同时用 transferUserInfo 排队保证送达（iPhone 按 uid 去重）
+    func sendWorkoutResult(_ r: WatchWorkoutResult) {
+        guard let session, session.activationState == .activated, let data = WatchCoding.encode(r) else { return }
+        Self.log.info("测量结果 \(r.uid, privacy: .public) → iPhone：\(Int(r.activeEnergyKcal)) 千卡，放弃 \(r.discarded ?? false)")
+        let payload: [String: Any] = [WatchWorkoutResult.key: data]
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: { _ in }, errorHandler: { error in
+                Self.log.error("测量结果即时发送失败：\(error.localizedDescription, privacy: .public)")
+            })
+        }
+        session.transferUserInfo(payload)
+    }
+
     func publishLiveEnded(uid: String) {
         guard let session, session.activationState == .activated, session.isReachable else { return }
         session.sendMessage([WatchLiveState.endedKey: uid], replyHandler: nil, errorHandler: nil)
@@ -240,6 +262,10 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
             Task { @MainActor in if let s = WatchCoding.decode(WatchLiveState.self, from: d) { WatchStore.shared.applyPhoneState(s) } }
         } else if let uid = message[PhoneLive.endedKey] as? String {
             Task { @MainActor in WatchStore.shared.endPhoneMirror(uid: uid) }
+        } else if let d = message[PhoneWorkoutControl.key] as? Data {
+            Task { @MainActor in
+                if let c = WatchCoding.decode(PhoneWorkoutControl.self, from: d) { WatchStore.shared.handlePhoneControl(c) }
+            }
         }
     }
 

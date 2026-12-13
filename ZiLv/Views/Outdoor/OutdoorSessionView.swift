@@ -17,6 +17,8 @@ struct OutdoorSessionView: View {
     @State private var showProfile = false
     /// 这次户外记录的标识（同步到手表用）
     @State private var liveUID = UUID().uuidString
+    @State private var finishing = false
+    private var watch: WatchWorkoutCoordinator { WatchWorkoutCoordinator.shared }
 
     private var planned: (points: [GeoPoint], turnaround: Int?) { route?.expanded ?? ([], nil) }
 
@@ -56,6 +58,7 @@ struct OutdoorSessionView: View {
             .confirmationDialog("结束这次\(activity)？", isPresented: $confirmEnd, titleVisibility: .visible) {
                 Button("结束并保存") { finish() }
                 Button("放弃记录", role: .destructive) {
+                    watch.discard(uid: liveUID)
                     WatchSync.shared.sendPhoneLiveEnded(uid: liveUID)
                     LiveActivityManager.end(id: liveUID)
                     SafetyCheckIn.cancelOverdue()
@@ -72,7 +75,7 @@ struct OutdoorSessionView: View {
                 PhoneSessionBridge.shared.outdoorHandler = { c in
                     switch c {
                     case .togglePause: recorder.togglePause(); publishToWatch()
-                    case .finish: if recorder.state == .running || recorder.state == .paused { finish() }
+                    case .finish: if (recorder.state == .running || recorder.state == .paused) && !finishing { finish() }
                     default: break
                     }
                 }
@@ -176,19 +179,38 @@ struct OutdoorSessionView: View {
                         .buttonStyle(.bordered)
                         Button { confirmEnd = true } label: { Label("结束", systemImage: "stop.fill").frame(maxWidth: .infinity).frame(height: 44) }
                             .buttonStyle(.borderedProminent).tint(.red)
+                            .disabled(finishing)
                     case .finished:
                         EmptyView()
                     }
                 }
+                if recorder.state != .idle { watchLine }
             }
             .padding()
             .background(.bar)
         }
     }
 
+    /// 手表测量的心率、消耗（手表优先）；没有手表时的小提示
+    @ViewBuilder private var watchLine: some View {
+        if watch.isWatchMeasuring(liveUID) {
+            let m = watch.metrics(for: liveUID)
+            Label(m.map { "Apple Watch 测量中 · 心率 \($0.heartRate > 0 ? "\(Int($0.heartRate))" : "--") · \(Int($0.activeEnergy)) 千卡" }
+                  ?? "正在启动 Apple Watch 测量心率和消耗…",
+                  systemImage: "applewatch.radiowaves.left.and.right")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if let n = watch.note(liveUID) {
+            Text(n).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
     /// 开始记录；按路线时，预计结束 30 分钟后还没结束会提醒自己
     private func startRecording() {
         recorder.start()
+        // 手表优先：同时在 Apple Watch 上开始户外体能训练，测量心率和消耗（设置里可关；使用指南中不启动）
+        watch.startIfNeeded(uid: liveUID, startedAt: .now, activity: OutdoorActivities.healthType(activity), indoor: false,
+                            isDemo: TutorialCenter.isActive)
+        publishToWatch()
         if let r = route {
             let t = r.totals
             let h = GeoMath.estimatedHours(distanceM: t.distance, ascentM: t.ascent, descentM: t.descent,
@@ -229,13 +251,17 @@ struct OutdoorSessionView: View {
                             isOffRoute: recorder.tracker?.isOffRoute ?? false, lastEvent: recorder.lastEvent,
                             track: GeoMath.resample(recorder.track, maxPoints: 300))
         let now = Date.now
-        WatchSync.shared.sendPhoneLive(WatchLiveState(uid: liveUID, title: route?.name ?? activity, startedAt: recorder.startDate ?? now,
-                                                      elapsed: recorder.elapsed(at: now), sentAt: now, heartRate: 0, activeEnergy: 0,
-                                                      exercises: [], current: 0, currentSet: 0, restEnd: nil, restTotal: 0,
-                                                      isPaused: recorder.state == .paused, outdoor: o, origin: .phone))
+        var state = WatchLiveState(uid: liveUID, title: route?.name ?? activity, startedAt: recorder.startDate ?? now,
+                                   elapsed: recorder.elapsed(at: now), sentAt: now, heartRate: 0, activeEnergy: 0,
+                                   exercises: [], current: 0, currentSet: 0, restEnd: nil, restTotal: 0,
+                                   isPaused: recorder.state == .paused, outdoor: o, origin: .phone)
+        state.applyWatchMeasure(watch.measureRequest(liveUID))
+        WatchSync.shared.sendPhoneLive(state)
     }
 
     private func finish() {
+        guard !finishing else { return }
+        finishing = true
         let start = recorder.startDate ?? .now
         WatchSync.shared.sendPhoneLiveEnded(uid: liveUID)
         LiveActivityManager.end(id: liveUID)
@@ -245,20 +271,46 @@ struct OutdoorSessionView: View {
         let r = OutdoorSave.record(activity: activity, start: start, minutes: minutes, distanceM: recorder.distance,
                                    ascent: recorder.ascent, descent: recorder.descent, track: recorder.track,
                                    routeName: route?.name, profile: profile)
-        context.insert(r)
-        route?.lastUsedAt = .now
-        try? context.save()
-        if health.autoSync {
-            let track = recorder.track
-            Task {
-                if let id = try? await health.saveOutdoorWorkout(type: OutdoorActivities.healthType(activity), start: start,
-                                                                 end: start.addingTimeInterval(minutes * 60), calories: r.calories,
-                                                                 distanceKm: r.distanceKm, track: track) {
-                    r.healthWorkoutID = id.uuidString
-                }
+        let track = recorder.track
+        let uid = liveUID
+        Task {
+            defer { finishing = false }
+            // 手表优先：手表测得的消耗、心率优先于按爬升估算；手表已写入「健康」时 iPhone 不再另写一条
+            let watchResult = await watch.end(uid: uid)
+            let coverage = watchResult.map {
+                WorkoutMeasurement.coverage(sessionStart: start, sessionEnd: start.addingTimeInterval(minutes * 60),
+                                            watchStart: $0.startedAt, watchEnd: $0.endedAt)
+            } ?? 0
+            let plan = WorkoutMeasurement.plan(watch: watchResult?.measured, watchCoverage: coverage, external: nil,
+                                               iPhoneLiveRecording: false)
+            if let m = plan.measured {
+                r.calories = m.calories
+                r.caloriesEdited = true
+                r.note = ([r.note].filter { !$0.isEmpty } + [SessionStore.sourceLine(m)]).joined(separator: "\n")
             }
+            if let id = plan.measured?.healthWorkoutID ?? plan.linkHealthWorkoutID {
+                r.healthWorkoutID = id.uuidString
+                r.importedFromHealth = true
+            }
+            context.insert(r)
+            route?.lastUsedAt = .now
+            try? context.save()
+            if r.healthWorkoutID == nil {
+                watch.registerLateRecord(r, uid: uid)
+                if health.autoSync {
+                    if let id = try? await health.saveOutdoorWorkout(type: OutdoorActivities.healthType(activity), start: start,
+                                                                     end: start.addingTimeInterval(minutes * 60), calories: r.calories,
+                                                                     distanceKm: r.distanceKm, track: track) {
+                        r.healthWorkoutID = id.uuidString
+                    }
+                }
+            } else {
+                watch.clear(uid: uid)
+                // 手表那条体能训练没有 GPS 路线：尽量把 iPhone 记录的轨迹加到它上面（「健身」里能看到地图）
+                if health.autoSync, let id = r.healthWorkoutID { await health.attachRoute(track, toWorkout: id) }
+            }
+            saved = r
         }
-        saved = r
     }
 }
 

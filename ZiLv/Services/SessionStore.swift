@@ -34,6 +34,7 @@ struct FinishSummary {
     /// 消耗来源：iPhone 实时记录 / Apple Watch / 估算
     var source = "估算"
     var averageHeartRate: Double?
+    var maxHeartRate: Double?
 }
 
 @MainActor
@@ -97,7 +98,7 @@ enum SessionStore {
     /// 结束训练：生成一条运动记录（进入日历/热量统计，并同步"健康"）
     static func finish(_ s: WorkoutSession, profile: UserProfile, sessions: [WorkoutSession],
                        context: ModelContext, health: HealthKitManager,
-                       measured: MeasuredWorkout? = nil) -> FinishSummary {
+                       measured: MeasuredWorkout? = nil, linkHealthWorkoutID: UUID? = nil) -> FinishSummary {
         // 丢掉没完成的组和空动作
         let before = s.exercises
         s.exercises = before.compactMap { e in
@@ -114,6 +115,7 @@ enum SessionStore {
         if let measured { sum.calories = measured.calories }
         sum.source = measured?.sourceText ?? "估算"
         sum.averageHeartRate = measured?.averageHeartRate
+        sum.maxHeartRate = measured?.maxHeartRate
 
         var muscleScore: [String: Double] = [:]
         for e in s.exercises {
@@ -122,9 +124,7 @@ enum SessionStore {
         let strength = s.exercises.contains { $0.recordType == .weightReps || $0.recordType == .reps }
         let lines = s.exercises.map { e in "\(e.name)：" + e.doneSets.map { e.summary($0) }.joined(separator: "，") }
         var note = lines.joined(separator: "\n")
-        note += "\n消耗来源：" + (measured.map { m in
-            m.sourceText + (m.averageHeartRate.map { "，平均心率 \(Int($0))" } ?? "")
-        } ?? "按 MET 估算")
+        note += "\n" + sourceLine(measured)
         let record = WorkoutRecord(date: s.startedAt, exerciseName: s.displayTitle,
                                    category: strength ? .strength : .cardio,
                                    durationMinutes: sum.minutes,
@@ -137,14 +137,32 @@ enum SessionStore {
         record.sessionUID = s.uid
         s.recordUID = record.sessionUID
         if let measured {
-            record.healthWorkoutID = measured.healthWorkoutID.uuidString
             record.caloriesEdited = true
-            // 其他设备记录的训练只引用，不随本记录删除
-            if case .external = measured.source { record.importedFromHealth = true }
+            if let id = measured.healthWorkoutID {
+                record.healthWorkoutID = id.uuidString
+                // 手表 / 其他设备记录的训练只引用，不随本记录删除
+                record.importedFromHealth = measured.isOtherSource
+            }
+        } else if let linkHealthWorkoutID {
+            // 手表已写入「健康」（但没测到可用的消耗）：估算消耗，引用手表那条，不再另写一条
+            record.healthWorkoutID = linkHealthWorkoutID.uuidString
+            record.importedFromHealth = true
+        }
+        // 「健康」自动同步可能已经把同一条体能训练当作其他设备的训练导入了：删掉那条，避免重复计算
+        if let hid = record.healthWorkoutID {
+            let imported = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+            for r in imported where r.healthWorkoutID == hid && r.sessionUID == nil { context.delete(r) }
         }
         let hk = strength ? ExerciseLibrary.named("力量训练（综合）") : s.exercises.first.flatMap { ExerciseLibrary.named($0.name) }
         RecordStore.addWorkout(record, exercise: hk, context: context, health: health)
         return sum
+    }
+
+    static let sourcePrefix = "消耗来源："
+
+    /// 运动记录备注里的「消耗来源」一行
+    static func sourceLine(_ m: MeasuredWorkout?) -> String {
+        sourcePrefix + (m.map { m in m.sourceText + (m.heartRateText.map { "，" + $0 } ?? "") } ?? "按 MET 估算")
     }
 
     /// 修改已结束的训练后，同步更新它生成的运动记录

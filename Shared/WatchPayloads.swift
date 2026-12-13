@@ -390,6 +390,11 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     var origin: LiveOrigin? = nil
     /// 动作名 → 上次的成绩（iPhone 开始的训练发给手表，用于「上次」提示）
     var previousSets: [String: [WatchSetDTO]]? = nil
+    /// iPhone 请手表为这场训练测量心率和消耗（旧版本没有 = 否；旧版手表不认识，忽略）
+    var watchMeasure: Bool? = nil
+    /// 测量用的体能训练类别（HKWorkoutActivityType 原始值）和是否室内
+    var activityTypeRaw: UInt? = nil
+    var indoor: Bool? = nil
 
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
     var totalSetCount: Int { exercises.reduce(0) { $0 + $1.sets.count } }

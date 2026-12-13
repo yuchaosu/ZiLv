@@ -302,6 +302,69 @@ final class WatchSync: NSObject, WCSessionDelegate {
         session.sendMessage([PhoneLive.endedKey: uid], replyHandler: nil, errorHandler: nil)
     }
 
+    // MARK: 手表测量 iPhone 训练
+
+    /// 手表是否配对、是否装了紫律
+    var watchAvailability: (paired: Bool, installed: Bool) {
+        guard let session, session.activationState == .activated else { return (false, false) }
+        return (session.isPaired, session.isWatchAppInstalled)
+    }
+
+    var isReachable: Bool { session?.isReachable ?? false }
+
+    /// 控制手表上的测量（结束 / 放弃 / 暂停）。可连接时即时发送；连不上时手表会在
+    /// iPhone 训练状态消失（applicationContext）时自行结束并保存
+    func sendWorkoutControl(_ c: PhoneWorkoutControl) {
+        guard let session, session.activationState == .activated, session.isReachable,
+              let data = WatchCoding.encode(c) else { return }
+        session.sendMessage([PhoneWorkoutControl.key: data], replyHandler: nil, errorHandler: { error in
+            Self.log.error("手表测量控制未送达：\(error.localizedDescription, privacy: .public)")
+        })
+    }
+
+    /// 手表回传的测量结果：有结束流程在等就交给它；否则是晚到的结果，补到已保存的运动记录上
+    func receiveWorkoutResult(_ r: WatchWorkoutResult, context: ModelContext) {
+        let coordinator = WatchWorkoutCoordinator.shared
+        if coordinator.receive(r) { return }
+        guard r.discarded != true else { return }
+        if coordinator.wasDiscarded(r.uid) {
+            // iPhone 上已放弃这场训练：手表那条不导入（尽量删掉）
+            if let id = r.healthWorkoutUUID {
+                HealthAutoSync.ignoreWorkout(id)
+                Task { await HealthKitManager.shared.deleteWorkout(id: id) }
+            }
+            return
+        }
+        let uid = r.uid
+        let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+        guard let record = records.first(where: { $0.sessionUID == uid }) ?? coordinator.lateRecord(uid) else {
+            // 训练还没结束：结果留在 coordinator 里，结束时采用
+            return
+        }
+        let coverage = WorkoutMeasurement.coverage(sessionStart: record.date,
+                                                   sessionEnd: record.date.addingTimeInterval(record.durationMinutes * 60),
+                                                   watchStart: r.startedAt, watchEnd: r.endedAt)
+        let autoCalories = !record.caloriesEdited || record.note.contains(SessionStore.sourcePrefix + "iPhone 实时记录")
+        let action = WorkoutMeasurement.late(watchWorkoutID: r.healthWorkoutUUID, watchCalories: r.activeEnergyKcal,
+                                             coverage: coverage, recordWorkoutID: record.healthWorkoutID,
+                                             importedFromHealth: record.importedFromHealth, autoCalories: autoCalories)
+        guard case .adopt(let old, let replace) = action, let hid = r.healthWorkoutUUID else { return }
+        Self.log.info("手表结果晚到，运动记录改为引用手表的体能训练 \(hid, privacy: .public)")
+        if let old { Task { await HealthKitManager.shared.deleteWorkout(id: old) } }
+        record.healthWorkoutID = hid
+        record.importedFromHealth = true
+        if replace, let m = r.measured {
+            record.calories = m.calories
+            record.caloriesEdited = true
+            let lines = record.note.components(separatedBy: "\n").filter { !$0.hasPrefix(SessionStore.sourcePrefix) }
+            record.note = (lines + [SessionStore.sourceLine(m)]).joined(separator: "\n")
+        }
+        for dup in records where dup.healthWorkoutID == hid && dup.sessionUID == nil && dup !== record { context.delete(dup) }
+        coordinator.clear(uid: uid)
+        try? context.save()
+        pushToday()
+    }
+
     /// 设置变化（减量周等）后重新推送计划
     func pushPlanIfPossible() {
         if let c = container?.mainContext { pushPlan(context: c) }
@@ -398,7 +461,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
             // 手表已把体能训练写入「健康」：只引用，不重复写入，删除记录时也不删手表的数据
             let measured = f.activeEnergyKcal > 0
                 ? MeasuredWorkout(calories: f.activeEnergyKcal, healthWorkoutID: hid,
-                                  source: .external("Apple Watch（紫律）"), averageHeartRate: f.averageHeartRate)
+                                  source: .watch, averageHeartRate: f.averageHeartRate)
                 : nil
             _ = SessionStore.finish(s, profile: profile, sessions: sessions, context: context, health: health,
                                     measured: measured)
@@ -494,6 +557,15 @@ final class WatchSync: NSObject, WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        // 手表为 iPhone 训练测量的结果（排队送达的那一份）
+        if let rd = userInfo[WatchWorkoutResult.key] as? Data {
+            Task { @MainActor in
+                if let r = WatchCoding.decode(WatchWorkoutResult.self, from: rd), let context = self.container?.mainContext {
+                    self.receiveWorkoutResult(r, context: context)
+                }
+            }
+            return
+        }
         // 手表测量的腕部轨迹
         if let pathData = userInfo[WatchBarPathPayload.userInfoKey] as? Data {
             Task { @MainActor in
@@ -535,6 +607,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
             Task { @MainActor in self.handleLive(s) }
         } else if let uid = message[WatchLiveState.endedKey] as? String {
             Task { @MainActor in self.handleLiveEnded(uid: uid) }
+        } else if let md = message[WatchWorkoutMetrics.key] as? Data, let m = WatchCoding.decode(WatchWorkoutMetrics.self, from: md) {
+            Task { @MainActor in WatchWorkoutCoordinator.shared.receive(m) }
         }
     }
 
@@ -546,6 +620,17 @@ final class WatchSync: NSObject, WCSessionDelegate {
             Task { @MainActor in
                 if let c = WatchCoding.decode(WatchLiveCommand.self, from: cd) { _ = PhoneSessionBridge.shared.handle(c) }
                 replyHandler(["ok": true])
+            }
+            return
+        }
+        if let rd = message[WatchWorkoutResult.key] as? Data {
+            Task { @MainActor in
+                if let r = WatchCoding.decode(WatchWorkoutResult.self, from: rd), let context = self.container?.mainContext {
+                    self.receiveWorkoutResult(r, context: context)
+                    replyHandler(["ok": true])
+                } else {
+                    replyHandler(["ok": false])
+                }
             }
             return
         }

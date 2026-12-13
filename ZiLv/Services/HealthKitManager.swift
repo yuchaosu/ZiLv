@@ -211,10 +211,12 @@ final class HealthKitManager {
             .max { $0.1 < $1.1 }?.0
         guard let w = best,
               let kcal = w.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie()), kcal > 0 else { return nil }
-        let hr = w.statistics(for: HKQuantityType(.heartRate))?.averageQuantity()?
-            .doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
+        let hr = w.statistics(for: HKQuantityType(.heartRate))
+        let bpm = HKUnit.count().unitDivided(by: .minute())
         return MeasuredWorkout(calories: kcal, healthWorkoutID: w.uuid,
-                               source: .external(w.sourceRevision.source.name), averageHeartRate: hr)
+                               source: .external(w.sourceRevision.source.name),
+                               averageHeartRate: hr?.averageQuantity()?.doubleValue(for: bpm),
+                               maxHeartRate: hr?.maximumQuantity()?.doubleValue(for: bpm))
     }
 
     // MARK: - 户外路线
@@ -248,6 +250,22 @@ final class HealthKitManager {
             _ = try await rb.finishRoute(with: workout, metadata: nil)
         }
         return workout.uuid
+    }
+
+    /// 给已有的体能训练（例如手表写入的）补上 GPS 路线；失败（权限、来源限制）就算了
+    func attachRoute(_ track: [GeoPoint], toWorkout id: String) async {
+        guard isAvailable, let uuid = UUID(uuidString: id) else { return }
+        let locations = track.compactMap { p -> CLLocation? in
+            guard let t = p.time else { return nil }
+            return CLLocation(coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon), altitude: p.ele ?? 0,
+                              horizontalAccuracy: 5, verticalAccuracy: p.ele == nil ? -1 : 5, timestamp: t)
+        }
+        guard locations.count >= 2 else { return }
+        let d = HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForObjects(with: [uuid]))], sortDescriptors: [])
+        guard let workout = try? await d.result(for: store).first else { return }
+        let rb = HKWorkoutRouteBuilder(healthStore: store, device: .local())
+        guard (try? await rb.insertRouteData(locations)) != nil else { return }
+        _ = try? await rb.finishRoute(with: workout, metadata: nil)
     }
 
     /// 「健康」中带路线的户外训练（最近一年）

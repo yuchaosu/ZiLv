@@ -1,4 +1,5 @@
 import Foundation
+import HealthKit
 import Observation
 import WatchKit
 
@@ -81,8 +82,8 @@ final class WatchStore {
     /// iPhone 上正在进行的户外记录（手表显示数据和地图，可暂停 / 结束）
     private(set) var phoneOutdoor: WatchLiveState?
     private(set) var phoneHeartRate: Double = 0
-    /// 右上角显示的心率
-    var displayHeartRate: Double { mirroringPhone ? phoneHeartRate : workout.heartRate }
+    /// 右上角显示的心率（手表在为 iPhone 训练测量时用手表自己测的）
+    var displayHeartRate: Double { mirroringPhone && !workout.isRunning ? phoneHeartRate : workout.heartRate }
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var ignoredPhoneUID: String?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -155,6 +156,7 @@ final class WatchStore {
             outdoor = nil
             stopLiveUpdates(uid: o.uid)
         }
+        endPhoneWorkout(uid: nil, save: false)
         if mirroringPhone || phoneOutdoor != nil { phoneLiveCleared() }
         if training != nil { discard() }
         workout.discard()
@@ -273,7 +275,8 @@ final class WatchStore {
 
     /// App 重新启动后接回进行中的训练
     func recoverIfNeeded() async {
-        guard let t = training, !workout.isRunning else { return }
+        if await recoverPhoneWorkoutIfNeeded() { return }
+        guard let t = training, !mirroringPhone, !workout.isRunning else { return }
         await workout.recover(activityRaw: t.activityTypeRaw)
         startLiveUpdates()
         refreshAutoSet()
@@ -319,8 +322,9 @@ final class WatchStore {
 
     func discard() {
         if mirroringPhone {
-            // 只是不在手表上显示，iPhone 上的训练继续
+            // 只是不在手表上显示，iPhone 上的训练继续（手表也不再为它测量）
             ignoredPhoneUID = training?.uid
+            endPhoneWorkout(uid: training?.uid, save: false)
             endPhoneMirror()
             return
         }
@@ -890,6 +894,7 @@ final class WatchStore {
     /// 收到 iPhone 训练的最新状态：自动进入训练模式（手表自己有训练在进行时不打扰）
     func applyPhoneState(_ s: WatchLiveState) {
         guard s.origin == .phone, s.uid != ignoredPhoneUID, outdoor == nil else { return }
+        syncPhoneWorkout(with: s)
         if s.outdoor != nil {
             guard training == nil else { return }
             if phoneOutdoor?.uid != s.uid { WKInterfaceDevice.current().play(.start) }
@@ -926,13 +931,16 @@ final class WatchStore {
         if uid == nil || phoneOutdoor?.uid == uid { phoneOutdoor = nil }
     }
 
-    /// 只在手表上不显示（iPhone 继续记录）
+    /// 只在手表上不显示（iPhone 继续记录，手表也不再为它测量）
     func hidePhoneOutdoor() {
         ignoredPhoneUID = phoneOutdoor?.uid
+        endPhoneWorkout(uid: phoneOutdoor?.uid, save: false)
         phoneOutdoor = nil
     }
 
+    /// iPhone 上的训练结束了（iPhone 通知或在手表上结束）：手表的测量也结束并保存，结果回传 iPhone
     func endPhoneMirror(uid: String? = nil) {
+        endPhoneWorkout(uid: uid, save: true)
         endPhoneOutdoor(uid: uid)
         guard mirroringPhone, uid == nil || training?.uid == uid else { return }
         restTask?.cancel()
@@ -943,9 +951,163 @@ final class WatchStore {
 
     /// iPhone 上已经没有进行中的训练
     func phoneLiveCleared() {
+        endPhoneWorkout(uid: nil, save: true)
         phoneOutdoor = nil
         if mirroringPhone { endPhoneMirror() }
         ignoredPhoneUID = nil
+    }
+
+    // MARK: 为 iPhone 上的训练测量（手表优先）
+
+    /// 正在为哪场 iPhone 训练测量心率和消耗（HKWorkoutSession 由手表运行，结束后写入「健康」）
+    private(set) var phoneWorkoutUID: String?
+    /// 由 iPhone 的 startWatchApp 启动、还没收到对应训练状态（等绑定 uid）
+    @ObservationIgnored private var phoneWorkoutPendingSince: Date?
+    @ObservationIgnored private var finishedPhoneWorkouts = Set<String>()
+    @ObservationIgnored private var lastPhonePaused: Bool?
+    @ObservationIgnored private var metricsTask: Task<Void, Never>?
+    private static let phoneWorkoutKey = "phoneWorkoutUID"
+
+    /// 正在为 iPhone 的训练测量（或正在启动）
+    var measuringPhone: Bool { phoneWorkoutUID != nil || phoneWorkoutPendingSince != nil }
+
+    /// 手表自己开始的训练 / 户外记录正在进行
+    private var ownSessionActive: Bool { (training != nil && !mirroringPhone) || outdoor != nil }
+
+    /// iPhone 用 startWatchApp 启动了手表（WKApplicationDelegate.handle(_ workoutConfiguration:)）：马上开始体能训练会话
+    func handleWorkoutLaunch(activityRaw: UInt, indoor: Bool) {
+        guard PhoneWorkoutRules.acceptsLaunch(ownSessionActive: ownSessionActive,
+                                              workoutRunning: workout.isRunning || measuringPhone) else { return }
+        // 已经收到 iPhone 的训练状态时直接绑定，否则等第一份请求测量的状态
+        let uid = mirroringPhone ? training?.uid : phoneOutdoor?.uid
+        startPhoneWorkout(uid: uid.flatMap { finishedPhoneWorkouts.contains($0) ? nil : $0 }, activityRaw: activityRaw, indoor: indoor)
+    }
+
+    /// 收到 iPhone 训练状态：需要时开始测量 / 绑定 uid，并跟随 iPhone 的暂停
+    private func syncPhoneWorkout(with s: WatchLiveState) {
+        if PhoneWorkoutRules.shouldBind(state: s, boundUID: phoneWorkoutUID, pendingBind: phoneWorkoutPendingSince != nil,
+                                        finished: finishedPhoneWorkouts) {
+            bindPhoneWorkout(s.uid)
+        } else if PhoneWorkoutRules.shouldStart(state: s, boundUID: phoneWorkoutUID, workoutRunning: workout.isRunning || measuringPhone,
+                                                ownSessionActive: ownSessionActive, finished: finishedPhoneWorkouts) {
+            let raw = s.activityTypeRaw ?? (s.outdoor != nil ? HKWorkoutActivityType.hiking.rawValue
+                                                             : HKWorkoutActivityType.traditionalStrengthTraining.rawValue)
+            startPhoneWorkout(uid: s.uid, activityRaw: raw, indoor: s.indoor ?? (s.outdoor == nil))
+        }
+        guard phoneWorkoutUID == s.uid else { return }
+        if let target = PhoneWorkoutRules.pauseTarget(phonePaused: s.isPaused, lastPhonePaused: lastPhonePaused,
+                                                      workoutPaused: workout.isPaused) {
+            workout.setPaused(target)
+        }
+        lastPhonePaused = s.isPaused
+    }
+
+    private func bindPhoneWorkout(_ uid: String) {
+        phoneWorkoutUID = uid
+        phoneWorkoutPendingSince = nil
+        UserDefaults.standard.set(uid, forKey: Self.phoneWorkoutKey)
+        sendPhoneMetrics()
+    }
+
+    private func startPhoneWorkout(uid: String?, activityRaw: UInt, indoor: Bool) {
+        if let uid { bindPhoneWorkout(uid) } else { phoneWorkoutPendingSince = .now }
+        lastPhonePaused = nil
+        autoSet.stop()
+        Task {
+            let ok = await workout.start(activityRaw: activityRaw, at: .now, indoor: indoor)
+            if ok {
+                startPhoneMetrics()
+            } else {
+                // 没能开始（没有「健康」权限等）：告诉 iPhone，iPhone 退回实时记录或估算
+                let reason = workout.lastError ?? "未知原因"
+                if let uid = phoneWorkoutUID {
+                    finishedPhoneWorkouts.insert(uid)
+                    PhoneConnector.shared.sendWorkoutResult(WatchWorkoutResult(uid: uid, healthWorkoutUUID: nil, activeEnergyKcal: 0,
+                                                                               startedAt: .now, endedAt: .now, discarded: true,
+                                                                               failure: reason))
+                }
+                clearPhoneWorkout()
+            }
+        }
+    }
+
+    /// 每 3 秒把心率、消耗发给 iPhone；启动后 90 秒还没绑定到 iPhone 训练就放弃
+    private func startPhoneMetrics() {
+        metricsTask?.cancel()
+        metricsTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.measuringPhone else { return }
+                if self.phoneWorkoutUID == nil, let since = self.phoneWorkoutPendingSince,
+                   Date.now.timeIntervalSince(since) > PhoneWorkoutRules.bindTimeout {
+                    self.workout.discard()
+                    self.clearPhoneWorkout()
+                    return
+                }
+                self.sendPhoneMetrics()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private func sendPhoneMetrics() {
+        guard let uid = phoneWorkoutUID, workout.isRunning else { return }
+        PhoneConnector.shared.sendWorkoutMetrics(WatchWorkoutMetrics(uid: uid, heartRate: workout.heartRate,
+                                                                     activeEnergy: workout.activeEnergy,
+                                                                     isPaused: workout.isPaused, sentAt: .now))
+    }
+
+    /// iPhone 的控制：结束 / 放弃 / 暂停 / 继续
+    func handlePhoneControl(_ c: PhoneWorkoutControl) {
+        guard c.uid == phoneWorkoutUID else { return }
+        switch c.action {
+        case .end: endPhoneWorkout(uid: c.uid, save: true)
+        case .discard: endPhoneWorkout(uid: c.uid, save: false)
+        case .pause: workout.setPaused(true); sendPhoneMetrics()
+        case .resume: workout.setPaused(false); sendPhoneMetrics()
+        }
+    }
+
+    /// 结束为 iPhone 训练进行的测量。save = 写入「健康」并把结果回传；否则放弃
+    func endPhoneWorkout(uid: String?, save: Bool) {
+        guard let bound = phoneWorkoutUID, uid == nil || uid == bound else { return }
+        finishedPhoneWorkouts.insert(bound)
+        clearPhoneWorkout()
+        guard save else {
+            workout.discard()
+            PhoneConnector.shared.sendWorkoutResult(WatchWorkoutResult(uid: bound, healthWorkoutUUID: nil, activeEnergyKcal: 0,
+                                                                       startedAt: .now, endedAt: .now, discarded: true))
+            return
+        }
+        Task {
+            let r = await workout.end()
+            PhoneConnector.shared.sendWorkoutResult(WatchWorkoutResult(uid: bound, healthWorkoutUUID: r.workoutUUID?.uuidString,
+                                                                       activeEnergyKcal: r.activeEnergyKcal,
+                                                                       averageHeartRate: r.averageHeartRate,
+                                                                       maxHeartRate: r.maxHeartRate,
+                                                                       startedAt: r.startDate ?? r.endDate, endedAt: r.endDate))
+        }
+    }
+
+    private func clearPhoneWorkout() {
+        metricsTask?.cancel()
+        metricsTask = nil
+        phoneWorkoutUID = nil
+        phoneWorkoutPendingSince = nil
+        lastPhonePaused = nil
+        UserDefaults.standard.removeObject(forKey: Self.phoneWorkoutKey)
+    }
+
+    /// App 被系统重新启动：接回为 iPhone 训练进行的测量
+    private func recoverPhoneWorkoutIfNeeded() async -> Bool {
+        guard !ownSessionActive, !workout.isRunning,
+              let uid = UserDefaults.standard.string(forKey: Self.phoneWorkoutKey) else { return false }
+        guard await workout.recoverExisting() else {
+            UserDefaults.standard.removeObject(forKey: Self.phoneWorkoutKey)
+            return false
+        }
+        phoneWorkoutUID = uid
+        startPhoneMetrics()
+        return true
     }
 
     // MARK: 文件

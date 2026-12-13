@@ -86,6 +86,7 @@ struct HealthSettingsView: View {
     @Environment(HealthKitManager.self) private var health
     @AppStorage(ActivityEnergy.enabledKey) private var countsEveryday = true
     @AppStorage(WeightTrend.adaptiveKey) private var adaptiveTDEE = false
+    @AppStorage(WatchWorkoutCoordinator.settingKey) private var watchFirst = true
     @State private var syncing = false
     @State private var syncResult: String?
     @State private var lastSync = UserDefaults.standard.object(forKey: HealthAutoSync.lastSyncKey) as? Date
@@ -140,6 +141,18 @@ struct HealthSettingsView: View {
             Text("Apple 健康")
         } footer: {
             Text("写入：体能训练、活动能量、饮食热量与三大营养素、体重。读取：步数、活动能量、心率、身高体重、体脂率、其他设备的体能训练。如需修改权限，请到「设置 → 健康 → 数据访问与设备」。")
+        }
+        Section {
+            Toggle(isOn: $watchFirst) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("在 iPhone 开始训练时同时启动手表")
+                    Text("在 iPhone 上开始训练或户外记录时，自动打开 Apple Watch 上的紫律测量心率和活动能量。结束时优先采用手表的数据，「健康」里只保存手表记录的那一条。没有手表时照常按 iPhone 实时记录或估算。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(TutorialCenter.isActive)
+        } header: {
+            Text("Apple Watch")
         }
         }
         .navigationTitle("Apple 健康")

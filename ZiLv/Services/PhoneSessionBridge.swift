@@ -71,13 +71,16 @@ final class PhoneSessionBridge {
     }
 
     static func state(session: WorkoutSession, exercises: [SessionExercise], restEnd: Date?, restTotal: Double,
-                      heartRate: Double, energy: Double, previous: [String: [WatchSetDTO]], now: Date = .now) -> WatchLiveState {
+                      heartRate: Double, energy: Double, previous: [String: [WatchSetDTO]], now: Date = .now,
+                      watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil) -> WatchLiveState {
         let (c, cs) = current(exercises)
-        return WatchLiveState(uid: session.uid, title: session.displayTitle, startedAt: session.startedAt,
-                              elapsed: now.timeIntervalSince(session.startedAt), sentAt: now, heartRate: heartRate,
-                              activeEnergy: energy, exercises: watchExercises(exercises), current: c, currentSet: cs,
-                              restEnd: restEnd.flatMap { $0 > now ? $0 : nil }, restTotal: restTotal, isPaused: false,
-                              origin: .phone, previousSets: previous)
+        var s = WatchLiveState(uid: session.uid, title: session.displayTitle, startedAt: session.startedAt,
+                               elapsed: now.timeIntervalSince(session.startedAt), sentAt: now, heartRate: heartRate,
+                               activeEnergy: energy, exercises: watchExercises(exercises), current: c, currentSet: cs,
+                               restEnd: restEnd.flatMap { $0 > now ? $0 : nil }, restTotal: restTotal, isPaused: false,
+                               origin: .phone, previousSets: previous)
+        s.applyWatchMeasure(watchMeasure)
+        return s
     }
 
     // MARK: 操作
@@ -170,7 +173,8 @@ final class PhoneSessionBridge {
         let sessions = (try? container?.mainContext.fetch(FetchDescriptor<WorkoutSession>())) ?? []
         let prev = WatchPayloadMapper.previousSets(for: Set(exercises.map(\.name)), sessions: sessions.filter { $0.uid != session.uid })
         WatchSync.shared.sendPhoneLive(Self.state(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
-                                                  heartRate: heartRate, energy: energy, previous: prev))
+                                                  heartRate: heartRate, energy: energy, previous: prev,
+                                                  watchMeasure: WatchWorkoutCoordinator.shared.measureRequest(session.uid)))
     }
 
     func ended(uid: String) { WatchSync.shared.sendPhoneLiveEnded(uid: uid) }

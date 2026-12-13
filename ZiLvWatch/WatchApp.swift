@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchKit
+import HealthKit
 
 @main
 struct ZiLvWatchApp: App {
@@ -28,6 +29,17 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     /// App 在训练中被系统终止后重新启动：接回训练会话
     func handleActiveWorkoutRecovery() {
         Task { @MainActor in await WatchStore.shared.recoverIfNeeded() }
+    }
+
+    /// iPhone 上开始训练时用 HKHealthStore.startWatchApp 启动了手表：马上开始体能训练会话，
+    /// 测量心率和活动能量（训练的 uid 随后通过 iPhone 的训练状态绑定）
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        let raw = workoutConfiguration.activityType.rawValue
+        let indoor = workoutConfiguration.locationType != .outdoor
+        Task { @MainActor in
+            PhoneConnector.shared.activate()
+            WatchStore.shared.handleWorkoutLaunch(activityRaw: raw, indoor: indoor)
+        }
     }
 }
 

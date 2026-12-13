@@ -436,6 +436,10 @@ struct WatchPhoneOutdoorView: View {
                     row("配速", GeoMath.paceText(metersPerSecond: outdoor.speed))
                     row("海拔", outdoor.altitude.map { "\(Int($0)) m" } ?? "--")
                     row("爬升", "↑\(Int(outdoor.ascentM)) ↓\(Int(outdoor.descentM)) m")
+                    if store.workout.isRunning {
+                        row("心率", store.workout.heartRate > 0 ? "\(Int(store.workout.heartRate))" : "--")
+                        row("消耗", "\(Int(store.workout.activeEnergy)) 千卡")
+                    }
                     if let e = outdoor.lastEvent { Text(e).font(.caption2.bold()).foregroundStyle(outdoor.isOffRoute ? .red : .orange) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

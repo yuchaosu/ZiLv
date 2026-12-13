@@ -28,6 +28,7 @@ struct SessionView: View {
     @State private var loaded = false
     @State private var finishing = false
     private var live: LiveWorkoutManager { LiveWorkoutManager.shared }
+    private var watch: WatchWorkoutCoordinator { WatchWorkoutCoordinator.shared }
     /// 使用指南的示例训练（只在内存里）：不连手表、不发通知、不开始实时记录、不保存
     private var isDemo: Bool { TourDemo.isDemo(session) }
 
@@ -151,6 +152,7 @@ struct SessionView: View {
                 Button("放弃训练", role: .destructive) {
                     guard !isDemo else { return dismiss() }
                     if live.isRecording(session.uid) { live.discard() }
+                    watch.discard(uid: session.uid)
                     PhoneSessionBridge.shared.ended(uid: session.uid)
                     LiveActivityManager.end(id: session.uid)
                     RestNotifier.schedule(at: nil)
@@ -168,6 +170,8 @@ struct SessionView: View {
                     // 自建动作的变体也发给手表（手表上可以换）
                     PhoneSessionBridge.customVariants = Dictionary(customs.map { ($0.name, $0.variants) }, uniquingKeysWith: { a, _ in a })
                     PhoneSessionBridge.shared.handler = { c in applyRemote(c) }
+                    // 手表优先：同时在 Apple Watch 上开始体能训练，测量心率和消耗（设置里可关）
+                    startWatch(manual: false)
                     publishToWatch(force: true)
                 }
             }
@@ -249,15 +253,24 @@ struct SessionView: View {
             : FitnessActivities.suggested(for: exercises)
     }
 
-    /// 「健身」实时记录：选择体能训练类别，由系统实时记录活动能量（连接心率设备时含心率）
+    /// 测量位置（有室内 / 户外之分的类别按选择，其余按室内）
+    private var indoor: Bool { FitnessActivities.activity(activity).hasLocation ? session.indoor : true }
+
+    /// 实时测量：优先由 Apple Watch 测量（iPhone 开始训练时自动启动）；没有手表时可用 iPhone「健身」实时记录（iOS 26+）
     private var liveCard: some View {
         Card {
             let current = FitnessActivities.activity(activity)
+            let byWatch = watch.isWatchMeasuring(session.uid)
             let recording = live.isRecording(session.uid)
             HStack {
-                Label(recording ? "实时记录中" : "「健身」实时记录", systemImage: recording ? "record.circle" : "applewatch.and.arrow.forward")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(recording ? Color.red : Color.primary)
+                if byWatch {
+                    Label("Apple Watch 测量中", systemImage: "applewatch.radiowaves.left.and.right")
+                        .font(.subheadline.bold()).foregroundStyle(Color.red)
+                } else {
+                    Label(recording ? "实时记录中" : "「健身」实时记录", systemImage: recording ? "record.circle" : "applewatch.and.arrow.forward")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(recording ? Color.red : Color.primary)
+                }
                 Spacer()
                 Menu {
                     ForEach(FitnessActivities.all) { a in
@@ -266,43 +279,82 @@ struct SessionView: View {
                 } label: {
                     Label(current.name, systemImage: current.symbol).font(.subheadline)
                 }
-                .disabled(recording)
+                .disabled(recording || byWatch)
             }
-            if current.hasLocation && !recording {
+            if current.hasLocation && !recording && !byWatch {
                 Picker("", selection: $session.indoor) {
                     Text("室内").tag(true)
                     Text("户外").tag(false)
                 }
                 .pickerStyle(.segmented)
             }
-            if recording {
+            if byWatch {
+                let m = watch.metrics(for: session.uid)
+                HStack {
+                    stat(m.map { "\(Int($0.activeEnergy))" } ?? "--", "活动千卡")
+                    stat(m.map { $0.heartRate > 0 ? "\(Int($0.heartRate))" : "--" } ?? "--", "心率")
+                }
+                if let m {
+                    Button {
+                        watch.setPaused(!m.isPaused, uid: session.uid)
+                    } label: {
+                        Label(m.isPaused ? "继续手表测量" : "暂停手表测量", systemImage: m.isPaused ? "play.fill" : "pause.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            } else if recording {
                 HStack {
                     stat("\(Int(live.activeEnergy))", "活动千卡")
                     stat(live.heartRate.map { "\(Int($0))" } ?? "--", "心率")
                 }
-            } else if LiveWorkoutManager.isSupported {
-                Button {
-                    guard !isDemo else { return }
-                    Task {
-                        await live.start(uid: session.uid, activity: activity,
-                                         location: current.hasLocation ? (session.indoor ? .indoor : .outdoor) : .indoor)
+            } else {
+                if WatchSync.shared.watchAvailability.installed {
+                    Button {
+                        guard !isDemo else { return }
+                        startWatch(manual: true)
+                        publishToWatch(force: true)
+                    } label: {
+                        Label("在 Apple Watch 上测量", systemImage: "applewatch").frame(maxWidth: .infinity)
                     }
-                } label: {
-                    Label("开始实时记录", systemImage: "play.circle.fill").frame(maxWidth: .infinity)
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
-                .disabled(live.sessionUID != nil)
+                if LiveWorkoutManager.isSupported {
+                    Button {
+                        guard !isDemo else { return }
+                        Task {
+                            await live.start(uid: session.uid, activity: activity, location: indoor ? .indoor : .outdoor)
+                        }
+                    } label: {
+                        Label("开始 iPhone 实时记录", systemImage: "play.circle.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(live.sessionUID != nil)
+                }
             }
-            Text(liveFootnote).font(.caption2).foregroundStyle(.secondary)
-            if let err = live.lastError { Text(err).font(.caption2).foregroundStyle(.orange) }
+            if let n = watch.note(session.uid), !byWatch { Text(n).font(.caption2).foregroundStyle(.orange) }
+            Text(liveFootnote(byWatch: byWatch)).font(.caption2).foregroundStyle(.secondary)
+            if let err = live.lastError, !byWatch { Text(err).font(.caption2).foregroundStyle(.orange) }
         }
     }
 
-    private var liveFootnote: String {
-        if !LiveWorkoutManager.isSupported {
-            return "iPhone 实时记录需要 iOS 26 及以上。可以在 Apple Watch 上用「体能训练」同时开始，结束时会自动采用手表的实测消耗；否则按动作强度估算。"
+    private func liveFootnote(byWatch: Bool) -> String {
+        if byWatch {
+            return watch.metrics(for: session.uid) == nil
+                ? "正在启动手表上的紫律…请戴好 Apple Watch。心率、消耗由手表测量，结束时写入「健康」。"
+                : "心率、消耗由手表测量，结束时采用手表的数据并写入「健康」（只写一条）。"
         }
-        return "由系统按所选类别实时记录活动能量，连接心率设备时同时记录心率。如果同时在 Apple Watch 上开始了「体能训练」，结束时优先采用手表的数据。"
+        if !LiveWorkoutManager.isSupported {
+            return "可以在 Apple Watch 上测量（结束时优先采用手表的数据）；否则按动作强度估算。"
+        }
+        return "优先采用 Apple Watch 的测量；没有手表时可用 iPhone 实时记录（连接心率设备时含心率），否则按动作强度估算。"
+    }
+
+    /// 在 Apple Watch 上开始测量（自动：按设置，训练刚开始时；手动：点按钮）
+    private func startWatch(manual: Bool) {
+        guard session.isActive, !isDemo else { return }
+        watch.startIfNeeded(uid: session.uid, startedAt: session.startedAt, activity: activity, indoor: indoor,
+                            isDemo: isDemo, manual: manual)
     }
 
     private func stat(_ v: String, _ t: String) -> some View {
@@ -385,7 +437,7 @@ struct SessionView: View {
         guard session.isActive, !isDemo else { return }
         LiveActivityManager.update(id: session.uid, title: session.displayTitle,
                                    state: LiveActivityManager.strengthState(exercises, startedAt: session.startedAt, restEnd: restEnd))
-        let recording = live.isRecording(session.uid)
+        let recording = live.isRecording(session.uid) && !watch.isWatchMeasuring(session.uid)
         PhoneSessionBridge.shared.publish(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
                                           heartRate: recording ? (live.heartRate ?? 0) : 0,
                                           energy: recording ? live.activeEnergy : 0, force: force)
@@ -454,17 +506,29 @@ struct SessionView: View {
                 let hasSets = exercises.contains { !$0.doneSets.isEmpty }
                 guard hasSets else {
                     if live.isRecording(session.uid) { live.discard() }
+                    watch.discard(uid: session.uid)
                     context.delete(session); dismiss(); return
                 }
-                // 优先用 Apple Watch 等设备记录的训练；其次 iPhone 实时记录；都没有再估算
+                // 数据优先级（WorkoutMeasurement）：紫律手表 > 其他设备（Apple Watch「体能训练」等）> iPhone 实时记录 > 估算
                 let end = Date.now
-                let external = await health.overlappingExternalWorkout(start: session.startedAt, end: end)
-                var measured = external
-                if live.isRecording(session.uid) {
-                    if external != nil { live.discard() } else { measured = await live.finish() }
+                let watchResult = await watch.end(uid: session.uid)
+                let watchMeasured = watchResult?.measured
+                let coverage = watchResult.map {
+                    WorkoutMeasurement.coverage(sessionStart: session.startedAt, sessionEnd: end, watchStart: $0.startedAt, watchEnd: $0.endedAt)
+                } ?? 0
+                let external = WorkoutMeasurement.usable(watchMeasured) && coverage >= WorkoutMeasurement.minimumCoverage
+                    ? nil : await health.overlappingExternalWorkout(start: session.startedAt, end: end)
+                let plan = WorkoutMeasurement.plan(watch: watchMeasured, watchCoverage: coverage, external: external,
+                                                   iPhoneLiveRecording: live.isRecording(session.uid))
+                var measured = plan.measured
+                switch plan.liveAction {
+                case .discard: live.discard()
+                case .finishAndUse: measured = await live.finish()
+                case .none: break
                 }
-                summary = SessionStore.finish(session, profile: profile, sessions: sessions,
-                                              context: context, health: health, measured: measured)
+                summary = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
+                                              measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID)
+                watch.clear(uid: session.uid)
                 // 手表下次训练也带出这次的成绩
                 WatchSync.shared.pushPlan(context: context)
             }
@@ -1105,7 +1169,8 @@ struct FinishSummaryView: View {
                 item("\(Int(WeightUnit.training.fromKg(summary.volume)))", "容量 \(WeightUnit.training.symbol)")
                 item("\(Int(summary.calories))", "千卡")
             }
-            Text("消耗来源：\(summary.source)" + (summary.averageHeartRate.map { " · 平均心率 \(Int($0))" } ?? ""))
+            Text("消耗来源：\(summary.source)" + (summary.averageHeartRate.map { " · 平均心率 \(Int($0))" } ?? "")
+                 + (summary.maxHeartRate.map { " · 最高 \(Int($0))" } ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
             if !summary.prs.isEmpty {
                 Label("破纪录：\(summary.prs.joined(separator: "、"))", systemImage: "trophy.fill")

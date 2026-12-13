@@ -448,7 +448,9 @@ private struct ControlsPage: View {
                     .buttonStyle(.bordered)
                 }
                 if store.mirroringPhone {
-                    Text("iPhone 上的训练：在这里的操作会立即同步到 iPhone，结束后由 iPhone 保存")
+                    Text(store.workout.isRunning
+                         ? "iPhone 上的训练：心率和消耗由手表测量，操作会立即同步到 iPhone，结束后由 iPhone 保存"
+                         : "iPhone 上的训练：在这里的操作会立即同步到 iPhone，结束后由 iPhone 保存")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 } else if !store.workout.isRunning {
                     Text("未连接\"健康\"，只记录组数")
@@ -552,7 +554,8 @@ private struct MetricsPage: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let t = store.training
-            let elapsed = store.workout.elapsed(at: ctx.date) ?? ctx.date.timeIntervalSince(t?.startedAt ?? ctx.date)
+            // iPhone 上的训练按 iPhone 的开始时间计时（手表的测量稍晚开始）
+            let elapsed = (store.mirroringPhone ? nil : store.workout.elapsed(at: ctx.date)) ?? ctx.date.timeIntervalSince(t?.startedAt ?? ctx.date)
             VStack(alignment: .leading, spacing: 2) {
                 Text(watchClock(elapsed))
                     .font(.system(size: 38, weight: .semibold, design: .rounded))
