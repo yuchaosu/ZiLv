@@ -32,6 +32,8 @@ struct Ingredient: Codable, Identifiable, Hashable {
     var giReference: String? = nil
     /// 成品的配料表原文（记录详情页显示成分健康度）；旧记录没有（nil）
     var ingredientsText: String? = nil
+    /// 来自自建食物时那一条的新建时间：详情页据此找到食物库里的那一条（改名后也能找到）；内置 / 旧记录为 nil
+    var foodCreatedAt: Date? = nil
 
     /// 毫升单位
     static let ml = "mL"
@@ -369,7 +371,7 @@ final class CustomFood {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
                    per100: per100, source: source, extras: allMicros, density: liquidDensity,
                    gi: glycemic?.gi, giReference: glycemic?.reference,
-                   ingredientsText: kind == .product ? ingredientsText : nil)
+                   ingredientsText: kind == .product ? ingredientsText : nil, foodCreatedAt: createdAt)
     }
 }
 

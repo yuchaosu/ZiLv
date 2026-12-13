@@ -832,7 +832,7 @@ struct CustomFoodSections: View {
         ForEach(CustomFood.sections(foods, use: use), id: \.kind) { kind, list in
                 Section {
                     ForEach(list) { c in
-                        Button { onPick(c) } label: { CustomFoodRow(food: c, showKindTag: kind == .ingredient) }
+                        FoodPickRow(target: .custom(c)) { onPick(c) } label: { CustomFoodRow(food: c, showKindTag: kind == .ingredient) }
                             .swipeActions {
                                 Button("删除", role: .destructive) { c.remove(from: kind, in: context) }
                                 Button("编辑") { editing = c }.tint(.brand)
@@ -906,7 +906,7 @@ struct MyFoodsView: View {
                     Section("常用") {
                         ForEach(top) { item in
                             if case .custom(let f) = item {
-                                Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
+                                FoodPickRow(target: .custom(f)) { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
                             }
                         }
                     }
@@ -1003,7 +1003,7 @@ struct MyFoodsView: View {
 
     /// 自己的食物一行：点一下编辑，左滑删除（只从当前一栏移走，规则见 CustomFood.remove）
     private func customRow(_ f: CustomFood, reason: String?, anchor: Bool) -> some View {
-        Button { editing = f } label: {
+        FoodPickRow(target: .custom(f), anchor: anchor ? "myFoods.copy" : nil) { editing = f } label: {
             HStack {
                 CustomFoodRow(food: f, showKindTag: current == .ingredient, customTag: withBuiltIn)
                 SearchReasonTag(text: reason)
@@ -1017,12 +1017,13 @@ struct MyFoodsView: View {
             Button { editing = f } label: { Label("编辑", systemImage: "pencil") }
             Button(role: .destructive) { delete(f) } label: { Label("删除", systemImage: "trash") }
         }
-        .tourAnchor(anchor ? "myFoods.copy" : nil)
     }
 
     /// 内置食物一行：点一下按默认状态编辑，长按选状态；左滑「隐藏」（不删除，可恢复）
     private func builtInRow(_ f: FoodItem, reason: String?) -> some View {
-        Button { builtInEdit = BuiltInEditTarget(food: f, variant: f.defaultVariant.label) } label: {
+        FoodPickRow(target: .builtIn(f, variant: f.defaultVariant.label)) {
+            builtInEdit = BuiltInEditTarget(food: f, variant: f.defaultVariant.label)
+        } label: {
             HStack { BuiltInFoodRow(food: f); SearchReasonTag(text: reason) }
         }
         .swipeActions {
@@ -1131,6 +1132,7 @@ struct HiddenBuiltInFoodsView: View {
                             BuiltInFoodRow(food: f)
                             Button("恢复") { HiddenBuiltInFoods.restore(f.name) }
                                 .buttonStyle(.borderless).tint(.brand)
+                            FoodInfoButton(target: .builtIn(f, variant: f.defaultVariant.label))
                         }
                     }
                 } footer: {

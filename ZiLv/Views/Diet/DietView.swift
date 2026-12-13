@@ -219,12 +219,29 @@ struct FoodEntryRow: View {
 /// 一条饮食记录的详情页：成品只有份量和营养；菜另有「食材」
 struct FoodEntryEditView: View {
     @Bindable var entry: FoodEntry
+    @State private var renaming = false
+    @State private var newName = ""
+
+    /// 标题就是这条记录的名称（太长时导航栏自动截断）；名称空着时退回「成品 / 菜」
+    static func title(for entry: FoodEntry) -> String {
+        let n = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? (entry.detailKind == .dish ? "菜" : "成品") : n
+    }
+
+    /// 改名：去掉首尾空白，空名不改。返回是否改了
+    @discardableResult
+    static func rename(_ entry: FoodEntry, to name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, n != entry.name else { return false }
+        entry.name = n
+        return true
+    }
 
     var body: some View {
         let kind = entry.detailKind
         Form {
+            EntryFoodLibrarySection(entry: entry)
             Section {
-                TextField("名称", text: $entry.name)
                 Picker("餐次", selection: Binding(get: { entry.meal }, set: { entry.meal = $0 })) {
                     ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
@@ -270,13 +287,26 @@ struct FoodEntryEditView: View {
                 GlycemicRows(ingredients: entry.analysisIngredients)
                 MicroNutrientRows(micros: entry.micros)
             }
-            if kind == .product { EntryProductHealthSection(entry: entry) }
+            EntryAnalysisSection(entry: entry)
             if !entry.note.isEmpty {
                 Section("备注") { Text(entry.note).font(.footnote) }
             }
         }
-        .navigationTitle(kind == .dish ? "菜" : "成品")
+        .navigationTitle(Self.title(for: entry))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { newName = entry.name; renaming = true } label: { Label("改名", systemImage: "pencil") }
+                    .accessibilityIdentifier("entry.rename")
+            }
+        }
+        .alert("改名", isPresented: $renaming) {
+            TextField("名称", text: $newName)
+            Button("取消", role: .cancel) {}
+            Button("保存") { Self.rename(entry, to: newName) }
+        } message: {
+            Text(kind == .dish ? "这道菜在饮食记录里显示的名称" : "这条记录在饮食记录里显示的名称")
+        }
         // 子页面（这一锅的食材、食材）自带键盘「完成」，这里用下滑收起键盘，避免按钮重复
         .scrollDismissesKeyboard(.interactively)
     }

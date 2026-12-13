@@ -121,6 +121,6 @@ final class FoodAnalysisTests: XCTestCase {
             else { XCTAssertFalse(card.microHighlights.isEmpty, "\(s.title)：铁 4 mg / 100 g 至少是来源") }
         }
         // 记录详情页（成品记录）用同一个输入
-        XCTAssertEqual(EntryProductHealthSection.nutrition(i), input.nutrition)
+        XCTAssertEqual(EntryAnalysisSection.nutrition(i), input.nutrition)
     }
 }

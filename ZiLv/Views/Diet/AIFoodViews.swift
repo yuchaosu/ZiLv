@@ -77,6 +77,9 @@ struct PhotoFoodView: View {
                             .tourAnchor(demo ? "photo.save" : nil)
                             .id("photo.save")
                     }
+                    if ingredients.allHaveAmounts, let input = FoodAnalysisInput.meal(name: dishName.isEmpty ? "一餐" : dishName, ingredients: ingredients) {
+                        FoodNutritionAnalysisSection(input: input)
+                    }
                 }
             }
             .onTourRequest("photo.demoResult") { showDemoResult() }

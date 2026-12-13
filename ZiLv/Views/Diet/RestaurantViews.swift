@@ -69,7 +69,9 @@ struct RestaurantMenuView: View {
             ForEach(search.showsSimilarHeader ? [search.headerText] : groupedCategories(items), id: \.self) { c in
                 Section(c) {
                     ForEach(search.showsSimilarHeader ? items : items.filter { $0.category == c }) { item in
-                        Button { selected = item } label: {
+                        FoodPickRow(target: .restaurant(restaurant, item), anchor: item.id == firstID ? "restaurantMenu.first" : nil) {
+                            selected = item
+                        } label: {
                             HStack {
                                 FoodThumbnail(dishName: item.name, category: item.category, size: 44)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -80,10 +82,7 @@ struct RestaurantMenuView: View {
                                 SearchReasonTag(text: reasons[item.id] ?? nil)
                                 Text("\(Int(item.calories)) 千卡").font(.subheadline.monospacedDigit()).foregroundStyle(.primary)
                             }
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .tourAnchor(item.id == firstID ? "restaurantMenu.first" : nil)
                     }
                 }
             }

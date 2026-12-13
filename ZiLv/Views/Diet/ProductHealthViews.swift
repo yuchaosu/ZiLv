@@ -577,31 +577,21 @@ struct ProductHealthBadge: View {
     }
 }
 
-/// 成品记录详情页：按记录里带的配料表（旧记录按同名的我的成品）显示成分健康度
-struct EntryProductHealthSection: View {
+/// 记录详情页的分析：菜按食材合计（一锅按整锅），成品按那样食物（有配料表时连配料一起分析），手动输入按记下的重量。
+/// 三种标准共用一张卡片（主标准 + 「分析时显示全部标准」）
+struct EntryAnalysisSection: View {
     let entry: FoodEntry
     @Query private var foods: [CustomFood]
-    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = HealthStandard.china.rawValue
-    @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
-    @State private var nutriCategory: NutriCategory?
 
     var body: some View {
-        let list = entry.ingredients
-        if list.count == 1, let i = list.first {
-            let text = i.ingredientsText ?? foods.first { $0.kind == .product && $0.displayName == i.name }?.ingredientsText
-            if let text, !text.isEmpty {
-                let std = HealthStandard(rawValue: healthStdRaw) ?? .china
-                let input = FoodAnalysisInput.of(i)
-                let model = ProductHealth.model(ingredients: text, nutrition: input.nutrition, primary: std, showAll: showAll,
-                                                name: i.name, nutriCategory: nutriCategory, micros: input.micros)
-                Section {
-                    StandardAnalysisCard(model: model, nutriCategory: $nutriCategory)
-                } header: {
-                    Text("成分健康度")
-                } footer: {
-                    Text("按配料表和营养成分规则估计，仅供参考。配料表在「我的成品」里修改。")
-                }
+        if let input = FoodAnalysisInput.entry(entry, customFoods: foods) {
+            FoodNutritionAnalysisSection(input: input, title: input.ingredientsText != nil ? "成分健康度" : "营养分析")
+        } else {
+            Section("营养分析") {
+                Text("这条记录没有重量，无法按每 100 g 判断。按克改一下份量后就能分析。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
+            .accessibilityIdentifier("food.analysis.unavailable")
         }
     }
 
@@ -621,11 +611,12 @@ struct FoodNutritionAnalysisSection: View {
 
     var body: some View {
         let model = input.model(primary: HealthStandard(rawValue: stdRaw) ?? .china, showAll: showAll, nutriCategory: nutriCategory)
-        let report = model.primaryReport
-        if !report.lights.isEmpty || !report.microHighlights.isEmpty || report.nutriScore != nil {
+        // 有热量或脂肪就能判断：缺糖、钠等数据时照常显示能判断的几项，并注明缺了什么（不整张隐藏）
+        if input.hasData {
             Section {
                 StandardAnalysisCard(model: model, nutriCategory: $nutriCategory, expectsIngredients: input.ingredientsText != nil)
                 if let note = input.note { Text(note).font(.caption2).foregroundStyle(.secondary) }
+                if let missing = input.missingDataNote { Text(missing).font(.caption2).foregroundStyle(.secondary) }
             } header: {
                 Text(title)
             } footer: {

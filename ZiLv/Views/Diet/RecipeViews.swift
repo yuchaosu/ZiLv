@@ -104,6 +104,7 @@ struct RecipeDetailView: View {
     let date: Date
     var onDone: () -> Void
     @Environment(\.modelContext) private var context
+    @Query private var customFoods: [CustomFood]
     @State private var eatingBatch: RecipeBatch?
 
     var body: some View {
@@ -138,12 +139,7 @@ struct RecipeDetailView: View {
 
             Section("当前菜谱用量（最近一次）") {
                 ForEach(recipe.ingredients) { i in
-                    HStack {
-                        Text(i.displayName)
-                        Spacer()
-                        Text(i.amountText).foregroundStyle(.secondary)
-                    }
-                    .font(.subheadline)
+                    FoodLibraryItemRow(ingredient: i, target: FoodInfoResolver.resolve(i, customFoods: customFoods), showAmount: true)
                 }
             }
         }

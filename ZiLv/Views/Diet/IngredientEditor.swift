@@ -47,6 +47,7 @@ struct IngredientListEditor: View {
 struct IngredientRow: View {
     @Binding var item: Ingredient
     @FocusState private var focused: Bool
+    @Query private var customFoods: [CustomFood]
 
     private var food: FoodItem? { item.source == .database ? FoodDatabase.named(item.name) : nil }
 
@@ -71,6 +72,7 @@ struct IngredientRow: View {
                 }
                 Spacer()
                 Text("\(Int(item.nutrition.calories)) 千卡").font(.subheadline.monospacedDigit())
+                if let t = FoodInfoResolver.resolve(item, customFoods: customFoods) { FoodInfoButton(target: t) }
             }
             HStack(spacing: 8) {
                 Button { step(-1) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
@@ -210,7 +212,7 @@ struct FoodPickerView: View {
                     // 没有字面匹配：自建的和内置的放在一起，按相似程度排
                     Section(search.headerText) {
                         ForEach(search.custom.hits, id: \.element.persistentModelID) { h in
-                            Button { pick(h.element.ingredient(for: use)) } label: {
+                            FoodPickRow(target: .custom(h.element)) { pick(h.element.ingredient(for: use)) } label: {
                                 HStack { CustomFoodRow(food: h.element); SearchReasonTag(text: h.reason) }
                             }
                         }
@@ -227,7 +229,7 @@ struct FoodPickerView: View {
                         ForEach(search.builtIn.hits, id: \.element.id) { h in
                             let f = h.element
                             ForEach(copies.byName[f.name] ?? []) { c in
-                                Button { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c) }
+                                FoodPickRow(target: .custom(c)) { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c) }
                                     .swipeActions {
                                         Button("删除", role: .destructive) { context.delete(c) }
                                         Button("编辑") { editing = c }.tint(.brand)
@@ -263,11 +265,11 @@ struct FoodPickerView: View {
     private func frequentRow(_ item: FrequentFood) -> some View {
         switch item {
         case .builtIn(let f, let v):
-            Button { pick(f.pickedIngredient(variant: v)) } label: {
+            FoodPickRow(target: .builtIn(f, variant: v.label)) { pick(f.pickedIngredient(variant: v)) } label: {
                 row(f.name, detail: v.label.isEmpty ? f.servingText : v.label, kcal: v.per100.kcal, liquidDensity: f.density)
             }
         case .custom(let c):
-            Button { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c, showKindTag: true) }
+            FoodPickRow(target: .custom(c)) { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c, showKindTag: true) }
         }
     }
 
@@ -298,14 +300,16 @@ struct FoodPickerView: View {
     /// 内置食物一行；查询里说了做法（「鸡胸肉 水煮」）时预选那个状态
     private func builtInButton(_ f: FoodItem, reason: String?, first: Bool, builtInTag: Bool = false) -> some View {
         let state = FoodIntent.parse(query).preferredVariant(f.variants.map(\.label))
-        return Button { pick(f.pickedIngredient(variant: state.flatMap(f.variant))) } label: {
+        let v = state.flatMap(f.variant)
+        return FoodPickRow(target: .builtIn(f, variant: (v ?? f.defaultVariant).label), anchor: first ? "food.first" : nil) {
+            pick(f.pickedIngredient(variant: v))
+        } label: {
             HStack {
                 row(f.name, detail: f.hasVariants ? f.variants.map(\.label).joined(separator: " / ") : f.servingText,
                     kcal: f.kcal, liquidDensity: f.density, builtInTag: builtInTag)
                 SearchReasonTag(text: reason)
             }
         }
-        .tourAnchor(first ? "food.first" : nil)
         .builtInFoodEditActions(f) { t in
             // 已经复制过这一条：直接编辑那份副本
             if let c = customFoods.first(where: { $0.basedOnBuiltInKey == t.id }) { editing = c } else { builtInEdit = t }
