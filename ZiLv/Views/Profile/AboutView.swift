@@ -23,7 +23,16 @@ struct AboutView: View {
             Section {
                 VStack(spacing: 6) {
                     Text("紫律").font(.title2.bold()).foregroundStyle(.tint)
-                    Text("饮食 · 训练 · 户外").font(.subheadline).foregroundStyle(.secondary)
+                    VStack(spacing: 2) {
+                        Text("献给紫涵")
+                            .font(.subheadline.weight(.medium))
+                        Text("紫涵所想即所得")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.top, 2)
+                    Text("饮食 · 训练 · 户外").font(.caption).foregroundStyle(.tertiary)
+                        .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
