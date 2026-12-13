@@ -273,7 +273,7 @@ struct WorkoutLogView: View {
                     Stepper("每组次数：\(reps)", value: $reps, in: 1...100)
                     let unit = WeightUnit.forExercise(name: exercise.name, equipment: exercise.equipment.rawValue)
                     Stepper(value: $weight.inWeightUnit(unit), in: unit.range(kg: 0...300),
-                            step: unit.coarseStep(kgStep: [.dumbbell, .kettlebell].contains(exercise.equipment) ? 1 : 2.5)) {
+                            step: unit.coarseStep(group: WeightEquipmentGroup.of(exercise.equipment.rawValue), weightKg: weight)) {
                         LabeledContent("重量", value: weight > 0 ? unit.text(weight) : "自重")
                     }
                     Stepper("组间休息：\(restSeconds) 秒", value: $restSeconds, in: 0...300, step: 15)

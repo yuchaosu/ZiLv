@@ -13,10 +13,19 @@ final class WeightUnitTests: XCTestCase {
         XCTAssertEqual(WeightUnit.kg.text(60, space: false), "60kg")
         XCTAssertEqual(lb.fineStep, 1)
         XCTAssertEqual(WeightUnit.kg.fineStep, 0.5)
-        XCTAssertEqual(lb.coarseStep(kgStep: 2.5), 5)
-        XCTAssertEqual(lb.coarseStep(kgStep: 1), 5, "磅哑铃 5 磅一档")
-        XCTAssertEqual(lb.coarseStep(kgStep: 0.5), 2.5)
-        XCTAssertEqual(WeightUnit.kg.coarseStep(kgStep: 2.5), 2.5)
+        // 加减按钮：按器械、按重量动态
+        XCTAssertEqual(WeightStep.auto(group: .barbell, unit: .kg, display: 100), 2.5)
+        XCTAssertEqual(WeightStep.auto(group: .barbell, unit: .lb, display: 225), 5)
+        XCTAssertEqual(WeightStep.auto(group: .dumbbell, unit: .kg, display: 8), 1)
+        XCTAssertEqual(WeightStep.auto(group: .dumbbell, unit: .kg, display: 20), 2.5)
+        XCTAssertEqual(WeightStep.auto(group: .dumbbell, unit: .lb, display: 10), 2.5)
+        XCTAssertEqual(WeightStep.auto(group: .dumbbell, unit: .lb, display: 50), 5)
+        XCTAssertEqual(WeightStep.auto(group: .kettlebell, unit: .kg, display: 24), 4)
+        XCTAssertEqual(WeightStep.auto(group: .machine, unit: .kg, display: 50), 5)
+        XCTAssertEqual(WeightStep.auto(group: .machine, unit: .lb, display: 30), 5)
+        XCTAssertEqual(WeightStep.auto(group: nil, unit: .kg, display: 10), 2.5)
+        XCTAssertEqual(WeightStep.step(group: .dumbbell, unit: .kg, display: 20, custom: 2), 2, "设置了固定步长就用固定值")
+        XCTAssertEqual(lb.coarseStep(group: .barbell, weightKg: 100, custom: nil), 5)
     }
 
     func testInputRoundTripIsStable() {

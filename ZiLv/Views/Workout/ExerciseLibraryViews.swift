@@ -539,7 +539,7 @@ struct WorkoutEditView: View {
                     Stepper("每组次数：\(record.reps)", value: $record.reps, in: 0...100)
                     let unit = WeightUnit.forExercise(record.exerciseName)
                     Stepper(value: $record.weightKg.inWeightUnit(unit), in: unit.range(kg: 0...400),
-                            step: unit.coarseStep(kgStep: 2.5)) {
+                            step: unit.coarseStep(group: WeightEquipmentGroup.of(ExerciseLibrary.named(record.exerciseName)?.equipment.rawValue), weightKg: record.weightKg)) {
                         LabeledContent("重量", value: record.weightKg > 0 ? unit.text(record.weightKg) : "自重")
                     }
                 }

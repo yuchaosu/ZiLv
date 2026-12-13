@@ -152,7 +152,7 @@ struct OutdoorSessionView: View {
                     }
                 }
                 if let route, showProfile {
-                    ElevationProfileView(points: route.expanded.points, progress: recorder.tracker.map { $0.total * $0.fraction }, height: 90)
+                    ElevationProfileView(points: route.expanded.points, progress: recorder.tracker.map { $0.total * $0.fraction }, height: 130)
                 }
                 HStack(spacing: 12) {
                     if route != nil {

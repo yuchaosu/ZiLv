@@ -92,8 +92,12 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     /// 计时 / 距离的显示单位（iPhone 上为这个动作选的；旧数据为空 = 按默认）
     var durationUnit: DurationUnit? = nil
     var distanceUnit: DistanceUnit? = nil
-    /// 加减重量的步长（哑铃/壶铃 1kg，其余 2.5kg）
+    /// 旧版本的加减步长（哑铃/壶铃 1，其余 2.5）；新版本用 stepGroup + stepCustom
     var weightStep: Double = 2.5
+    /// 器械分组（WeightEquipmentGroup 原始值；"other" = 不分组），决定动态步长
+    var stepGroup: String? = nil
+    /// iPhone 设置里这类器械的固定步长（按这个动作的单位）；nil = 自动
+    var stepCustom: Double? = nil
     /// 这个动作的重量单位（iPhone 按动作 → 器械 → 训练单位解析；旧版本没有 = 训练单位）
     var weightUnit: WeightUnit? = nil
     /// 训练方式（旧数据没有 = 常规组）
@@ -136,8 +140,10 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
         if let scheme, scheme != .straight, recordType == .weightReps, sets > 0 {
             let e1 = TrainingScheme.e1RM(previous.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
             let unit = self.unit
-            let step = unit.coarseStep(kgStep: weightStep)
-            let round: (Double) -> Double = { kg in unit.kgFromInput((unit.fromKg(kg) / step).rounded() * step) }
+            let round: (Double) -> Double = { kg in
+                let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
+                return unit.kgFromInput((unit.fromKg(kg) / step).rounded() * step)
+            }
             let base = round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
             return scheme.sets(baseWeight: base, reps: max(reps, 1), sets: sets, round: round).map {
                 WatchSetDTO(kind: $0.kind, weight: $0.weight, reps: $0.reps)
@@ -447,5 +453,14 @@ enum TrainingEdits {
         exercises[i] = new
         if plan.indices.contains(i) { plan[i] = pe }
         return i
+    }
+}
+
+
+extension WatchPlanExercise {
+    /// 步长用的器械分组：新版本看 stepGroup，旧数据按 weightStep 推断（1 = 哑铃）
+    var weightGroup: WeightEquipmentGroup? {
+        if let stepGroup { return WeightEquipmentGroup(rawValue: stepGroup) }
+        return weightStep < 2.5 ? .dumbbell : .barbell
     }
 }

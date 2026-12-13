@@ -239,7 +239,7 @@ func routeMarkers(_ pts: [GeoPoint], mode: RouteMode, turnaround: GeoPoint? = ni
 struct ElevationProfileView: View {
     var points: [GeoPoint]
     var progress: Double? = nil
-    var height: CGFloat = 140
+    var height: CGFloat = 170
 
     private struct Sample: Identifiable { var km: Double; var ele: Double; var id: Double { km } }
 
@@ -250,10 +250,13 @@ struct ElevationProfileView: View {
         if thinned.count < 2 {
             Text("没有海拔数据").font(.footnote).foregroundStyle(.secondary).frame(height: height / 2)
         } else {
-            let lo = thinned.map(\.ele).min()!, hi = thinned.map(\.ele).max()!
+            let rawLo = thinned.map(\.ele).min()!, rawHi = thinned.map(\.ele).max()!
+            // 纵轴至少留 40 米跨度并取整到 10 米，避免平路时刻度挤在一起
+            let pad = max(5, (40 - (rawHi - rawLo)) / 2)
+            let lo = ((rawLo - pad) / 10).rounded(.down) * 10, hi = ((rawHi + pad) / 10).rounded(.up) * 10
             Chart {
                 ForEach(thinned) { s in
-                    AreaMark(x: .value("距离", s.km), yStart: .value("底", lo - 5), yEnd: .value("海拔", s.ele))
+                    AreaMark(x: .value("距离", s.km), yStart: .value("底", lo), yEnd: .value("海拔", s.ele))
                         .foregroundStyle(LinearGradient(colors: [Color.brand.opacity(0.35), Color.brand.opacity(0.05)],
                                                         startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("距离", s.km), y: .value("海拔", s.ele)).foregroundStyle(Color.brand)
@@ -263,10 +266,23 @@ struct ElevationProfileView: View {
                         .annotation(position: .top) { Image(systemName: "figure.hiking").foregroundStyle(.orange) }
                 }
             }
-            .chartYScale(domain: (lo - 5)...(hi + 5))
+            .chartYScale(domain: lo...hi)
+            // 刻度数量按图高决定，数字取整，避免重叠
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: max(2, Int(height / 45)))) { v in
+                    AxisGridLine()
+                    AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))").font(.caption2).monospacedDigit() } }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 5)) { v in
+                    AxisGridLine()
+                    AxisValueLabel { if let d = v.as(Double.self) { Text(d < 10 ? String(format: "%g", (d * 10).rounded() / 10) : "\(Int(d))").font(.caption2) } }
+                }
+            }
             .chartXAxisLabel("公里")
             .chartYAxisLabel("米")
-            .frame(height: height)
+            .frame(height: max(height, 120))
         }
     }
 }

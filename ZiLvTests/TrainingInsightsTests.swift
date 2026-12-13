@@ -66,7 +66,7 @@ final class TrainingInsightsTests: XCTestCase {
         DeloadPlanner.start(now: now)
         XCTAssertTrue(DeloadPlanner.isActive)
         let reduced = DeloadPlanner.apply([WorkoutSet(kind: .warmup, weight: 40, reps: 10)] + Array(repeating: WorkoutSet(weight: 100, reps: 5), count: 5)
-                                          + [WorkoutSet(kind: .drop, weight: 80, reps: 8)], kgStep: 2.5, unit: .kg)
+                                          + [WorkoutSet(kind: .drop, weight: 80, reps: 8)], group: .barbell, unit: .kg)
         XCTAssertEqual(reduced.filter { $0.kind == .working }.count, 3, "5 组 → 3 组")
         XCTAssertEqual(reduced.filter { $0.kind == .working }.first?.weight, 90)
         XCTAssertFalse(reduced.contains { $0.kind == .drop }, "减量周不做递减组")

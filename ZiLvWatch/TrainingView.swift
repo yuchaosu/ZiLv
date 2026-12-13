@@ -299,7 +299,7 @@ private struct SetEntryPage: View {
     private func values(_ t: InProgressTraining, side: BodySide? = nil) -> [Value] {
         let e = t.current, i = t.currentSet
         let type = t.exercises[e].recordType
-        let weightStep = t.plan.indices.contains(e) ? t.plan[e].weightStep : 2.5
+        let planEx = t.plan.indices.contains(e) ? t.plan[e] : nil
         let unit = t.exercises[e].unit
         let sd = side ?? .left
         let weight = Binding<Double>(get: { unit.fromKg(store.training?.exercises[e].sets[i].weight(sd) ?? 0) },
@@ -334,7 +334,9 @@ private struct SetEntryPage: View {
         }
         switch type {
         case .weightReps:
-            return [Value(unit: unit.symbol, step: unit.fineStep, buttonStep: unit.coarseStep(kgStep: weightStep),
+            return [Value(unit: unit.symbol, step: unit.fineStep, buttonStep: unit.coarseStep(group: planEx?.weightGroup ?? .barbell,
+                                                                                 weightKg: store.training?.exercises[e].sets[i].weight(sd) ?? 0,
+                                                                                 custom: planEx?.stepCustom),
                           range: unit.range(kg: 0...500), binding: weight, format: { (($0 * 10).rounded() / 10).watchClean }),
                     Value(unit: "次", step: 1, range: 0...100, binding: reps, format: int)]
         case .reps:

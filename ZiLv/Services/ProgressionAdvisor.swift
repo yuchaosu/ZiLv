@@ -64,15 +64,15 @@ enum ProgressionAdvisor {
     }
 
     /// 按器械步长取整（按这个动作的显示单位取整，避免磅数出现零碎小数）
-    static func round(_ kg: Double, kgStep: Double, unit: WeightUnit) -> Double {
-        let step = unit.coarseStep(kgStep: kgStep)
+    static func round(_ kg: Double, group: WeightEquipmentGroup?, unit: WeightUnit) -> Double {
+        let step = unit.coarseStep(group: group, weightKg: kg)
         let v = (unit.fromKg(kg) / step).rounded() * step
         return unit.kgFromInput(v)
     }
 
     /// history：这个动作最近几次训练完成的组（最新在前）
     static func advise(history: [[WorkoutSet]], goal: FitnessGoal, recordType: RecordType,
-                       kgStep: Double = 2.5, lowerBody: Bool = false, unit: WeightUnit) -> ProgressionAdvice? {
+                       group: WeightEquipmentGroup? = .barbell, lowerBody: Bool = false, unit: WeightUnit) -> ProgressionAdvice? {
         let stats = history.compactMap(stat)
         guard stats.count >= 2 else { return nil }
         let range = repRange(goal, recordType: recordType)
@@ -86,7 +86,7 @@ enum ProgressionAdvisor {
         // 1. 力量连续 3 次下降超过 5%：减量恢复
         if stats.count >= 3, stats[0].best1RM < stats[1].best1RM, stats[1].best1RM < stats[2].best1RM,
            stats[0].best1RM < stats[2].best1RM * 0.95 {
-            let w = round(s0.topWeight * 0.9, kgStep: kgStep, unit: unit)
+            let w = round(s0.topWeight * 0.9, group: group, unit: unit)
             return ProgressionAdvice(kind: .deload, title: "建议减到 \(unit.text(w))，做一周减量",
                                      reason: goal == .loseFat ? "力量连续 3 次下降，减脂期常见，先减量恢复再回到原重量"
                                                               : "力量连续 3 次下降，可能疲劳累积，减量一周有助恢复",
@@ -99,7 +99,7 @@ enum ProgressionAdvisor {
         if full0 && full1 && abs(s0.topWeight - s1.topWeight) < 0.01 {
             let pct = lowerBody ? 0.05 : 0.025
             // 按显示单位的步长取整；至少比现在重一个步长（例如 132.3 lb → 135 lb）
-            let step = unit.coarseStep(kgStep: kgStep)
+            let step = unit.coarseStep(group: group, weightKg: s0.topWeight)
             let now = unit.fromKg(s0.topWeight)
             let target = max(((now * (1 + pct)) / step).rounded() * step, (now / step).rounded(.down) * step + step)
             let w = unit.kgFromInput(target)
@@ -183,7 +183,7 @@ enum ProgressionAdvisor {
         guard let ex = ExerciseLibrary.named(name) else { return nil }
         let history = SessionStore.history(of: name, in: sessions, excluding: uid).prefix(5).map(\.exercise.sets)
         return advise(history: Array(history), goal: goal, recordType: ex.recordType,
-                      kgStep: [.dumbbell, .kettlebell].contains(ex.equipment) ? 1 : 2.5,
+                      group: WeightEquipmentGroup.of(ex.equipment.rawValue),
                       lowerBody: [.legs, .glutes].contains(ex.bodyPart),
                       unit: WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue))
     }

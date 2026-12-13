@@ -98,6 +98,8 @@ struct MainTabView: View {
     // 调试时可用启动参数 `-startTab N` 直接打开某个标签
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     @State private var openedRoutes: [OutdoorRoute] = []
+    /// 从其他 App 打开的路线文件：先预览、确认运动类型后再保存
+    @State private var pendingImport: [ImportedRoute] = []
     @State private var openError: String?
     /// 手表开始训练时自动打开实时页（每场只自动打开一次）
     @State private var showWatchLive = false
@@ -118,24 +120,29 @@ struct MainTabView: View {
         .onOpenURL { url in
             Task {
                 do {
-                    let parsed = try RouteImporter.load(url: url)
-                    openedRoutes = await RouteSaver.save(parsed, source: .imported, context: context)
+                    pendingImport = try RouteImporter.load(url: url)
                     tab = 3
                 } catch {
                     openError = error.localizedDescription
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { !openedRoutes.isEmpty }, set: { if !$0 { openedRoutes = [] } })) {
+        .sheet(isPresented: Binding(get: { !openedRoutes.isEmpty || !pendingImport.isEmpty },
+                                    set: { if !$0 { openedRoutes = []; pendingImport = [] } })) {
             NavigationStack {
                 Group {
-                    if openedRoutes.count == 1, let r = openedRoutes.first {
+                    if openedRoutes.isEmpty {
+                        RouteImportPreviewView(imported: pendingImport) { saved in
+                            openedRoutes = saved
+                            pendingImport = []
+                        }
+                    } else if openedRoutes.count == 1, let r = openedRoutes.first {
                         RouteDetailView(route: r, profile: profile)
                     } else {
                         OutdoorHomeView(profile: profile)
                     }
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { openedRoutes = [] } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(openedRoutes.isEmpty ? "取消" : "关闭") { openedRoutes = []; pendingImport = [] } } }
             }
         }
         .alert("无法导入路线", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
@@ -359,6 +366,11 @@ private struct DebugScreen: ViewModifier {
                 NavigationStack { OutdoorHomeView(profile: profile) }
             case "route":
                 if let r = outdoorRoutes.first { NavigationStack { RouteDetailView(route: r, profile: profile) } }
+            case "routeimport":
+                // 一条带时间的骑行轨迹（平均约 20 公里/时）
+                let pts = (0..<200).map { i in GeoPoint(lat: 39.90 + Double(i) * 0.0005, lon: 116.40 + sin(Double(i) / 20) * 0.002,
+                                                        ele: 50 + 30 * sin(Double(i) / 30), time: Date(timeIntervalSince1970: 1_800_000_000 + Double(i) * 10)) }
+                NavigationStack { RouteImportPreviewView(imported: [ImportedRoute(name: "环湖骑行", points: pts)]) { _ in } }
             case "outdoorsession":
                 if let r = outdoorRoutes.first { OutdoorSessionView(route: r, activity: r.activityName, profile: profile) }
             case "waypoint":

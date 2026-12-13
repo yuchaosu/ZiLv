@@ -134,6 +134,7 @@ struct HealthSettingsView: View {
 // MARK: - 单位与营养标准
 
 struct UnitsSettingsView: View {
+    @State private var stepTick = 0
     @Environment(\.modelContext) private var context
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
@@ -167,6 +168,24 @@ struct UnitsSettingsView: View {
                 Text("按器械")
             } footer: {
                 Text("有的健身房哑铃是磅、杠铃片是公斤，可以按器械分别设置。自重动作的附加重量、弹力带等跟随训练单位。")
+            }
+            Section {
+                let _ = stepTick
+                ForEach(WeightEquipmentGroup.allCases.map(Optional.some) + [WeightEquipmentGroup?.none], id: \.self) { g in
+                    let unit = g.flatMap(WeightUnit.equipmentOverride) ?? WeightUnit.training
+                    Picker(g?.title ?? "其他（附加重量 / 弹力带）",
+                           selection: Binding(get: { WeightStep.custom(g, unit) ?? 0 },
+                                              set: { WeightStep.setCustom($0, g, unit); stepTick += 1; pushWatch() })) {
+                        Text("自动（\(WeightStep.autoText(g, unit)) \(unit.symbol)）").tag(0.0)
+                        ForEach(WeightStep.options.filter { $0 > 0 }, id: \.self) { v in
+                            Text("\(v.formatted()) \(unit.symbol)").tag(v)
+                        }
+                    }
+                }
+            } header: {
+                Text("加减步长")
+            } footer: {
+                Text("训练中「＋ / −」每次加减的重量，按器械分开。自动：轻重量档位细、重重量档位粗；也可以按你健身房的实际档位改成固定值。按这类器械当前使用的单位设置。")
             }
             Section {
                 let overrides = WeightUnit.exerciseOverrides.sorted { $0.key < $1.key }

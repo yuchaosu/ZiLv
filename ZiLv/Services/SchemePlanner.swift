@@ -14,9 +14,8 @@ enum SchemePlanner {
     @MainActor
     static func sets(for ex: Exercise, scheme: TrainingScheme, reps: Int, sets n: Int, base: Double? = nil,
                      sessions: [WorkoutSession], excluding uid: String? = nil) -> [WorkoutSet] {
-        let kgStep = [.dumbbell, .kettlebell].contains(ex.equipment) ? 1.0 : 2.5
         let unit = WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue)
-        let round: (Double) -> Double = { ProgressionAdvisor.round($0, kgStep: kgStep, unit: unit) }
+        let round: (Double) -> Double = { ProgressionAdvisor.round($0, group: WeightEquipmentGroup.of(ex.equipment.rawValue), unit: unit) }
         let w = base ?? round(TrainingScheme.predictedWeight(e1RM: recent1RM(ex.name, sessions: sessions, excluding: uid), reps: reps))
         return scheme.sets(baseWeight: w, reps: reps, sets: n, round: round).map {
             WorkoutSet(kind: SetKind(rawValue: $0.kind.rawValue) ?? .working, weight: $0.weight, reps: $0.reps)

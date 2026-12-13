@@ -172,14 +172,18 @@ final class WatchStore {
         if plan?.deload == true {
             // 减量周：正式组约 60%，重量 90%
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
-                let step = day.exercises.indices.contains(i) ? day.exercises[i].weightStep : 2.5
+                let pe = day.exercises.indices.contains(i) ? day.exercises[i] : nil
+                let unit = list[i].unit
                 var kept = 0
                 let keep = max(1, Int((Double(list[i].sets.filter { $0.kind == .working }.count) * 0.6).rounded()))
                 list[i].sets = list[i].sets.compactMap { s in
                     var s = s
                     if s.kind == .drop || s.kind == .failure { return nil }
                     if s.kind == .working { kept += 1; if kept > keep { return nil } }
-                    if s.kind != .warmup && s.weight > 0 { s.weight = (s.weight * 0.9 / step).rounded() * step }
+                    if s.kind != .warmup && s.weight > 0 {
+                        let step = unit.coarseStep(group: pe?.weightGroup ?? .barbell, weightKg: s.weight * 0.9, custom: pe?.stepCustom)
+                        s.weight = unit.kgFromInput((unit.fromKg(s.weight * 0.9) / step).rounded() * step)
+                    }
                     return s
                 }
             }

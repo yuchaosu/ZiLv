@@ -169,7 +169,7 @@ enum DeloadPlanner {
     }
 
     /// 减量：正式组数约 60%（至少 1 组），重量 90%
-    static func apply(_ sets: [WorkoutSet], kgStep: Double, unit: WeightUnit) -> [WorkoutSet] {
+    static func apply(_ sets: [WorkoutSet], group: WeightEquipmentGroup?, unit: WeightUnit) -> [WorkoutSet] {
         let working = sets.filter { $0.kind == .working }
         let keep = max(1, Int((Double(working.count) * 0.6).rounded()))
         var kept = 0
@@ -180,7 +180,7 @@ enum DeloadPlanner {
                 if kept > keep { return nil }
             }
             if s.kind == .drop || s.kind == .failure { return nil }
-            if s.weight > 0 && s.kind != .warmup { s.weight = ProgressionAdvisor.round(s.weight * 0.9, kgStep: kgStep, unit: unit) }
+            if s.weight > 0 && s.kind != .warmup { s.weight = ProgressionAdvisor.round(s.weight * 0.9, group: group, unit: unit) }
             return s
         }
     }

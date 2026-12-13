@@ -89,8 +89,10 @@ enum WeightUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     /// 表冠微调步长：0.5 公斤 / 1 磅
     var fineStep: Double { self == .kg ? 0.5 : 1 }
 
-    /// 加减按钮的步长：公斤用计划里的步长（杠铃 2.5 / 哑铃 1）；磅的杠铃片和哑铃一般都是 5 磅一档
-    func coarseStep(kgStep: Double) -> Double { self == .kg ? kgStep : (kgStep >= 1 ? 5 : 2.5) }
+    /// 加减按钮的步长：按器械分组、按当前重量动态取（见 WeightStep），可在设置里按器械改成固定值
+    func coarseStep(group: WeightEquipmentGroup?, weightKg: Double, custom: Double? = nil) -> Double {
+        WeightStep.step(group: group, unit: self, display: fromKg(weightKg), custom: custom ?? WeightStep.custom(group, self))
+    }
 
     /// 输入范围
     func range(kg: ClosedRange<Double>) -> ClosedRange<Double> { fromKg(kg.lowerBound)...fromKg(kg.upperBound) }
@@ -153,4 +155,50 @@ final class WeightUnitPrefs: @unchecked Sendable {
 extension Double {
     /// 按体重单位显示（只用于体重）："60 kg" / "132.3 lb"
     var bodyWeightText: String { WeightUnit.body.text(self) }
+}
+
+
+/// 加减按钮的步长：哑铃、杠铃、器械等分开，默认按当前重量动态取（轻的档位细、重的档位粗）
+enum WeightStep {
+    /// 设置里可选的固定步长；0 = 自动
+    static let options: [Double] = [0, 0.5, 1, 1.25, 2, 2.5, 4, 5, 10]
+
+    static func key(_ g: WeightEquipmentGroup?, _ u: WeightUnit) -> String { "weight_step_\(g?.rawValue ?? "other")_\(u.rawValue)" }
+
+    /// 用户设的固定步长（nil = 自动）
+    static func custom(_ g: WeightEquipmentGroup?, _ u: WeightUnit, _ d: UserDefaults = .standard) -> Double? {
+        let v = d.double(forKey: key(g, u))
+        return v > 0 ? v : nil
+    }
+
+    static func setCustom(_ v: Double?, _ g: WeightEquipmentGroup?, _ u: WeightUnit, _ d: UserDefaults = .standard) {
+        if let v, v > 0 { d.set(v, forKey: key(g, u)) } else { d.removeObject(forKey: key(g, u)) }
+    }
+
+    /// 自动步长（display 为按 unit 显示的当前重量）
+    static func auto(group: WeightEquipmentGroup?, unit: WeightUnit, display w: Double) -> Double {
+        let kg = unit == .kg
+        switch group {
+        case .dumbbell:   return kg ? (w < 10 ? 1 : 2.5) : (w < 15 ? 2.5 : 5)
+        case .kettlebell: return kg ? (w < 16 ? 2 : 4) : (w < 35 ? 5 : 10)
+        case .machine:    return kg ? (w < 20 ? 2.5 : 5) : (w < 50 ? 5 : 10)
+        case .barbell, .cable, .none: return kg ? 2.5 : 5
+        }
+    }
+
+    static func step(group: WeightEquipmentGroup?, unit: WeightUnit, display: Double, custom: Double?) -> Double {
+        if let custom, custom > 0 { return custom }
+        return auto(group: group, unit: unit, display: display)
+    }
+
+    /// 自动规则的文字说明（设置页用）
+    static func autoText(_ g: WeightEquipmentGroup?, _ u: WeightUnit) -> String {
+        let s = u.symbol
+        switch g {
+        case .dumbbell:   return u == .kg ? "10 \(s) 以下 1，以上 2.5" : "15 \(s) 以下 2.5，以上 5"
+        case .kettlebell: return u == .kg ? "16 \(s) 以下 2，以上 4" : "35 \(s) 以下 5，以上 10"
+        case .machine:    return u == .kg ? "20 \(s) 以下 2.5，以上 5" : "50 \(s) 以下 5，以上 10"
+        case .barbell, .cable, .none: return u == .kg ? "2.5" : "5"
+        }
+    }
 }

@@ -16,10 +16,14 @@ final class ProgressionAdvisorTests: XCTestCase {
         let lower = try XCTUnwrap(ProgressionAdvisor.advise(history: [sets(100, [12, 12]), sets(100, [12, 12])],
                                                             goal: .gainMuscle, recordType: .weightReps, lowerBody: true, unit: .kg))
         XCTAssertEqual(lower.weight, 105, "下肢 +5%")
-        // 哑铃 1 公斤步长
+        // 哑铃按动态步长：10 kg 以上 2.5 一档
         let db = try XCTUnwrap(ProgressionAdvisor.advise(history: [sets(20, [12, 12]), sets(20, [12, 12])],
-                                                         goal: .gainMuscle, recordType: .weightReps, kgStep: 1, unit: .kg))
-        XCTAssertEqual(db.weight, 21)
+                                                         goal: .gainMuscle, recordType: .weightReps, group: .dumbbell, unit: .kg))
+        XCTAssertEqual(db.weight, 22.5)
+        // 轻哑铃 1 kg 一档
+        let light = try XCTUnwrap(ProgressionAdvisor.advise(history: [sets(6, [12, 12]), sets(6, [12, 12])],
+                                                            goal: .gainMuscle, recordType: .weightReps, group: .dumbbell, unit: .kg))
+        XCTAssertEqual(light.weight, 7)
     }
 
     func testOnlyOneFullSessionIsNotEnough() {

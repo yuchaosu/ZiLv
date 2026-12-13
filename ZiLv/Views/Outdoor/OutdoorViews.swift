@@ -62,6 +62,7 @@ struct OutdoorHomeView: View {
     @State private var freeSession = false
     @State private var healthImport = false
     @State private var busy = false
+    @State private var pendingImport: [ImportedRoute] = []
 
     var body: some View {
         List {
@@ -70,7 +71,7 @@ struct OutdoorHomeView: View {
                 Button { importing = true } label: { Label("导入路线文件（GPX / KML / KMZ / TCX / GeoJSON）", systemImage: "square.and.arrow.down") }
                 Button { healthImport = true } label: { Label("从「健康」导入以前的户外轨迹", systemImage: "heart.text.square") }
                 Button { freeSession = true } label: { Label("直接开始记录（不按路线）", systemImage: "record.circle") }
-                if busy { HStack { ProgressView(); Text("正在导入并补全海拔…").foregroundStyle(.secondary) } }
+                if busy { HStack { ProgressView(); Text("正在读取路线文件…").foregroundStyle(.secondary) } }
                 if let importMessage { Text(importMessage).font(.footnote).foregroundStyle(.secondary) }
             } footer: {
                 Text("AllTrails、Strava、两步路、六只脚、Garmin 等都能导出 GPX；在这些 App 里分享 GPX 文件时选择「紫律」也能直接导入。")
@@ -97,6 +98,15 @@ struct OutdoorHomeView: View {
             Task { await importFiles(urls) }
         }
         .sheet(isPresented: $planning) { NavigationStack { RoutePlannerView(activity: activity) } }
+        .sheet(isPresented: Binding(get: { !pendingImport.isEmpty }, set: { if !$0 { pendingImport = [] } })) {
+            NavigationStack {
+                RouteImportPreviewView(imported: pendingImport) { saved in
+                    importMessage = "已保存 \(saved.count) 条路线。"
+                    pendingImport = []
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { pendingImport = [] } } }
+            }
+        }
         .sheet(isPresented: $healthImport) { NavigationStack { HealthRouteImportView() } }
         .fullScreenCover(isPresented: $freeSession) {
             OutdoorSessionView(route: nil, activity: activity, profile: profile)
@@ -106,17 +116,18 @@ struct OutdoorHomeView: View {
     private func importFiles(_ urls: [URL]) async {
         busy = true
         defer { busy = false }
-        var ok = 0
+        var parsedAll: [ImportedRoute] = []
         var errors: [String] = []
         for u in urls {
             do {
-                let parsed = try RouteImporter.load(url: u)
-                ok += await RouteSaver.save(parsed, source: .imported, activity: activity, context: context).count
+                parsedAll += try RouteImporter.load(url: u)
             } catch {
                 errors.append("\(u.lastPathComponent)：\(error.localizedDescription)")
             }
         }
-        importMessage = (ok > 0 ? "已导入 \(ok) 条路线。" : "") + errors.joined(separator: "\n")
+        importMessage = errors.isEmpty ? nil : errors.joined(separator: "\n")
+        // 先预览：确认名称、运动类型和走法后再保存
+        pendingImport = parsedAll
     }
 }
 
@@ -209,7 +220,7 @@ struct RoutePlannerView: View {
                         LabeledContent("累计爬升 / 下降", value: elevationReady ? "\(Int(c.up)) / \(Int(c.down)) 米" : (computing ? "计算中…" : "—"))
                         LabeledContent("预计用时", value: hoursText(GeoMath.estimatedHours(distanceM: d, ascentM: c.up, descentM: c.down,
                                                                                             speedKmh: OutdoorActivities.speedKmh(activity))))
-                        if elevationReady { ElevationProfileView(points: expanded.points, height: 110) }
+                        if elevationReady { ElevationProfileView(points: expanded.points, height: 150) }
                         TextField("路线名称", text: $name)
                     }
                 }
