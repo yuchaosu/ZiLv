@@ -43,9 +43,15 @@ struct RestaurantMenuView: View {
     @State private var selected: RestaurantItem?
 
     var body: some View {
-        let items = RestaurantMenus.search(query, in: restaurant).filter { category == nil || $0.category == category }
+        let search = FoodSearch.run(query, index: FuzzyIndex(restaurant.items.filter { category == nil || $0.category == category }) { i in
+            [.name(i.name)] + (i.nameZh.map { [.alias($0)] } ?? []) + [.alias(i.category)]
+        }, facts: FoodFacts.restaurant, embedText: { $0.nameZh ?? $0.name })
+        let items = search.elements
+        let reasons = Dictionary(search.hits.map { ($0.element.id, $0.kind == .name && !search.showsSimilarHeader ? nil : $0.reason) },
+                                 uniquingKeysWith: { a, _ in a })
         // 使用指南指向的第一个菜品
-        let firstID = groupedCategories(items).first.flatMap { c in items.first { $0.category == c } }?.id
+        let firstID = search.showsSimilarHeader ? items.first?.id
+            : groupedCategories(items).first.flatMap { c in items.first { $0.category == c } }?.id
         List {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -56,9 +62,13 @@ struct RestaurantMenuView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
             }
-            ForEach(groupedCategories(items), id: \.self) { c in
+            IntentChipsRow(chips: search.chips, query: $query)
+            if items.isEmpty && !query.isEmpty {
+                SearchSuggestionsRow(suggestions: search.suggestions.map(\.displayName), query: $query)
+            }
+            ForEach(search.showsSimilarHeader ? [search.headerText] : groupedCategories(items), id: \.self) { c in
                 Section(c) {
-                    ForEach(items.filter { $0.category == c }) { item in
+                    ForEach(search.showsSimilarHeader ? items : items.filter { $0.category == c }) { item in
                         Button { selected = item } label: {
                             HStack {
                                 FoodThumbnail(dishName: item.name, category: item.category, size: 44)
@@ -67,6 +77,7 @@ struct RestaurantMenuView: View {
                                     Text(macroLine(item)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
+                                SearchReasonTag(text: reasons[item.id] ?? nil)
                                 Text("\(Int(item.calories)) 千卡").font(.subheadline.monospacedDigit()).foregroundStyle(.primary)
                             }
                             .contentShape(Rectangle())
@@ -84,6 +95,7 @@ struct RestaurantMenuView: View {
             .foregroundStyle(.secondary)
         }
         .searchable(text: $query, prompt: "Big Mac、Chicken Sandwich…")
+        .task { await SemanticEmbedder.prewarmInBackground(restaurant.items.map { $0.nameZh ?? $0.name }) }
         .navigationTitle(restaurant.name)
         .tourScreen("restaurantMenu")
         .sheet(item: $selected) { item in

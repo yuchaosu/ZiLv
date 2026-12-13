@@ -42,9 +42,13 @@ struct RecipeListView: View {
                         .tourAnchor("recipe.demo")
                     }
                 }
-                let list = shownDemo != nil ? [] : recipes.filter { query.isEmpty || $0.name.contains(query) }
+                let search = FoodSearch.run(query, index: FuzzyIndex(shownDemo != nil ? [] : recipes, synonyms: FoodSynonyms.expansions) { r in
+                    [.name(r.name)] + r.ingredients.map { .alias($0.name) }
+                }, facts: FoodFacts.recipe, embedText: \.name)
+                let list = search.elements
+                IntentChipsRow(chips: search.chips, query: $query)
                 if !list.isEmpty {
-                    Section("我的菜谱") {
+                    Section(search.showsSimilarHeader ? search.headerText : "我的菜谱") {
                         ForEach(list) { r in
                             // 点菜谱直接进入「这次做饭」：各食材克重带出上次的，按这次实际用量改
                             // 最近一锅还没吃完：默认接着吃剩下的；吃完了就新做一锅
@@ -69,8 +73,22 @@ struct RecipeListView: View {
                         .onDelete { idx in for i in idx { context.delete(list[i]) } }
                     }
                 }
+                if shownDemo == nil && !query.isEmpty {
+                    if list.isEmpty && !search.suggestions.isEmpty {
+                        SearchSuggestionsRow(suggestions: search.suggestions.map(\.name), query: $query)
+                    }
+                    if search.offersCreate {
+                        NavigationLink {
+                            BatchEditorView(mode: .newRecipe, meal: meal, date: date, onDone: { dismiss() }, initialName: query)
+                        } label: {
+                            Label("新建菜谱「\(query.trimmingCharacters(in: .whitespaces))」", systemImage: "plus.circle.fill")
+                                .foregroundStyle(Color.brand)
+                        }
+                    }
+                }
             }
             .searchable(text: $query, prompt: "搜索菜谱")
+            .task(id: recipes.count) { await SemanticEmbedder.prewarmInBackground(recipes.map(\.name)) }
             .navigationTitle("自制菜谱")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("recipeList.cancel") } }
@@ -169,6 +187,8 @@ struct BatchEditorView: View {
     @State var meal: MealType
     let date: Date
     var onDone: () -> Void
+    /// 从搜索新建菜谱时带上输入的名字
+    var initialName = ""
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
@@ -289,7 +309,7 @@ struct BatchEditorView: View {
         guard !loaded else { return }
         loaded = true
         switch mode {
-        case .newRecipe: break
+        case .newRecipe: name = initialName.trimmingCharacters(in: .whitespaces)
         case .newBatch(let r):
             // 食材种类与上次一致，克数沿用上次作为起点，按这次实际情况修改
             ingredients = r.ingredients.map { var i = $0; i.id = UUID(); return i }

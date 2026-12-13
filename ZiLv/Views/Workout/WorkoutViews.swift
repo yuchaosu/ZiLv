@@ -245,14 +245,34 @@ struct ExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \CustomExercise.createdAt, order: .reverse) private var customs: [CustomExercise]
     @State private var query = ""
+    @State private var createDraft: ExerciseSearch.Prefill?
+    @State private var created: Exercise?
+    @State private var pendingLog: Exercise?
 
     var body: some View {
         NavigationStack {
             List {
-                let mine = customs.map(\.asExercise).filter { !$0.isStrength && (query.isEmpty || $0.name.contains(query)) }
+                let search = ExerciseSearch.run(query, index: ExerciseSearch.index(
+                    customs.map(\.asExercise).filter { !$0.isStrength } + ExerciseLibrary.all.filter { !$0.isStrength }))
+                let order = Dictionary(search.hits.enumerated().map { ((($0.element.element.isCustom ? "c:" : "b:") + $0.element.element.name), $0.offset) },
+                                       uniquingKeysWith: min)
+                let matched = { (e: Exercise) -> Bool in order[(e.isCustom ? "c:" : "b:") + e.name] != nil }
+                let sortKey = { (e: Exercise) -> Int in order[(e.isCustom ? "c:" : "b:") + e.name] ?? 0 }
+                let mine = customs.map(\.asExercise).filter { !$0.isStrength && matched($0) }.sorted { sortKey($0) < sortKey($1) }
                 // 使用指南指向第一行
-                let first = mine.first?.name ?? ExerciseCategory.allCases.filter { $0 != .strength }.lazy
-                    .compactMap { ExerciseLibrary.byCategory($0).first { query.isEmpty || $0.name.contains(query) } }.first?.name
+                let first = search.showsSimilarHeader ? search.hits.first?.element.name : mine.first?.name ?? ExerciseCategory.allCases.filter { $0 != .strength }.lazy
+                    .compactMap { ExerciseLibrary.byCategory($0).filter(matched).min { sortKey($0) < sortKey($1) } }.first?.name
+                IntentChipsRow(chips: search.chips, query: $query)
+                if search.showsSimilarHeader {
+                    Section(search.headerText) {
+                        ForEach(Array(search.hits.enumerated()), id: \.offset) { _, h in
+                            NavigationLink { WorkoutLogView(exercise: h.element, profile: profile) { dismiss() } } label: {
+                                HStack { Text(h.element.name); Spacer(); SearchReasonTag(text: h.reason) }
+                            }
+                            .tourAnchor(h.element.name == first ? "cardio.first" : nil)
+                        }
+                    }
+                } else {
                 if !mine.isEmpty {
                     Section("我的动作") {
                         ForEach(mine) { ex in
@@ -262,7 +282,7 @@ struct ExercisePickerView: View {
                     }
                 }
                 ForEach(ExerciseCategory.allCases.filter { $0 != .strength }) { cat in
-                    let items = ExerciseLibrary.byCategory(cat).filter { query.isEmpty || $0.name.contains(query) }
+                    let items = ExerciseLibrary.byCategory(cat).filter(matched).sorted { sortKey($0) < sortKey($1) }
                     if !items.isEmpty {
                         Section(cat.title) {
                             ForEach(items) { ex in
@@ -280,8 +300,23 @@ struct ExercisePickerView: View {
                         }
                     }
                 }
+                }
+                if !query.isEmpty && search.hits.isEmpty {
+                    SearchSuggestionsRow(suggestions: search.suggestions.map(\.name), query: $query)
+                }
+                if search.offersCreate {
+                    SearchCreateRow(query: query, subtitle: search.hits.first.map { "参照「\($0.element.name)」带出类别和记录方式，可修改" }) {
+                        createDraft = ExerciseSearch.prefill(name: query, similar: search.hits.first?.element, intent: ExerciseIntent.parse(query))
+                    }
+                }
             }
             .searchable(text: $query, prompt: "搜索运动")
+            .navigationDestination(item: $created) { ex in WorkoutLogView(exercise: ex, profile: profile) { dismiss() } }
+            .sheet(isPresented: Binding(get: { createDraft != nil }, set: { if !$0 { createDraft = nil } }), onDismiss: {
+                if let e = pendingLog { pendingLog = nil; created = e }
+            }) {
+                CustomExerciseFormView(existing: nil, draft: createDraft) { c in pendingLog = c.asExercise }
+            }
             .navigationTitle("选择运动")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("cardioPicker.cancel") } }

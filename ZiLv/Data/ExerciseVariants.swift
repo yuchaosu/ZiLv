@@ -124,6 +124,9 @@ extension ExerciseLibrary {
         return map
     }()
 
+    /// 某个内置动作的变体全名（模糊搜索用）
+    static func variantFullNames(of base: String) -> [(name: String, variant: String)] { variantNamesByBase[base] ?? [] }
+
     /// 名称表全部条目（测试 / 检查用）
     static var nameEntries: [(name: String, ref: ExerciseRef)] { names.values.map { ($0.name, $0.ref) } }
 

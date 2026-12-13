@@ -23,14 +23,20 @@ struct ExerciseLibraryView: View {
     @State private var equipment: Equipment?
     @State private var showNew = false
     @State private var detail: Exercise?
+    /// 从搜索新建动作的底稿
+    @State private var createDraft: ExerciseSearch.Prefill?
+    /// 选择模式下新建后要选中的动作（等新建表单收起再交给 onPick）
+    @State private var pendingPick: Exercise?
 
     var body: some View {
         let showPinned = onPick != nil && !pinned.isEmpty && query.isEmpty && part == nil && equipment == nil
-        let mine = customs.map(\.asExercise).compactMap(hit)
         let overridden = Set(customs.map(\.name))
+        let search = runSearch(overridden: overridden)
+        let hits = search.hits
+        let mine = customs.map(\.asExercise).compactMap { hits[Self.key($0)] }.sorted { $0.rank < $1.rank }
         // 使用指南指向列表里的第一个动作：在哪个分区由下面的顺序决定（最近练过 → 我的动作 → 第一个有动作的部位）
         let firstPart = showPinned || !mine.isEmpty ? nil
-            : BodyPart.allCases.first { p in ExerciseLibrary.byPart(p).contains { !overridden.contains($0.name) && hit($0) != nil } }
+            : BodyPart.allCases.first { p in ExerciseLibrary.byPart(p).contains { !overridden.contains($0.name) && hits[Self.key($0)] != nil } }
         List {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -46,7 +52,16 @@ struct ExerciseLibraryView: View {
                     ForEach(Equipment.allCases) { Text($0.title).tag(Equipment?.some($0)) }
                 }
                 .tourAnchor(onPick == nil ? "library.equipment" : nil)
+                IntentChipsRow(chips: search.result.chips, query: $query)
             }
+            if search.result.showsSimilarHeader {
+                // 没有字面匹配：不分部位，按相似程度排
+                Section(search.result.headerText) {
+                    ForEach(Array(search.result.hits.enumerated()), id: \.offset) { i, h in
+                        row(h.element, variant: hits[Self.key(h.element)]?.variant, first: i == 0, reason: h.reason)
+                    }
+                }
+            } else {
             if showPinned {
                 Section(pinnedTitle) {
                     ForEach(Array(pinned.enumerated()), id: \.element) { i, e in
@@ -64,7 +79,8 @@ struct ExerciseLibraryView: View {
             }
             ForEach(BodyPart.allCases) { p in
                 // 自己修改过的内置动作只在「我的动作」里显示修改版
-                let items = ExerciseLibrary.byPart(p).filter { !overridden.contains($0.name) }.compactMap(hit)
+                let items = ExerciseLibrary.byPart(p).filter { !overridden.contains($0.name) }.compactMap { hits[Self.key($0)] }
+                    .sorted { $0.rank < $1.rank }
                 if !items.isEmpty {
                     if part == p && query.isEmpty && items.count > 12 {
                         // 选中某个部位时按主要肌群再分组，动作多也好找
@@ -80,14 +96,35 @@ struct ExerciseLibraryView: View {
                     } else {
                         Section("\(p.title)（\(items.count)）") {
                             ForEach(items, id: \.exercise.id) { h in
-                                row(h.exercise, variant: h.variant, first: p == firstPart && h.exercise.id == items.first?.exercise.id)
+                                row(h.exercise, variant: h.variant, first: p == firstPart && h.exercise.id == items.first?.exercise.id,
+                                    reason: h.reason)
                             }
                         }
                     }
                 }
             }
+            }
+            if !query.isEmpty && search.result.hits.isEmpty {
+                SearchSuggestionsRow(suggestions: search.result.suggestions.map(\.name), query: $query)
+            }
+            if search.result.offersCreate {
+                Section {
+                    SearchCreateRow(query: query, subtitle: createSubtitle(search.result)) {
+                        createDraft = ExerciseSearch.prefill(name: query, similar: search.result.hits.first?.element,
+                                                             intent: ExerciseIntent.parse(query))
+                    }
+                }
+            }
         }
         .searchable(text: $query, prompt: "搜索动作")
+        .task { await SemanticEmbedder.prewarmInBackground(ExerciseLibrary.all.map(\.name) + customs.map(\.name)) }
+        .sheet(isPresented: Binding(get: { createDraft != nil }, set: { if !$0 { createDraft = nil } }), onDismiss: {
+            if let e = pendingPick { pendingPick = nil; onPick?(e) }
+        }) {
+            CustomExerciseFormView(existing: nil, draft: createDraft) { c in
+                if onPick != nil { pendingPick = c.asExercise }
+            }
+        }
         .onAppear {
             if part == nil, let initialPart { part = initialPart }
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
@@ -111,16 +148,36 @@ struct ExerciseLibraryView: View {
         .navigationDestination(item: $detail) { e in ExerciseDetailView(exercise: e, profile: profile) }
     }
 
-    /// 筛选 + 搜索：不匹配返回 nil；搜到的是某个变体时带上这个变体（选中时预选）
-    private func hit(_ e: Exercise) -> Hit? {
-        guard part == nil || e.bodyPart == part, equipment == nil || e.equipment == equipment,
-              let m = ExerciseLibrary.match(e, query: query) else { return nil }
-        return Hit(exercise: e, variant: m)
+    static func key(_ e: Exercise) -> String { (e.isCustom ? "c:" : "b:") + e.name }
+
+    /// 筛选 + 搜索（模糊 + 意图 + 相近）：结果按名字索引；搜到的是某个变体时带上这个变体（选中时预选）
+    private func runSearch(overridden: Set<String>) -> (result: SmartResult<Exercise>, hits: [String: Hit]) {
+        let pool = (customs.map(\.asExercise) + ExerciseLibrary.all.filter { !overridden.contains($0.name) })
+            .filter { (part == nil || $0.bodyPart == part) && (equipment == nil || $0.equipment == equipment) }
+        // 同分时最近练过的在前
+        let recent = Dictionary(pinned.enumerated().map { ($0.element.name, Double(pinned.count - $0.offset)) }, uniquingKeysWith: max)
+        let result = ExerciseSearch.run(query, index: ExerciseSearch.index(pool, priority: { recent[$0.name] ?? 0 }))
+        var hits: [String: Hit] = [:]
+        for (i, h) in result.hits.enumerated() {
+            let k = Self.key(h.element)
+            if hits[k] == nil {
+                let quiet = !result.showsSimilarHeader && (h.reason == "名称" || h.tag != nil)
+                hits[k] = Hit(exercise: h.element, variant: h.tag, rank: i, reason: quiet ? nil : h.reason)
+            }
+        }
+        return (result, hits)
+    }
+
+    private func createSubtitle(_ r: SmartResult<Exercise>) -> String {
+        guard let e = r.hits.first?.element else { return "新建自定义动作" }
+        return "参照「\(e.name)」带出部位、器械和记录方式，可修改"
     }
 
     struct Hit {
         var exercise: Exercise
         var variant: String?
+        var rank = 0
+        var reason: String? = nil
     }
 
     /// 按主要肌群分组（顺序同 Muscle.allCases，没有肌群的放最后）
@@ -132,17 +189,17 @@ struct ExerciseLibraryView: View {
     }
 
     @ViewBuilder
-    private func row(_ e: Exercise, variant: String? = nil, first: Bool = false) -> some View {
-        rowContent(e, variant: variant).tourAnchor(first ? "exercise.first" : nil)
+    private func row(_ e: Exercise, variant: String? = nil, first: Bool = false, reason: String? = nil) -> some View {
+        rowContent(e, variant: variant, reason: reason).tourAnchor(first ? "exercise.first" : nil)
     }
 
     @ViewBuilder
-    private func rowContent(_ e: Exercise, variant: String? = nil) -> some View {
+    private func rowContent(_ e: Exercise, variant: String? = nil, reason: String? = nil) -> some View {
         let picked = e.withVariant(variant)
         if let onPick {
             // 选择模式：点整行 = 添加；右侧 ⓘ 单独查看详情（同一行里放两个可点控件时必须用 borderless，否则一次点按会触发全部）
             HStack {
-                Button { onPick(picked) } label: { label(e, variant: variant).contentShape(Rectangle()) }
+                Button { onPick(picked) } label: { label(e, variant: variant, reason: reason).contentShape(Rectangle()) }
                     .buttonStyle(.borderless)
                     .tint(.primary)
                 Button { detail = picked } label: {
@@ -152,11 +209,11 @@ struct ExerciseLibraryView: View {
                 .accessibilityLabel("查看\(e.name)详情")
             }
         } else {
-            NavigationLink { ExerciseDetailView(exercise: picked, profile: profile) } label: { label(e, variant: variant) }
+            NavigationLink { ExerciseDetailView(exercise: picked, profile: profile) } label: { label(e, variant: variant, reason: reason) }
         }
     }
 
-    private func label(_ e: Exercise, variant: String? = nil) -> some View {
+    private func label(_ e: Exercise, variant: String? = nil, reason: String? = nil) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
@@ -177,6 +234,7 @@ struct ExerciseLibraryView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            SearchReasonTag(text: reason)
         }
         .contentShape(Rectangle())
     }
@@ -329,6 +387,10 @@ struct CustomExerciseFormView: View {
     let existing: CustomExercise?
     /// 编辑内置动作时的底稿
     var prefill: Exercise? = nil
+    /// 从搜索新建：名字用输入的，部位 / 器械 / 记录方式 / 肌群 / 单侧取自最相似的动作（可改）
+    var draft: ExerciseSearch.Prefill? = nil
+    /// 新建保存后（如选择动作模式下直接选中它）
+    var onSave: (CustomExercise) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var name = ""
@@ -477,6 +539,10 @@ struct CustomExerciseFormView: View {
                         steps = Self.numbered(g.steps)
                         cautions = Self.bulleted(g.cautions, mistakes: g.mistakes)
                     }
+                } else if let d = draft {
+                    name = d.name; met = d.met; muscles = d.muscles
+                    part = d.part; equipment = d.equipment; recordType = d.recordType
+                    if let u = d.unilateral { sideMode = u ? .sideBySide : .bilateral }
                 }
             }
         }
@@ -527,6 +593,7 @@ struct CustomExerciseFormView: View {
         target.usesDistance = recordType == .distanceTime
         target.variants = variants; target.aliases = aliases.filter { $0 != n }
         target.sideModeDefault = sideMode
+        if existing == nil { onSave(target) }
         dismiss()
     }
 }

@@ -135,6 +135,8 @@ struct CustomFoodFormView: View {
     var existing: CustomFood?
     var prefill: LabelReading?
     var kind: FoodKind = .ingredient
+    /// 从搜索新建时的类别提示：是否液体（只带类别，不带任何营养数值）
+    var initialLiquid = false
     /// 编辑内置食物（这一项 + 状态）：按内置数据预填，保存成一条新的自定义食材（记住基于哪条内置），内置那条不动
     var builtIn: FoodItem? = nil
     var builtInVariant = ""
@@ -703,6 +705,7 @@ struct CustomFoodFormView: View {
             showMore = !edit.moreMicros.isEmpty
         } else {
             edit.name = initialName
+            edit.liquid = initialLiquid
             currentKind = kind
         }
         initial = edit
@@ -841,12 +844,15 @@ struct MyFoodsView: View {
     @State private var query = ""
     @State private var editing: CustomFood?
     @State private var creating: FoodKind?
+    @State private var createLiquid = false
 
     private var current: FoodKind { kind ?? initialKind }
 
     var body: some View {
         let foods = shownDemo ?? foods
-        let list = CustomFood.managed(foods, tab: current).filter { (query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query)) }
+        let search = FoodSearch.run(query, index: FoodSearch.customIndex(CustomFood.managed(foods, tab: current)),
+                                    facts: FoodFacts.custom, embedText: \.name)
+        let list = search.elements
         List {
             Section {
                 Picker("种类", selection: Binding(get: { current }, set: { kind = $0 })) {
@@ -859,20 +865,40 @@ struct MyFoodsView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
+            IntentChipsRow(chips: search.chips, query: $query)
             Section {
-                ForEach(list) { f in
-                    Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
+                ForEach(search.hits, id: \.element.persistentModelID) { h in
+                    let f = h.element
+                    Button { editing = f } label: {
+                        HStack {
+                            CustomFoodRow(food: f, showKindTag: current == .ingredient)
+                            SearchReasonTag(text: h.kind == .name && !search.showsSimilarHeader ? nil : h.reason)
+                        }
+                    }
                         .tourAnchor(shownDemo != nil && f.id == list.first { !$0.basedOnBuiltInKey.isEmpty }?.id ? "myFoods.copy" : nil)
                 }
                 .onDelete { idx in
                     guard shownDemo == nil else { return }
                     for i in idx { context.delete(list[i]) }
                 }
-                if list.isEmpty {
+                if list.isEmpty && query.isEmpty {
                     Button { creating = current } label: {
-                        Label(query.isEmpty ? "还没有\(current.title)，点这里新建" : "没有找到「\(query)」，新建一个", systemImage: "plus.circle")
+                        Label("还没有\(current.title)，点这里新建", systemImage: "plus.circle")
                     }
                 }
+                if list.isEmpty && !query.isEmpty && !search.suggestions.isEmpty {
+                    SearchSuggestionsRow(suggestions: search.suggestions.map(\.displayName), query: $query)
+                }
+                if search.offersCreate && shownDemo == nil {
+                    SearchCreateRow(query: query, subtitle: "新建\(current.title)，营养数据由你填写") {
+                        let p = FoodSearch.prefill(name: query, similar: search.hits.first.map { FoodFacts.custom($0.element) },
+                                                   intent: FoodIntent.parse(query), context: current)
+                        createLiquid = p.isLiquid
+                        creating = current
+                    }
+                }
+            } header: {
+                if search.showsSimilarHeader { Text(search.headerText) }
             } footer: {
                 Text(current == .ingredient
                      ? "食材页也列出标了「也可作为食材」的成品（带成品标签），它们和成品页里是同一条。点一下编辑，左滑删除。修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。"
@@ -880,19 +906,20 @@ struct MyFoodsView: View {
             }
         }
         .searchable(text: $query, prompt: "搜索我的\(current.title)")
+        .task(id: foods.count) { await SemanticEmbedder.prewarmInBackground(foods.map(\.name)) }
         .navigationTitle("我的食材 / 成品")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
                 ForEach(FoodKind.allCases) { k in
-                    Button { creating = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
+                    Button { createLiquid = false; creating = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
                 }
             } label: { Image(systemName: "plus") }
             .accessibilityLabel("新建")
         }
         .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
         .sheet(item: $creating) { k in
-            CustomFoodFormView(initialName: query, kind: k) { f in kind = f.kind }
+            CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { f in kind = f.kind }
         }
         .tourScreen("myFoods")
         .onTourRequest("myFoods.useDemo") { tourDemoFoods = TourDemo.myFoods }

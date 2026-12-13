@@ -177,6 +177,8 @@ struct FoodPickerView: View {
     @State private var manualKind: FoodKind?
     @State private var editing: CustomFood?
     @State private var builtInEdit: BuiltInEditTarget?
+    /// 从搜索新建时：是否液体（只带类别提示）
+    @State private var createLiquid = false
 
     var body: some View {
         NavigationStack {
@@ -186,34 +188,44 @@ struct FoodPickerView: View {
                     Button { showBarcode = true } label: { Label("扫条码（Open Food Facts）", systemImage: "barcode.viewfinder") }
                     Menu {
                         ForEach(FoodKind.allCases) { k in
-                            Button { manualKind = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
+                            Button { createLiquid = false; manualKind = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
                         }
                     } label: { Label("手动新建食材 / 成品", systemImage: "square.and.pencil") }
                 }
-                let builtIns = FoodDatabase.search(query)
-                // 基于内置复制的自定义食材放在它的内置原条目上方；原条目不在结果里时归到「我的食材」
-                let copies = CustomFood.copiesByBuiltIn(customFoods, shown: builtIns)
-                CustomFoodSections(foods: customFoods.filter { (query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query))
-                                                               && !copies.placed.contains($0.persistentModelID) },
-                                   use: use, onPick: { pick($0.ingredient(for: use)) }, editing: $editing)
-                Section("食物库") {
-                    ForEach(builtIns) { f in
-                        ForEach(copies.byName[f.name] ?? []) { c in
-                            Button { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c) }
-                                .swipeActions {
-                                    Button("删除", role: .destructive) { context.delete(c) }
-                                    Button("编辑") { editing = c }.tint(.brand)
-                                }
+                let search = FoodPickerSearch(query: query, customFoods: customFoods)
+                let builtIns = search.builtIn.elements
+                IntentChipsRow(chips: search.chips, query: $query)
+                if search.showsSimilar {
+                    // 没有字面匹配：自建的和内置的放在一起，按相似程度排
+                    Section(search.headerText) {
+                        ForEach(search.custom.hits, id: \.element.persistentModelID) { h in
+                            Button { pick(h.element.ingredient(for: use)) } label: {
+                                HStack { CustomFoodRow(food: h.element); SearchReasonTag(text: h.reason) }
+                            }
                         }
-                        Button { pick(f.pickedIngredient()) } label: {
-                            row(f.name, detail: f.hasVariants ? f.variants.map(\.label).joined(separator: " / ") : f.servingText,
-                                kcal: f.kcal, liquidDensity: f.density, builtInTag: copies.byName[f.name] != nil)
+                        ForEach(search.builtIn.hits, id: \.element.id) { h in builtInButton(h.element, reason: h.reason, first: h.element.id == builtIns.first?.id) }
+                    }
+                    createSection(search)
+                } else {
+                    // 基于内置复制的自定义食材放在它的内置原条目上方；原条目不在结果里时归到「我的食材」
+                    let copies = CustomFood.copiesByBuiltIn(customFoods, shown: builtIns)
+                    CustomFoodSections(foods: search.custom.elements.filter { !copies.placed.contains($0.persistentModelID) },
+                                       use: use, onPick: { pick($0.ingredient(for: use)) }, editing: $editing)
+                    if search.offersCreate { createSection(search) }
+                    Section("食物库") {
+                        ForEach(search.builtIn.hits, id: \.element.id) { h in
+                            let f = h.element
+                            ForEach(copies.byName[f.name] ?? []) { c in
+                                Button { pick(c.ingredient(for: use)) } label: { CustomFoodRow(food: c) }
+                                    .swipeActions {
+                                        Button("删除", role: .destructive) { context.delete(c) }
+                                        Button("编辑") { editing = c }.tint(.brand)
+                                    }
+                            }
+                            builtInButton(f, reason: h.kind == .name ? nil : h.reason, first: f.id == builtIns.first?.id,
+                                          builtInTag: copies.byName[f.name] != nil)
                         }
-                        .tourAnchor(f.id == builtIns.first?.id ? "food.first" : nil)
-                        .builtInFoodEditActions(f) { t in
-                            // 已经复制过这一条：直接编辑那份副本
-                            if let c = customFoods.first(where: { $0.basedOnBuiltInKey == t.id }) { editing = c } else { builtInEdit = t }
-                        }
+                        if search.isEmpty { SearchSuggestionsRow(suggestions: search.suggestions, query: $query) }
                     }
                 }
             }
@@ -223,7 +235,12 @@ struct FoodPickerView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("foodSearch.cancel") } }
             .sheet(isPresented: $showLabel) { NutritionLabelScanView { pick($0.ingredient(for: use)) } }
             .sheet(isPresented: $showBarcode) { BarcodeLookupView { pick($0.ingredient(for: use)) } }
-            .sheet(item: $manualKind) { k in CustomFoodFormView(initialName: query, kind: k) { pick($0.ingredient(for: use)) } }
+            .sheet(item: $manualKind) { k in
+                CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { pick($0.ingredient(for: use)) }
+            }
+            .task(id: customFoods.count) {
+                await SemanticEmbedder.prewarmInBackground(FoodDatabase.all.map(\.name) + customFoods.map(\.name))
+            }
             .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
             .sheet(item: $builtInEdit) { t in CustomFoodFormView(builtIn: t.food, builtInVariant: t.variant) }
         }
@@ -251,5 +268,59 @@ struct FoodPickerView: View {
     private func pick(_ i: Ingredient) {
         onPick(i)
         if dismissOnPick { dismiss() }
+    }
+
+    /// 内置食物一行；查询里说了做法（「鸡胸肉 水煮」）时预选那个状态
+    private func builtInButton(_ f: FoodItem, reason: String?, first: Bool, builtInTag: Bool = false) -> some View {
+        let state = FoodIntent.parse(query).preferredVariant(f.variants.map(\.label))
+        return Button { pick(f.pickedIngredient(variant: state.flatMap(f.variant))) } label: {
+            HStack {
+                row(f.name, detail: f.hasVariants ? f.variants.map(\.label).joined(separator: " / ") : f.servingText,
+                    kcal: f.kcal, liquidDensity: f.density, builtInTag: builtInTag)
+                SearchReasonTag(text: reason)
+            }
+        }
+        .tourAnchor(first ? "food.first" : nil)
+        .builtInFoodEditActions(f) { t in
+            // 已经复制过这一条：直接编辑那份副本
+            if let c = customFoods.first(where: { $0.basedOnBuiltInKey == t.id }) { editing = c } else { builtInEdit = t }
+        }
+    }
+
+    /// 「新建『…』」：成品还是食材按最相似的那条和查询里的类别判断；只带名字和是否液体，营养留空
+    private func createSection(_ search: FoodPickerSearch) -> some View {
+        let p = search.prefill(context: use == .meal ? .product : .ingredient)
+        return Section {
+            SearchCreateRow(query: query, subtitle: "新建\(p.kind.title)，营养数据由你填写") {
+                createLiquid = p.isLiquid
+                manualKind = p.kind
+            }
+        }
+    }
+}
+
+/// 选择食材页的搜索：内置库和自建食物各搜各的（同属食物领域），合在一起判断有没有完全一致
+struct FoodPickerSearch {
+    let builtIn: SmartResult<FoodItem>
+    let custom: SmartResult<CustomFood>
+    let query: String
+
+    init(query: String, customFoods: [CustomFood]) {
+        self.query = query
+        builtIn = FoodSearch.builtIn(query)
+        custom = FoodSearch.run(query, index: FoodSearch.customIndex(customFoods), facts: FoodFacts.custom, embedText: \.name)
+    }
+
+    var chips: [IntentChip] { builtIn.chips.isEmpty ? custom.chips : builtIn.chips }
+    var headerText: String { builtIn.chips.isEmpty && !custom.chips.isEmpty ? custom.headerText : builtIn.headerText }
+    var hasLiteral: Bool { builtIn.hasLiteral || custom.hasLiteral }
+    var showsSimilar: Bool { !builtIn.isEmptyQuery && !hasLiteral && !(builtIn.hits.isEmpty && custom.hits.isEmpty) }
+    var offersCreate: Bool { !builtIn.isEmptyQuery && !builtIn.hasExact && !custom.hasExact }
+    var isEmpty: Bool { !builtIn.isEmptyQuery && builtIn.hits.isEmpty && custom.hits.isEmpty }
+    var suggestions: [String] { (custom.suggestions.map(\.displayName) + builtIn.suggestions.map(\.name)).prefix(3).map { $0 } }
+
+    func prefill(context: FoodKind) -> FoodSearch.Prefill {
+        let similar = custom.hits.first.map { FoodFacts.custom($0.element) } ?? builtIn.hits.first.map { FoodFacts.builtIn($0.element) }
+        return FoodSearch.prefill(name: query, similar: similar, intent: FoodIntent.parse(query), context: context)
     }
 }

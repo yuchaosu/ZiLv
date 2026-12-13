@@ -101,9 +101,22 @@ struct PersonalRecordsView: View {
     @State private var query = ""
 
     var body: some View {
-        let all = PersonalRecords.all(demo ?? sessions).filter { query.isEmpty || $0.name.contains(query) }
+        // 个人纪录也按动作领域搜：名字、别名、拼音、错字，以及「胸」「哑铃」这类意图
+        let records = PersonalRecords.all(demo ?? sessions)
+        let byName = Dictionary(records.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        let exercises = records.map { r in ExerciseLibrary.named(r.name).map { $0.name == r.name ? $0 : Exercise(name: r.name, category: $0.category, met: $0.met, healthType: $0.healthType, bodyPart: $0.bodyPart, equipment: $0.equipment, builtinMuscles: $0.muscles) }
+            ?? Exercise(name: r.name, category: .strength, met: 5, healthType: .traditionalStrengthTraining) }
+        let search = ExerciseSearch.run(query, index: FuzzyIndex(exercises) { e in
+            [.name(e.name)] + (ExerciseLibrary.named(e.name)?.aliases ?? []).map { .alias($0) }
+        })
+        let all = search.hits.compactMap { byName[$0.element.name] }
         List {
-            if all.isEmpty { Text("完成训练后，这里会记录每个动作的最好成绩。").foregroundStyle(.secondary) }
+            IntentChipsRow(chips: search.chips, query: $query)
+            if search.showsSimilarHeader { Text(search.headerText).font(.footnote).foregroundStyle(.secondary) }
+            if all.isEmpty && !query.isEmpty && !search.suggestions.isEmpty {
+                SearchSuggestionsRow(suggestions: search.suggestions.map(\.name), query: $query)
+            }
+            if all.isEmpty && query.isEmpty { Text("完成训练后，这里会记录每个动作的最好成绩。").foregroundStyle(.secondary) }
             ForEach(all) { r in
                 let unit = WeightUnit.forExercise(r.name)
                 VStack(alignment: .leading, spacing: 4) {
