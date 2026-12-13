@@ -231,7 +231,7 @@ struct CustomFoodFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     // 新建成品保存前问一次：能不能当食材用
-                    Button("保存") { if currentKind == .product && !isEditing { askUsable = true } else { save() } }
+                    Button("保存") { if currentKind == .product && (!isEditing || existing?.kind != .product) { askUsable = true } else { save() } }
                         .disabled(!canSave)
                         .tourAnchor("foodForm.save")
                 }

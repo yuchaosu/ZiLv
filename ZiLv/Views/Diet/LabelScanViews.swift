@@ -322,7 +322,7 @@ struct LabelEdit: Equatable {
     var gi: Double?
     var giReference = ""
     /// 成品也能当食材用
-    var usableAsIngredient = true
+    var usableAsIngredient = false
     /// 成品切到食材表单时暂存的"按每份标注"（食材表单只显示每 100），切回成品 / 保存时还原
     var hiddenPerServing = false
     /// 配料表原文（见 ProductHealthViews）
