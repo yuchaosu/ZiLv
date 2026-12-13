@@ -179,7 +179,7 @@ enum DemoData {
 enum PreviewData {
     static let container: ModelContainer = {
         let c = try! ModelContainer(for: UserProfile.self, FoodEntry.self, WorkoutRecord.self,
-                                    WeightRecord.self, WorkoutPlan.self, CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self, BarPathSession.self, PeriodDay.self,
+                                    WeightRecord.self, WorkoutPlan.self, CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self, BarPathSession.self, PeriodDay.self, ExerciseGroup.self,
                                     configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         DemoData.populate(c.mainContext)
         return c

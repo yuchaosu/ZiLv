@@ -51,6 +51,9 @@ struct PlanDayEditView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var showPicker = false
+    @State private var showGroupPicker = false
+    /// 「存为动作组」的草稿
+    @State private var groupDraft: ExerciseGroup?
 
     init(plan: WorkoutPlan, profile: UserProfile, draft: PlanDay) {
         self.plan = plan
@@ -93,8 +96,33 @@ struct PlanDayEditView: View {
                             PlanExerciseEditView(exercise: $e)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
+                                // 动作组块：第一个动作上面写组名，块里的动作左边一条主色竖线
+                                if let name = e.groupName, isBlockStart(e) {
+                                    GroupBlockHeader(name: name).font(.caption.weight(.semibold)).padding(.bottom, 2)
+                                }
                                 Text(e.displayName)
                                 Text(e.prescription).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(.leading, e.groupBlock == nil ? 0 : 10)
+                            .overlay(alignment: .leading) {
+                                if e.groupBlock != nil {
+                                    RoundedRectangle(cornerRadius: 1.5).fill(Color.brand.opacity(0.6)).frame(width: 3)
+                                }
+                            }
+                        }
+                        .tourAnchor(e.groupBlock != nil && e.groupBlock == draft.exercises.first(where: { $0.groupBlock != nil })?.groupBlock
+                                    && isBlockStart(e) ? "planDay.block" : nil)
+                        .id(e.id)
+                        .swipeActions(edge: .leading) {
+                            if let block = e.groupBlock {
+                                Button("取消关联") { draft.unlinkGroupBlock(block) }.tint(Color.brand)
+                            }
+                        }
+                        .contextMenu {
+                            if let block = e.groupBlock {
+                                Button { draft.unlinkGroupBlock(block) } label: {
+                                    Label("取消关联「\(e.groupName ?? "")」", systemImage: "link")
+                                }
                             }
                         }
                     }
@@ -108,11 +136,31 @@ struct PlanDayEditView: View {
                         Label("添加动作", systemImage: "plus.circle.fill")
                     }
                     .id(AppendAnchor.add)
+                    Button {
+                        dismissKeyboard()
+                        showGroupPicker = true
+                    } label: {
+                        Label("添加动作组", systemImage: "square.stack.3d.up.fill")
+                    }
+                    .tourAnchor("planDay.addGroup")
                 } header: {
                     HStack {
                         Text("动作（\(draft.exercises.count)）")
                         Spacer()
                         if !draft.exercises.isEmpty { EditButton().font(.caption) }
+                    }
+                } footer: {
+                    if draft.exercises.contains(where: { $0.groupBlock != nil }) {
+                        Text("动作组里的动作左滑「取消关联」后变成普通动作，以后改动作组不再同步到这一天。")
+                    }
+                }
+                if !draft.exercises.isEmpty {
+                    Section {
+                        Button {
+                            groupDraft = ExerciseGroupStore.draft(from: draft)
+                        } label: {
+                            Label("从这一天存为动作组", systemImage: "square.and.arrow.down.on.square")
+                        }
                     }
                 }
             }
@@ -126,6 +174,14 @@ struct PlanDayEditView: View {
                     })
                 }
             }
+            .sheet(isPresented: $showGroupPicker) {
+                ExerciseGroupPickerView { g in
+                    draft.appendGroup(g)
+                    showGroupPicker = false
+                    proxy.scrollAfterAppend(to: AppendAnchor.add)
+                }
+            }
+            .sheet(item: $groupDraft) { g in ExerciseGroupEditorView(profile: profile, newDraft: g) }
             #if DEBUG
             .onAppear {
                 // 截图：`-debugPickExercise 硬拉` 模拟从动作库选了一个动作
@@ -138,9 +194,12 @@ struct PlanDayEditView: View {
             .navigationTitle("编辑 · \(dayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.tourAnchor("planDay.cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
+                        guard !TutorialCenter.isActive else { return }
                         if draft.title.trimmingCharacters(in: .whitespaces).isEmpty {
                             draft.title = draft.kind.title
                         }
@@ -153,10 +212,16 @@ struct PlanDayEditView: View {
             }
             .interactiveDismissDisabled(draft != original)
         }
+        .tourScreen("planDayEdit")
     }
 
     private func add(_ e: Exercise) {
         draft.appendExercise(e)
+    }
+
+    private func isBlockStart(_ e: PlanExercise) -> Bool {
+        guard let i = draft.exercises.firstIndex(where: { $0.id == e.id }) else { return false }
+        return i == 0 || draft.exercises[i - 1].groupBlock != e.groupBlock
     }
 }
 

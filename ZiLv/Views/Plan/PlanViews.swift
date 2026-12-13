@@ -217,6 +217,8 @@ struct PlanDayDetailView: View {
     @State private var editing = false
     /// 直接从动作库加动作（不用先进编辑页）
     @State private var showPicker = false
+    @State private var showGroupPicker = false
+    @State private var groupDraft: ExerciseGroup?
 
     /// 滚动计划今天附加的项目（如力量后的有氧）
     let extras: [PlanExercise]
@@ -256,29 +258,25 @@ struct PlanDayDetailView: View {
                 Section {
                     Text("休息日").font(.subheadline).foregroundStyle(.secondary)
                     Button { showPicker = true } label: { Label("添加动作，改为训练日", systemImage: "plus.circle.fill") }
+                    Button { showGroupPicker = true } label: { Label("添加动作组", systemImage: "square.stack.3d.up.fill") }
                 }
             }
             if !day.isRest {
-            Section("动作") {
-                if day.exercises.isEmpty {
+            if day.exercises.isEmpty {
+                Section("动作") {
                     Button { showPicker = true } label: { Label("添加动作", systemImage: "plus.circle.fill") }
+                    Button { showGroupPicker = true } label: { Label("添加动作组", systemImage: "square.stack.3d.up.fill") }
                 }
-                ForEach(day.exercises) { e in
-                    Button {
-                        if done.contains(e.id) { done.remove(e.id) } else { done.insert(e.id) }
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: done.contains(e.id) ? "checkmark.circle.fill" : "circle")
-                                .font(.title3).foregroundStyle(done.contains(e.id) ? Color.brand : .secondary)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(e.displayName).font(.headline).foregroundStyle(.primary)
-                                Text(e.prescription).font(.subheadline).foregroundStyle(.primary)
-                                if !e.tip.isEmpty { Text(e.tip).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            Text("\(Int(CalorieCalculator.exerciseCalories(met: e.met, minutes: e.durationMinutes, body: profile.body))) 千卡")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
+            }
+            // 普通动作一段、动作组一块一段（块的标题写组名，可以取消关联）
+            ForEach(Array(day.segments.enumerated()), id: \.element.id) { i, seg in
+                Section {
+                    ForEach(seg.exercises) { e in exerciseRow(e) }
+                } header: {
+                    if let name = seg.groupName, let block = seg.groupBlock {
+                        GroupBlockHeader(name: name) { unlink(block) }
+                    } else if i == 0 {
+                        Text("动作")
                     }
                 }
             }
@@ -314,12 +312,74 @@ struct PlanDayDetailView: View {
                 })
             }
         }
+        .sheet(isPresented: $showGroupPicker) {
+            ExerciseGroupPickerView { g in
+                let id = addGroup(g)
+                showGroupPicker = false
+                if let id { proxy.scrollAfterAppend(to: id, anchor: .center) }
+            }
+        }
         }
         .navigationTitle(day.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("编辑") { editing = true } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { showPicker = true } label: { Label("添加动作", systemImage: "plus.circle") }
+                    Button { showGroupPicker = true } label: { Label("添加动作组", systemImage: "square.stack.3d.up") }
+                    if !baseDay.exercises.isEmpty {
+                        Button { groupDraft = ExerciseGroupStore.draft(from: baseDay) } label: {
+                            Label("从这一天存为动作组", systemImage: "square.and.arrow.down.on.square")
+                        }
+                    }
+                } label: {
+                    Label("更多", systemImage: "ellipsis.circle")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) { Button("编辑") { editing = true } }
+        }
+        .sheet(item: $groupDraft) { g in ExerciseGroupEditorView(profile: profile, newDraft: g) }
         .sheet(isPresented: $editing) { PlanDayEditView(plan: plan, profile: profile, draft: day) }
         .fullScreenCover(item: $session) { s in SessionView(session: s, profile: profile) }
+    }
+
+    /// 计划里的这一天（不含滚动计划附加的项目）
+    private var baseDay: PlanDay { plan.days.first { $0.id == initialDay.id } ?? initialDay }
+
+    private func exerciseRow(_ e: PlanExercise) -> some View {
+        Button {
+            if done.contains(e.id) { done.remove(e.id) } else { done.insert(e.id) }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: done.contains(e.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title3).foregroundStyle(done.contains(e.id) ? Color.brand : .secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(e.displayName).font(.headline).foregroundStyle(.primary)
+                    Text(e.prescription).font(.subheadline).foregroundStyle(.primary)
+                    if !e.tip.isEmpty { Text(e.tip).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Text("\(Int(CalorieCalculator.exerciseCalories(met: e.met, minutes: e.durationMinutes, body: profile.body))) 千卡")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .id(e.id)
+    }
+
+    /// 把动作组整组加到这一天（休息日改为训练日），立即保存
+    private func addGroup(_ g: ExerciseGroup) -> UUID? {
+        var d = baseDay
+        let id = d.appendGroup(g)
+        if plan.isRolling, d.kind == .rest { d.kind = .strength }
+        plan.update(d, context: context)
+        return id
+    }
+
+    /// 取消关联：这一块变成普通动作，立即保存
+    private func unlink(_ block: UUID) {
+        var d = baseDay
+        d.unlinkGroupBlock(block)
+        plan.update(d, context: context)
     }
 
     /// 从详情页直接加动作到这一天（休息日加第一个动作时改为训练日），立即保存
@@ -333,48 +393,8 @@ struct PlanDayDetailView: View {
     }
 
     private func startSession() {
-        let built: [SessionExercise] = day.exercises.compactMap { (pe: PlanExercise) -> SessionExercise? in
-            // 计划里选了变体：训练里带上（旧计划里的变体全名也解析出来）
-            guard let ex = ExerciseLibrary.named(pe.name)?.withVariant(pe.effectiveVariant) else { return nil }
-            if pe.sets > 0 {
-                let reps = Int(pe.reps.prefix { $0.isNumber }) ?? 0
-                if pe.scheme != .straight, ex.recordType == .weightReps {
-                    var se = SessionExercise(exercise: ex, sets: SchemePlanner.sets(for: ex, scheme: pe.scheme, reps: max(reps, 1),
-                                                                                     sets: pe.sets, sessions: sessions))
-                    se.restSeconds = pe.restSeconds
-                    se.scheme = pe.scheme
-                    return se
-                }
-                // 有上次记录：按上次实际做的组（组数、热身 / 递减等类型、重量、次数），可以直接改
-                if let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
-                                ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise {
-                    var se = SessionExercise(exercise: ex, sets: last.doneSets.map { p in
-                        WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
-                                   rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds)
-                    })
-                    se.restSeconds = pe.restSeconds
-                    return se
-                }
-                var se = SessionExercise(exercise: ex, sets: (0..<pe.sets).map { _ in WorkoutSet(reps: reps) })
-                se.restSeconds = pe.restSeconds
-                if ex.recordType == .time {
-                    se.sets = se.sets.map { var s = $0; s.reps = 0; s.seconds = Double(reps); return s }
-                }
-                return se
-            }
-            // 有氧/拉伸：一组，按计划时长；计划没写时长（滚动计划的附加有氧）就带上次的，没有上次就留空
-            if pe.durationMinutes <= 0 {
-                let last = SessionStore.history(of: ex.name, in: sessions).first?.exercise.doneSets.first
-                return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: last?.seconds ?? 0, distanceKm: last?.distanceKm ?? 0)])
-            }
-            return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)])
-        }
-        // 计划里单独设置了单侧模式时按计划
-        let planned = day.exercises.filter { ExerciseLibrary.named($0.name) != nil }
-        var list = built
-        for i in list.indices where planned.indices.contains(i) {
-            if let u = planned[i].unilateralRaw { list[i].isUnilateral = u }
-        }
+        // 计划里单独设置了单侧模式时按计划（在 PlanSessionBuilder 里处理）
+        var list = PlanSessionBuilder.exercises(from: day.exercises, sessions: sessions)
         if deload {
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
                 let ex = ExerciseLibrary.named(list[i].name)

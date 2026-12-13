@@ -93,6 +93,10 @@ struct WorkoutListView: View {
                         Label("动作库", systemImage: "books.vertical")
                     }
                     .tourAnchor("training.library")
+                    NavigationLink { ExerciseGroupListView(profile: profile) } label: {
+                        Label("动作组", systemImage: "square.stack.3d.up")
+                    }
+                    .tourAnchor("training.groups")
                     NavigationLink { PersonalRecordsView(demo: tourStats ? TourDemo.liftHistory : nil) } label: {
                         Label("个人纪录", systemImage: "trophy")
                     }
@@ -406,5 +410,10 @@ struct TrainingTabView: View {
         }
         // 使用指南：训练类章节从「记录」开始
         .onTourRequest("training.showRecords") { segment = 0 }
+        // 引导「动作组」：入口在「记录」页
+        .onTourRequest("training.showGroupsLink") { segment = 0 }
+        #if DEBUG
+        .background { if UserDefaults.standard.bool(forKey: "tourDataProbe") { GroupDataProbe() } }
+        #endif
     }
 }

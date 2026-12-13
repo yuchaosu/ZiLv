@@ -9,7 +9,7 @@ enum RollingPlanDemo {
     @MainActor static let container: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
                              CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
-                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
+                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
         let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         seed(c.mainContext, travelToday: false)
         return c
@@ -18,7 +18,7 @@ enum RollingPlanDemo {
     @MainActor static let travelContainer: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
                              CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
-                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
+                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
         let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         seed(c.mainContext, travelToday: true)
         return c
@@ -28,7 +28,7 @@ enum RollingPlanDemo {
     @MainActor static let joinContainer: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
                              CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
-                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
+                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
         let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let ctx = c.mainContext
         let profile = UserProfile()

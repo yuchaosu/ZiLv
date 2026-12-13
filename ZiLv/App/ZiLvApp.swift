@@ -18,7 +18,7 @@ struct ZiLvApp: App {
     private let container: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self,
                              WeightRecord.self, WorkoutPlan.self, CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self, BarPathSession.self, PeriodDay.self,
-                             OutdoorRoute.self, BodyMeasurement.self])
+                             OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
         // 上次在「备份与导出」里选择了恢复：打开数据库之前替换
         BackupService.applyPendingRestoreIfNeeded()
         #if DEBUG
@@ -247,7 +247,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|rollingpast|rollingjoin|customplan|tutorial|whatsnew`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|rollingpast|rollingjoin|customplan|groups|groupedit|groupday|groupdayedit|groupsync|groupmode|groupsaveas|tutorial|whatsnew`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen").flatMap { TutorialCenter.debugTourScreens.contains($0) ? nil : $0 }
@@ -539,7 +539,7 @@ private struct DebugScreen: ViewModifier {
                 // 内存数据库里的一场进行中的训练（深蹲 + 卧推），不写入真实数据
                 let c = try! ModelContainer(for: UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
                                             CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
-                                            BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self,
+                                            BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self,
                                             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
                 let ex = ["深蹲", "卧推"].compactMap(ExerciseLibrary.named).map {
                     SessionExercise(exercise: $0, sets: [WorkoutSet(weight: 80, reps: 8, done: true), WorkoutSet(), WorkoutSet()])
@@ -554,6 +554,9 @@ private struct DebugScreen: ViewModifier {
             case "quickpick", "quicksetup", "quicksession", "quickdone":
                 // 随时练示例（内存数据库）
                 QuickDemoScreen(screen: screen ?? "", profile: profile)
+            case "groups", "groupedit", "groupday", "groupdayedit", "groupsync", "groupmode", "groupsaveas":
+                // 动作组示例（内存数据库）
+                ExerciseGroupDemoScreen(screen: screen ?? "")
             case "rollingtoday", "rollingplan", "rollingtravel", "rollingsettings", "rollingpast", "rollingjoin", "customplan":
                 // 滚动计划示例（内存数据库）
                 RollingDemoScreen(screen: screen ?? "", profile: profile)

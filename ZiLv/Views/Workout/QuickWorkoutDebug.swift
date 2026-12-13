@@ -8,7 +8,7 @@ enum QuickWorkoutDemo {
     @MainActor static let container: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
                              CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
-                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
+                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
         let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         seed(c.mainContext)
         return c

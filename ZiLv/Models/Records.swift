@@ -380,6 +380,11 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var unilateralRaw: Bool? = nil
     /// 变体（nil = 标准；旧数据没有这个键）
     var variant: String? = nil
+    /// 从动作组加入的：动作组 id、这一次加入的「块」id（同一天加两次同一个组是两块）、加入时的组名。
+    /// 普通动作都是 nil；旧数据没有这些键
+    var groupID: UUID? = nil
+    var groupBlock: UUID? = nil
+    var groupName: String? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
     /// 实际的变体：选过的；没选过看名字本身是不是变体全名

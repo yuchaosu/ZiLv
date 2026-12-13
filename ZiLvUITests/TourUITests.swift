@@ -643,4 +643,68 @@ final class TourUITests: XCTestCase {
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
         XCTAssertEqual(app.buttons["dietmode-link"].label, modeBefore, "饮食模式不应改变")
     }
+
+
+    // MARK: groups
+    func testExerciseGroupChapterChangesNothing() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "exerciseGroups", "-startTab", "3"])
+        let before = counts
+        let groupProbe = app.otherElements["group-data-probe"]
+        XCTAssertTrue(groupProbe.waitForExistence(timeout: 10))
+        let groupsBefore = groupProbe.label
+
+        waitText("点「动作组」")
+        app.buttons["动作组"].firstMatch.tap()
+        waitText("点＋新建动作组")
+        app.navigationBars.buttons["新建动作组"].tap()
+
+        waitText("点动作填组数、次数")
+        shot("groups-new")
+        next()
+        waitText("这里继续加动作")
+        next()
+        waitText("这里保存")
+        app.navigationBars.buttons["保存"].firstMatch.tap()   // 拦下：还在这一步
+        waitText("这里保存")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+
+        waitText("点开示例动作组")
+        app.staticTexts["示例 · 推"].firstMatch.tap()
+        waitText("保存时先选「覆盖」")
+        next()
+        waitText("或选「另存为」")
+        shot("groups-saveas")
+        next()
+        waitText("这里保存")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+
+        waitText("力量日里点这里")
+        let addGroup = app.staticTexts.matching(NSPredicate(format: "label == %@", "添加动作组")).allElementsBoundByIndex
+            .filter { $0.frame.minY > 0 && !$0.frame.isEmpty }
+        XCTAssertFalse(addGroup.isEmpty, "找不到「添加动作组」")
+        addGroup.last?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        shot("groups-picker")
+        waitText("选一个动作组")
+        let rows = app.staticTexts.matching(NSPredicate(format: "label == %@", "示例 · 推")).allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertFalse(rows.isEmpty)
+        rows.last?.tap()
+        waitText("整组加在这里")
+        shot("groups-block")
+        next()
+        waitText("左滑可「取消关联」")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+
+        waitText("点这里返回")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+        XCTAssertEqual(groupProbe.label, groupsBefore, "引导不应保存动作组或改计划")
+    }
+    // MARK: end groups
 }

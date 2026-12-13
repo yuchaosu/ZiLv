@@ -118,6 +118,13 @@ struct PlanView: View {
             } footer: {
                 Text("只有「使用中」的计划会出现在首页、手表和排程里。左滑删除或复制，右滑设为使用中，长按可重命名。")
             }
+            Section {
+                NavigationLink { ExerciseGroupListView(profile: profile) } label: {
+                    Label("动作组", systemImage: "square.stack.3d.up")
+                }
+            } footer: {
+                Text("常一起练的几个动作存成一组，力量日里整组加入。")
+            }
         }
     }
 

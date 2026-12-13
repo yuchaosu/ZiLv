@@ -37,6 +37,9 @@ extension TourChapter {
         // MARK: c4
         aiFeatures,
         dietModes,
+        // MARK: groups
+        exerciseGroups,
+        // MARK: end groups
     ]
 
     static func all(_ c: Context) -> [TourChapter] { registry.compactMap { $0(c) } }

@@ -16,6 +16,7 @@ struct SessionView: View {
     @Query private var customs: [CustomExercise]
     @State private var exercises: [SessionExercise] = []
     @State private var showPicker = false
+    @State private var showGroupPicker = false
     @State private var replacing: UUID?
     @State private var prMessage: String?
     private struct ReplaceBox: Identifiable { let id: UUID }
@@ -63,6 +64,14 @@ struct SessionView: View {
                         Label("添加动作", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(.brand)
+                    Button {
+                        hideKeyboard()
+                        showGroupPicker = true
+                    } label: {
+                        Label("添加动作组", systemImage: "square.stack.3d.up.fill").frame(maxWidth: .infinity).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.bordered)
                     .tint(.brand)
                     if session.isActive {
                         Button("放弃这次训练", role: .destructive) { confirmDiscard = true }.font(.footnote).padding(.top, 8)
@@ -112,6 +121,16 @@ struct SessionView: View {
                         // 滚到新加的动作卡片顶部（下面紧跟「添加动作」按钮）
                         proxy.scrollAfterAppend(to: added.id, anchor: .top)
                     })
+                }
+            }
+            .sheet(isPresented: $showGroupPicker) {
+                ExerciseGroupPickerView { g in
+                    // 动作组的安排（组数、次数、休息），有上次成绩的按上次带出
+                    let added = PlanSessionBuilder.exercises(from: g.items, sessions: sessions)
+                    exercises += added
+                    prefillFromHistory()
+                    showGroupPicker = false
+                    if let first = added.first { proxy.scrollAfterAppend(to: first.id, anchor: .top) }
                 }
             }
             .sheet(item: Binding(get: { replacing.map { ReplaceBox(id: $0) } }, set: { if $0 == nil { replacing = nil } })) { box in
