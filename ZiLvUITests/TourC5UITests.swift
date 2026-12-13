@@ -22,6 +22,14 @@ final class TourC5UITests: XCTestCase {
         return probe.label
     }
 
+    /// 章节列表变长了：往下滑直到这一章出现（列表是按需创建的）
+    private func scrollToChapter(_ id: String) -> XCUIElement {
+        let b = app.buttons["tour-chapter-\(id)"]
+        _ = app.buttons["tour-chapter-quickStart"].waitForExistence(timeout: 5) || b.waitForExistence(timeout: 1)
+        for _ in 0..<8 where !(b.exists && b.isHittable) { app.swipeUp() }
+        return b
+    }
+
     private func waitText(_ s: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.staticTexts[s].waitForExistence(timeout: 8), "没出现：\(s)", file: file, line: line)
     }
@@ -138,7 +146,8 @@ final class TourC5UITests: XCTestCase {
         for _ in 0..<5 where !app.buttons["settings-link"].isHittable { app.swipeUp() }
         app.buttons["settings-link"].tap()
         app.buttons["tutorial-replay"].tap()
-        XCTAssertTrue(app.buttons["tour-chapter-bodyData"].waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollToChapter("bodyData").exists)
+        for _ in 0..<4 { app.swipeUp() }
         XCTAssertFalse(app.buttons["tour-chapter-cycle"].exists, "男性资料不显示经期一章")
     }
 
@@ -148,8 +157,9 @@ final class TourC5UITests: XCTestCase {
         for _ in 0..<5 where !app.buttons["settings-link"].isHittable { app.swipeUp() }
         app.buttons["settings-link"].tap()
         app.buttons["tutorial-replay"].tap()
-        XCTAssertTrue(app.buttons["tour-chapter-healthNotify"].waitForExistence(timeout: 5))
-        app.buttons["tour-chapter-healthNotify"].tap()
+        let chapter = scrollToChapter("healthNotify")
+        XCTAssertTrue(chapter.exists)
+        chapter.tap()
 
         // 从章节列表开始：先返回设置
         waitText("先点这里返回")
