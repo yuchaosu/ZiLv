@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 enum AddFoodMode: String, Identifiable {
-    case search, photo, recipe, label, restaurant, manual
+    case search, photo, recipe, label, barcode, restaurant, manual
     var id: String { rawValue }
 }
 
@@ -134,6 +134,7 @@ struct DietView: View {
                 case .photo: PhotoFoodView(meal: meal, date: logDate)
                 case .recipe: RecipeListView(meal: meal, date: logDate)
                 case .label: NutritionLabelScanView { food in addCustom(food, logDate) }
+                case .barcode: BarcodeLookupView { food in addCustom(food, logDate) }
                 case .restaurant: RestaurantListView(meal: meal, date: logDate)
                 case .manual: ManualFoodView(meal: meal, date: logDate)
                 }
@@ -152,6 +153,7 @@ struct DietView: View {
         Button { meal = m; mode = .search } label: { Label("搜索食物库", systemImage: "magnifyingglass") }
         Button { meal = m; mode = .recipe } label: { Label("自制菜谱", systemImage: "frying.pan") }
         Button { meal = m; mode = .label } label: { Label("成品（拍营养成分表）", systemImage: "doc.text.viewfinder") }
+        Button { meal = m; mode = .barcode } label: { Label("扫条码", systemImage: "barcode.viewfinder") }
         Button { meal = m; mode = .restaurant } label: { Label("快餐店（官方数据）", systemImage: "takeoutbag.and.cup.and.straw") }
         if FoodAIAnalyzer.canRecognizePhotos {
             Button { meal = m; mode = .photo } label: { Label("拍照识别（AI）", systemImage: "camera") }
