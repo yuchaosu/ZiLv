@@ -40,7 +40,10 @@ struct SessionView: View {
                                      onSetDone: { setDone(ex.id) },
                                      onDetail: { detailFor = ExerciseLibrary.named(ex.name)?.withVariant(ex.effectiveVariant) },
                                      onDelete: { exercises.removeAll { $0.id == ex.id } },
-                                     onMove: { delta in move(ex.id, by: delta) },
+                                     onMove: { delta in
+                                         // 移动后跟着这个动作滚动，卡片顶部留在屏幕里（等菜单收起、新位置布局好）
+                                         if move(ex.id, by: delta) { proxy.scrollAfterAppend(to: ex.id, anchor: .top, delay: 0.25) }
+                                     },
                                      onReplace: { replacing = ex.id },
                                      onScheme: { applyScheme(ex.id, $0) },
                                      advice: session.isActive
@@ -327,11 +330,14 @@ struct SessionView: View {
         publishToWatch(force: true)
     }
 
-    private func move(_ id: UUID, by delta: Int) {
-        guard let i = exercises.firstIndex(where: { $0.id == id }) else { return }
+    /// 调整顺序；返回是否移动了
+    @discardableResult
+    private func move(_ id: UUID, by delta: Int) -> Bool {
+        guard let i = exercises.firstIndex(where: { $0.id == id }) else { return false }
         let j = i + delta
-        guard exercises.indices.contains(j) else { return }
-        exercises.swapAt(i, j)
+        guard exercises.indices.contains(j) else { return false }
+        withAnimation { exercises.swapAt(i, j) }
+        return true
     }
 
     /// 替换：没做过的组换成新动作；已做过的组保留在原动作，新动作插在后面

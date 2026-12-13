@@ -255,6 +255,8 @@ struct PlanDayDetailView: View {
     @State private var done: Set<UUID> = []
     @State private var session: WorkoutSession?
     @State private var editing = false
+    /// 直接从动作库加动作（不用先进编辑页）
+    @State private var showPicker = false
 
     /// 滚动计划今天附加的项目（如力量后的有氧）
     let extras: [PlanExercise]
@@ -283,6 +285,7 @@ struct PlanDayDetailView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             if !day.focus.isEmpty {
                 Section {
@@ -292,13 +295,13 @@ struct PlanDayDetailView: View {
             if day.isRest {
                 Section {
                     Text("休息日").font(.subheadline).foregroundStyle(.secondary)
-                    Button { editing = true } label: { Label("添加动作，改为训练日", systemImage: "plus.circle.fill") }
+                    Button { showPicker = true } label: { Label("添加动作，改为训练日", systemImage: "plus.circle.fill") }
                 }
             }
             if !day.isRest {
             Section("动作") {
                 if day.exercises.isEmpty {
-                    Button { editing = true } label: { Label("添加动作", systemImage: "plus.circle.fill") }
+                    Button { showPicker = true } label: { Label("添加动作", systemImage: "plus.circle.fill") }
                 }
                 ForEach(day.exercises) { e in
                     Button {
@@ -342,11 +345,31 @@ struct PlanDayDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showPicker) {
+            NavigationStack {
+                ExerciseLibraryView(profile: profile, initialPart: day.kind == .cardio ? .cardio : nil, onPick: { e in
+                    let id = addExercise(e)
+                    showPicker = false
+                    proxy.scrollAfterAppend(to: id, anchor: .center)
+                })
+            }
+        }
+        }
         .navigationTitle(day.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("编辑") { editing = true } }
         .sheet(isPresented: $editing) { PlanDayEditView(plan: plan, profile: profile, draft: day) }
         .fullScreenCover(item: $session) { s in SessionView(session: s, profile: profile) }
+    }
+
+    /// 从详情页直接加动作到这一天（休息日加第一个动作时改为训练日），立即保存
+    private func addExercise(_ e: Exercise) -> UUID {
+        // 计划里的这一天（不含滚动计划附加的项目）
+        var d = plan.days.first { $0.id == initialDay.id } ?? initialDay
+        let id = d.appendExercise(e)
+        if plan.isRolling, d.kind == .rest { d.kind = .strength }
+        plan.update(d, context: context)
+        return id
     }
 
     private func startSession() {

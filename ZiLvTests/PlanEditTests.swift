@@ -71,4 +71,24 @@ final class DayKindTests: XCTestCase {
         XCTAssertNil(d.kindRaw)
         XCTAssertEqual(d.kind, .rest)
     }
+
+    /// 计划详情直接加动作：休息日加第一个动作时按动作类型改成训练日，标题跟着改
+    func testAppendExerciseConvertsRestDay() throws {
+        var rest = PlanDay(weekdayIndex: 2, title: "休息日", focus: "", isRest: true, exercises: [])
+        let id = rest.appendExercise(try XCTUnwrap(ExerciseLibrary.named("深蹲")))
+        XCTAssertEqual(rest.kind, .strength)
+        XCTAssertEqual(rest.title, DayKind.strength.title)
+        XCTAssertEqual(rest.exercises.map(\.id), [id])
+
+        var rest2 = PlanDay(weekdayIndex: 3, title: "休息日", focus: "", isRest: true, exercises: [])
+        rest2.appendExercise(try XCTUnwrap(ExerciseLibrary.named("跑步")))
+        XCTAssertEqual(rest2.kind, .cardio)
+
+        // 已是训练日：只追加，不改标题
+        var legs = PlanDay(weekdayIndex: 0, title: "腿", focus: "", isRest: false, exercises: [])
+        legs.appendExercise(try XCTUnwrap(ExerciseLibrary.named("跑步")))
+        legs.appendExercise(try XCTUnwrap(ExerciseLibrary.named("深蹲")))
+        XCTAssertEqual(legs.title, "腿")
+        XCTAssertEqual(legs.exercises.count, 2)
+    }
 }

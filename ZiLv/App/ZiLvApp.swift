@@ -126,7 +126,12 @@ struct MainTabView: View {
         .onOpenURL { url in
             Task {
                 do {
-                    pendingImport = try RouteImporter.load(url: url)
+                    let parsed = try RouteImporter.load(url: url)
+                    // 同一个文件 / 同一条轨迹导入过：跳过
+                    let existing = ((try? context.fetch(FetchDescriptor<OutdoorRoute>())) ?? []).map(\.path)
+                    let fresh = RouteDedupe.filterNew(parsed, existing: existing)
+                    pendingImport = fresh.kept
+                    if fresh.kept.isEmpty, fresh.skipped > 0 { openError = "已存在相同路线，已跳过。" }
                     tab = 3
                 } catch {
                     openError = error.localizedDescription

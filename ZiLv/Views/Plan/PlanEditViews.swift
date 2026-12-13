@@ -156,17 +156,24 @@ struct PlanDayEditView: View {
     }
 
     private func add(_ e: Exercise) {
-        draft.exercises.append(PlanExercise(from: e))
-        // 在休息日里加了动作：按动作类型改成力量日或有氧日
-        if draft.kind == .rest {
-            let k: DayKind = e.isStrength ? .strength : .cardio
-            if draft.title == DayKind.rest.title { draft.title = k.title }
-            draft.kind = k
-        }
+        draft.appendExercise(e)
     }
 }
 
 extension PlanDay {
+    /// 加一个动作；在休息日里加：按动作类型改成力量日或有氧日。返回新动作的 id（用来滚过去）
+    @discardableResult
+    mutating func appendExercise(_ e: Exercise) -> UUID {
+        let pe = PlanExercise(from: e)
+        exercises.append(pe)
+        if kind == .rest {
+            let k: DayKind = e.isStrength ? .strength : .cardio
+            if title == DayKind.rest.title { title = k.title }
+            kind = k
+        }
+        return pe.id
+    }
+
     /// 还是默认名称（类型名、「训练日」或新加训练日的「训练日 N」）：改类型时标题跟着改
     static func isDefaultTitle(_ title: String) -> Bool {
         DayKind.allCases.map(\.title).contains(title) || title.wholeMatch(of: /训练日( \d+)?/) != nil

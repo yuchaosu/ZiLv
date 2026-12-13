@@ -423,3 +423,64 @@ final class OutdoorPersonalTests: XCTestCase {
         XCTAssertNoThrow(try decoder.decode([MapTileStore.Pack].self, from: Data(old.utf8)))
     }
 }
+
+/// 重复导入同一条路线：起终点、点数、长度都基本一致才算相同
+final class RouteDedupeTests: XCTestCase {
+    private func track(_ n: Int, start: Double = 120, step: Double = 0.0005, lat: Double = 30) -> [GeoPoint] {
+        (0..<n).map { GeoPoint(lat: lat, lon: start + Double($0) * step) }
+    }
+
+    func testSameTrackDetected() {
+        let a = track(200)
+        XCTAssertTrue(RouteDedupe.isSame(a, a))
+        // 补了海拔、起点抖动几米：仍是同一条
+        var b = a.map { GeoPoint(lat: $0.lat, lon: $0.lon, ele: 50) }
+        b[0] = GeoPoint(lat: a[0].lat + 0.00005, lon: a[0].lon)
+        XCTAssertTrue(RouteDedupe.isSame(a, b))
+        // 少一两个点也算
+        var c = a; c.remove(at: 100)
+        XCTAssertTrue(RouteDedupe.isSame(a, c))
+    }
+
+    func testDifferentTracksNotMerged() {
+        let a = track(200)
+        // 反方向走同一条路：起终点对调
+        XCTAssertFalse(RouteDedupe.isSame(a, a.reversed()))
+        // 同一起点但更长
+        XCTAssertFalse(RouteDedupe.isSame(a, track(260)))
+        // 起终点相同、点数相同，但中间绕远（长度差很多）
+        var detour = a
+        for i in 50..<150 { detour[i] = GeoPoint(lat: 30.01, lon: a[i].lon) }
+        XCTAssertFalse(RouteDedupe.isSame(a, detour))
+        // 平移 100 米
+        XCTAssertFalse(RouteDedupe.isSame(a, track(200, lat: 30.001)))
+        // 空轨迹
+        XCTAssertFalse(RouteDedupe.isSame([], a))
+    }
+
+    func testFilterNewSkipsExistingAndBatchDuplicates() {
+        let a = track(200), b = track(100, start: 121)
+        let r = RouteDedupe.filterNew([ImportedRoute(name: "A", points: a),
+                                       ImportedRoute(name: "B", points: b),
+                                       ImportedRoute(name: "B again", points: b)],
+                                      existing: [a])
+        XCTAssertEqual(r.kept.map(\.name), ["B"])
+        XCTAssertEqual(r.skipped, 2)
+        XCTAssertEqual(RouteDedupe.filterNew([ImportedRoute(name: "A", points: a)], existing: []).skipped, 0)
+    }
+
+    @MainActor
+    func testHealthWorkoutIDPersistsAndExistingLookup() throws {
+        let container = try ModelContainer(for: OutdoorRoute.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let ctx = container.mainContext
+        let route = OutdoorRoute(name: "X", path: track(200), mode: .oneWay, source: .health)
+        XCTAssertNil(route.healthWorkoutID)
+        route.healthWorkoutID = "ABC"
+        ctx.insert(route)
+        try ctx.save()
+        let fetched = try ctx.fetch(FetchDescriptor<OutdoorRoute>())
+        XCTAssertEqual(fetched.first?.healthWorkoutID, "ABC")
+        XCTAssertIdentical(RouteDedupe.existing(track(200), in: fetched), route)
+        XCTAssertNil(RouteDedupe.existing(track(200, start: 121), in: fetched))
+    }
+}

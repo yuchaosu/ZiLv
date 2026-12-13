@@ -309,6 +309,22 @@ struct CustomExerciseFormView: View {
     @State private var aliases: [String] = []
     /// 默认左右分开记录：nil = 按名字自动判断
     @State private var unilateral: Bool?
+    /// 打开时（填好底稿后）的内容：改过就不允许下滑关闭，点「取消」先确认
+    @State private var baseline: Snapshot?
+    @State private var confirmDiscard = false
+
+    /// 表单内容快照，用来判断有没有改过
+    private struct Snapshot: Equatable {
+        var name: String, met: Double, muscles: [Muscle], steps: String, cautions: String
+        var part: BodyPart, equipment: Equipment, recordType: RecordType
+        var variants: [String], aliases: [String], unilateral: Bool?
+    }
+    private var snapshot: Snapshot {
+        Snapshot(name: name, met: met, muscles: muscles, steps: steps, cautions: cautions,
+                 part: part, equipment: equipment, recordType: recordType,
+                 variants: variants, aliases: aliases, unilateral: unilateral)
+    }
+    private var hasChanges: Bool { baseline.map { $0 != snapshot } ?? false }
 
     var body: some View {
         NavigationStack {
@@ -391,12 +407,22 @@ struct CustomExerciseFormView: View {
             .aiConsentSheet(consent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { if hasChanges { confirmDiscard = true } else { dismiss() } }
+                        .confirmationDialog("放弃修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                            Button("放弃修改", role: .destructive) { dismiss() }
+                            Button("继续编辑", role: .cancel) {}
+                        }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .interactiveDismissDisabled(hasChanges)
             .onAppear {
+                // 只在第一次出现时填底稿（从 AI 授权等子表单回来不要覆盖已改的内容）
+                guard baseline == nil else { return }
+                defer { baseline = snapshot }
                 if let e = existing {
                     name = e.name; met = e.met; muscles = e.muscles
                     steps = e.steps; cautions = e.cautions

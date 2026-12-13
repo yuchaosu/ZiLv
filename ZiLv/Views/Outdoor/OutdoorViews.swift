@@ -34,13 +34,14 @@ extension UTType {
 @MainActor
 enum RouteSaver {
     static func save(_ imported: [ImportedRoute], source: OutdoorRoute.Source, activity: String = "徒步登山",
-                     context: ModelContext) async -> [OutdoorRoute] {
+                     healthWorkoutID: String? = nil, context: ModelContext) async -> [OutdoorRoute] {
         var saved: [OutdoorRoute] = []
         for r in imported {
             let path = (try? await ElevationService.fill(r.points)) ?? r.points
             let mode: RouteMode = GeoMath.looksLikeLoop(path) ? .loop : .oneWay
             let route = OutdoorRoute(name: r.name, path: path, mode: mode, source: source,
                                      waypoints: r.waypoints.map(\.point), activityName: activity)
+            route.healthWorkoutID = healthWorkoutID
             context.insert(route)
             saved.append(route)
         }
@@ -125,9 +126,14 @@ struct OutdoorHomeView: View {
                 errors.append("\(u.lastPathComponent)：\(error.localizedDescription)")
             }
         }
+        // 同一个文件 / 同一条轨迹导入过：直接跳过
+        let fresh = RouteDedupe.filterNew(parsedAll, existing: routes.map(\.path))
+        if fresh.skipped > 0 {
+            errors.append(fresh.kept.isEmpty && fresh.skipped == 1 ? "已存在相同路线，已跳过。" : "已存在相同路线，跳过 \(fresh.skipped) 条。")
+        }
         importMessage = errors.isEmpty ? nil : errors.joined(separator: "\n")
         // 先预览：确认名称、运动类型和走法后再保存
-        pendingImport = parsedAll
+        pendingImport = fresh.kept
     }
 }
 
@@ -464,8 +470,11 @@ struct HealthRouteImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var workouts: [HKWorkout] = []
     @State private var loading = true
+    @Query private var routes: [OutdoorRoute]
     @State private var imported: Set<UUID> = []
     @State private var working: UUID?
+    /// 这次点了但轨迹和已有路线相同、没有再存的
+    @State private var duplicates: Set<UUID> = []
 
     var body: some View {
         List {
@@ -481,10 +490,13 @@ struct HealthRouteImportView: View {
                         }
                         Spacer()
                         if working == w.uuid { ProgressView() }
-                        else if imported.contains(w.uuid) { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                        else if duplicates.contains(w.uuid) { Text("已存在相同路线").font(.caption).foregroundStyle(.secondary) }
+                        else if isImported(w) {
+                            Label("已导入", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                        }
                     }
                 }
-                .disabled(imported.contains(w.uuid) || working != nil)
+                .disabled(isImported(w) || duplicates.contains(w.uuid) || working != nil)
             }
         }
         .navigationTitle("从「健康」导入")
@@ -509,15 +521,27 @@ struct HealthRouteImportView: View {
         return kind + (km.map { String(format: " %.1f 公里", $0) } ?? "")
     }
 
+    /// 这次或以前导入过（路线上记着这次训练的 UUID）
+    private func isImported(_ w: HKWorkout) -> Bool {
+        imported.contains(w.uuid) || routes.contains { $0.healthWorkoutID == w.uuid.uuidString }
+    }
+
     private func importRoute(_ w: HKWorkout) async {
         working = w.uuid
         defer { working = nil }
         let pts = await health.route(for: w)
         guard pts.count >= 2 else { return }
+        let points = GeoMath.resample(pts, maxPoints: 3000)
+        // 同一条轨迹已经存过（如以前导入过它导出的 GPX）：不再存
+        if let same = RouteDedupe.existing(points, in: routes) {
+            if same.healthWorkoutID == nil, same.source == .health { same.healthWorkoutID = w.uuid.uuidString }
+            duplicates.insert(w.uuid)
+            return
+        }
         let activity = w.workoutActivityType == .running ? "跑步" : w.workoutActivityType == .cycling ? "骑行（户外）" : "徒步登山"
         _ = await RouteSaver.save([ImportedRoute(name: "\(title(w)) · \(w.startDate.formatted(date: .abbreviated, time: .omitted))",
-                                                 points: GeoMath.resample(pts, maxPoints: 3000))],
-                                  source: .health, activity: activity, context: context)
+                                                 points: points)],
+                                  source: .health, activity: activity, healthWorkoutID: w.uuid.uuidString, context: context)
         imported.insert(w.uuid)
     }
 }
