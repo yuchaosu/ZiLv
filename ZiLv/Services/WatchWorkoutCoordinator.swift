@@ -192,6 +192,8 @@ final class WatchWorkoutCoordinator {
         if let cur = metrics[m.uid], cur.sentAt > m.sentAt { return }
         metrics[m.uid] = m
         if status[m.uid] != .finished { status[m.uid] = .measuring }
+        // 实时心率留着算区间（「健康」还没同步到手表的心率样本时用）
+        if !m.isPaused, m.heartRate > 0 { HeartRateLiveBuffer.shared.append(uid: m.uid, bpm: m.heartRate, at: m.sentAt) }
     }
 
     /// 收到结果；返回 true = 有正在等它的结束流程（由那边处理），false = 晚到的结果（需要补到运动记录上）

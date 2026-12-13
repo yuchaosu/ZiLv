@@ -708,18 +708,24 @@ struct WorkoutEditView: View {
             Section {
                 LabeledContent("消耗（千卡）") {
                     TextField("千卡", value: Binding(get: { record.calories > 0 ? record.calories.rounded() : nil },
-                                                   set: { record.calories = $0 ?? 0; record.caloriesEdited = true }),
+                                                   set: { record.calories = $0 ?? 0; record.caloriesEdited = true; record.markEnergyNotFromHeartRate() }),
                               format: .number)
                         .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                 }
                 if record.caloriesEdited {
-                    Button("恢复自动计算") { record.caloriesEdited = false; recalc() }
+                    Button("恢复自动计算") { record.caloriesEdited = false; record.markEnergyNotFromHeartRate(); recalc() }
                 }
             } footer: {
-                Text(record.caloriesEdited ? "已手动修改消耗，调整时长不会再自动重算。"
+                Text(record.heartRateZones?.energyFromHeartRate == true && record.caloriesEdited
+                     ? "\(HeartRateEnergy.sourceText)：没有设备实测消耗，按这次的平均心率、你的体重、年龄和性别估算。"
+                     : record.caloriesEdited ? "已手动修改消耗，调整时长不会再自动重算。"
                                            : "按 MET \(record.met.cleanString) × 你的基础代谢 × 时长自动计算。")
             }
             Section("备注") { TextEditor(text: $record.note).frame(minHeight: 60) }
+            Section {
+                HeartRateZoneRecordSection(record: record, profile: profile,
+                                           kind: HeartRateWorkoutKind.of(category: record.category, names: [record.exerciseName]))
+            }
             if record.importedFromHealth {
                 Section { Text("这条记录来自\"健康\"，这里的修改只保存在本 App。").font(.footnote).foregroundStyle(.secondary) }
             }

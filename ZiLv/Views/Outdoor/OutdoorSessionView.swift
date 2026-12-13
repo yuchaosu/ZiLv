@@ -288,6 +288,15 @@ struct OutdoorSessionView: View {
                 r.caloriesEdited = true
                 r.note = ([r.note].filter { !$0.isEmpty } + [SessionStore.sourceLine(m)]).joined(separator: "\n")
             }
+            // 心率区间；手表没测到消耗时按心率估算（Keytel，优先于按爬升估算）
+            if var z = await HeartRateAnalysis.zones(start: start, end: start.addingTimeInterval(minutes * 60), uid: uid,
+                                                     profile: profile, health: health) {
+                if let kcal = HeartRateAnalysis.energyFallback(z, measured: plan.measured != nil, body: profile.body) {
+                    HeartRateAnalysis.apply(kcal: kcal, zones: &z, to: r, body: profile.body)
+                }
+                r.heartRateZones = z
+            }
+            HeartRateLiveBuffer.shared.clear(uid: uid)
             if let id = plan.measured?.healthWorkoutID ?? plan.linkHealthWorkoutID {
                 r.healthWorkoutID = id.uuidString
                 r.importedFromHealth = true

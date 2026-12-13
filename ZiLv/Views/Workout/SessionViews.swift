@@ -63,6 +63,7 @@ struct SessionView: View {
                                      coach: session.isActive ? CoachAdvice.exerciseLines(ex.baseName) : [])
                         .id(ex.id)
                     }
+                    if !session.isActive { zoneSection }
                     Button {
                         // 先收起键盘：否则选完动作后焦点回到标题或重量输入框，页面跳回去
                         hideKeyboard()
@@ -150,7 +151,7 @@ struct SessionView: View {
             .sheet(item: $detailFor) { e in NavigationStack { ExerciseDetailView(exercise: e, profile: profile) } }
             .sheet(item: Binding(get: { summary.map { SummaryBox(value: $0) } }, set: { if $0 == nil { summary = nil } })) { box in
                 FinishSummaryView(summary: box.value) { dismiss() }
-                    .presentationDetents([.medium])
+                    .presentationDetents(box.value.zones == nil ? [.medium] : [.medium, .large])
             }
             .confirmationDialog("放弃后这次训练不会保存", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("放弃训练", role: .destructive) {
@@ -235,6 +236,17 @@ struct SessionView: View {
     private func demo(_ change: (inout SessionExercise) -> Void) {
         guard isDemo, !exercises.isEmpty else { return }
         withAnimation { change(&exercises[0]) }
+    }
+
+    /// 已结束的训练：心率区间分析（示例训练显示示例数据）
+    @ViewBuilder private var zoneSection: some View {
+        let record = records.first { $0.sessionUID == session.uid }
+        let demoZones = isDemo ? TourDemo.heartRateZones(start: session.startedAt, minutes: session.duration / 60, kind: .strength) : nil
+        if record != nil || demoZones != nil {
+            HeartRateZoneRecordSection(record: record, profile: profile,
+                                       kind: HeartRateWorkoutKind.of(category: record?.category ?? .strength, names: exercises.map(\.name)),
+                                       anchors: exercises.flatMap { $0.doneSets.compactMap(\.doneAt) }, demo: demoZones, boxed: true)
+        }
     }
 
     private var header: some View {
@@ -551,8 +563,15 @@ struct SessionView: View {
                 case .finishAndUse: measured = await live.finish()
                 case .none: break
                 }
+                // 心率区间（「健康」样本 + 训练中实时心率）；没有设备实测消耗时按心率估算
+                let zones = await HeartRateAnalysis.zones(start: session.startedAt, end: end, uid: session.uid,
+                                                          profile: profile, health: health)
+                HeartRateLiveBuffer.shared.clear(uid: session.uid)
+                session.endedAt = end
                 summary = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
-                                              measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID)
+                                              measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID, zones: zones,
+                                              heartRateKcal: HeartRateAnalysis.energyFallback(zones, measured: measured != nil,
+                                                                                              body: profile.body))
                 watch.clear(uid: session.uid)
                 // 手表下次训练也带出这次的成绩
                 WatchSync.shared.pushPlan(context: context)
@@ -1293,6 +1312,7 @@ struct FinishSummaryView: View {
     var onClose: () -> Void
 
     var body: some View {
+        ScrollView {
         VStack(spacing: 18) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(Color.brand)
             Text("训练完成").font(.title2.bold())
@@ -1302,16 +1322,24 @@ struct FinishSummaryView: View {
                 item("\(Int(WeightUnit.training.fromKg(summary.volume)))", "容量 \(WeightUnit.training.symbol)")
                 item("\(Int(summary.calories))", "千卡")
             }
-            Text("消耗来源：\(summary.source)" + (summary.averageHeartRate.map { " · 平均心率 \(Int($0))" } ?? "")
-                 + (summary.maxHeartRate.map { " · 最高 \(Int($0))" } ?? ""))
+            Text("消耗来源：\(summary.source)" + (summary.averageHeartRate.map { " · 平均心率 \(Int($0.rounded()))" } ?? "")
+                 + (summary.maxHeartRate.map { " · 最高 \(Int($0.rounded()))" } ?? ""))
                 .font(.caption).foregroundStyle(.secondary)
             if !summary.prs.isEmpty {
                 Label("破纪录：\(summary.prs.joined(separator: "、"))", systemImage: "trophy.fill")
                     .foregroundStyle(.orange).font(.subheadline)
             }
             Button("好") { onClose() }.buttonStyle(.borderedProminent).tint(.brand)
+            if let z = summary.zones {
+                // 上拉看完整的心率区间分析
+                HeartRateZoneCard(zones: z, kind: summary.zoneKind, anchors: summary.setTimes)
+                    .padding()
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            }
         }
         .padding()
+        .frame(maxWidth: .infinity)
+        }
         .interactiveDismissDisabled()
     }
 

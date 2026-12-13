@@ -37,7 +37,7 @@ enum CoachService {
         let surfaces = CoachSurface.allCases.map { "  - \($0.rawValue)：\($0.promptDescription)" }.joined(separator: "\n")
         return """
         你是注册营养师兼力量体能教练，长期跟进同一位用户。用户消息是一个 JSON：
-        - snapshot：App 在本机算好的某个时段的统计摘要（训练频率、各部位每周组数与容量、主要动作估算 1RM 趋势、停滞动作、有氧、\
+        - snapshot：App 在本机算好的某个时段的统计摘要（训练频率、各部位每周组数与容量、主要动作估算 1RM 趋势、停滞动作、有氧、心率区间（每周各区间分钟、WHO 中等强度当量）、\
         饮食热量与蛋白质执行率、体重 / 体脂趋势等）；没有出现的字段表示没有数据。
         - memory：你之前记下的长期认识，以及用户的反馈（fromUser = true，必须尊重：用户说不适用的不要再提，说有用的可以延续）。
         请：

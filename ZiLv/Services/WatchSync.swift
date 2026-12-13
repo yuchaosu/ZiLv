@@ -380,7 +380,9 @@ final class WatchSync: NSObject, WCSessionDelegate {
         let coverage = WorkoutMeasurement.coverage(sessionStart: record.date,
                                                    sessionEnd: record.date.addingTimeInterval(record.durationMinutes * 60),
                                                    watchStart: r.startedAt, watchEnd: r.endedAt)
+        // 按心率估算（Keytel）的消耗也让位给手表实测
         let autoCalories = !record.caloriesEdited || record.note.contains(SessionStore.sourcePrefix + "iPhone 实时记录")
+            || record.note.contains(SessionStore.sourcePrefix + HeartRateEnergy.sourceText)
         let action = WorkoutMeasurement.late(watchWorkoutID: r.healthWorkoutUUID, watchCalories: r.activeEnergyKcal,
                                              coverage: coverage, recordWorkoutID: record.healthWorkoutID,
                                              importedFromHealth: record.importedFromHealth, autoCalories: autoCalories)
@@ -392,6 +394,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
         if replace, let m = r.measured {
             record.calories = m.calories
             record.caloriesEdited = true
+            record.markEnergyNotFromHeartRate()
             let lines = record.note.components(separatedBy: "\n").filter { !$0.hasPrefix(SessionStore.sourcePrefix) }
             record.note = (lines + [SessionStore.sourceLine(m)]).joined(separator: "\n")
         }
@@ -414,8 +417,12 @@ final class WatchSync: NSObject, WCSessionDelegate {
             let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
             let since = Date.now.adding(days: -180)
             let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.date >= since }))) ?? []
-            contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions, records: records,
-                                                                       rolling: plan.isRolling ? RollingPlanner.result(plan: plan) : nil))
+            var payload = WatchPayloadMapper.payload(plan: plan, sessions: sessions, records: records,
+                                                     rolling: plan.isRolling ? RollingPlanner.result(plan: plan) : nil)
+            if let profile = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first {
+                payload.heartRateZoneModel = HeartRateSettings.model(profile: profile)
+            }
+            contextPlan = WatchCoding.encode(payload)
         }
         updateContext()
     }
@@ -502,14 +509,18 @@ final class WatchSync: NSObject, WCSessionDelegate {
                                   source: .watch, averageHeartRate: f.averageHeartRate)
                 : nil
             _ = SessionStore.finish(s, profile: profile, sessions: sessions, context: context, health: health,
-                                    measured: measured)
+                                    measured: measured, zones: f.heartRateZones,
+                                    heartRateKcal: HeartRateAnalysis.energyFallback(f.heartRateZones, measured: measured != nil, body: profile.body))
             if measured == nil, let r = (try? context.fetch(FetchDescriptor<WorkoutRecord>()))?.first(where: { $0.sessionUID == s.uid }) {
                 r.healthWorkoutID = hid.uuidString
                 r.importedFromHealth = true
             }
         } else {
-            _ = SessionStore.finish(s, profile: profile, sessions: sessions, context: context, health: health)
+            _ = SessionStore.finish(s, profile: profile, sessions: sessions, context: context, health: health,
+                                    zones: f.heartRateZones,
+                                    heartRateKcal: HeartRateAnalysis.energyFallback(f.heartRateZones, measured: false, body: profile.body))
         }
+        // 手表没算区间（旧版本 / 没有计划）：打开这条记录时从「健康」补算（手表的心率样本同步到 iPhone 要一会儿）
 
         // 标记计划中这一天已完成（滚动计划：按计划日 id，旧版手表按循环位置）
         if let plan = PlanLibrary.active(in: context) {

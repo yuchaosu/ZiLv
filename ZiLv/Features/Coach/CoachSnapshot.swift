@@ -44,6 +44,23 @@ struct CoachSnapshot: Codable, Equatable {
         var ascentM: Int
     }
 
+    /// 带心率的训练的心率区间（HeartRateZoneSummary 汇总；没有心率数据时整个为 nil）
+    struct HeartRate: Codable, Equatable {
+        /// 有心率数据的训练次数
+        var sessions: Int
+        /// 区间方法：心率储备法 / 最大心率百分比
+        var method: String
+        /// 平均每周各区间分钟数 [Z1, Z2, Z3, Z4, Z5]
+        var weeklyZoneMinutes: [Int]
+        /// 平均每周 ACSM 中等 / 高强度分钟数，与 WHO 中等强度当量（中等 + 2 × 高强度；建议 150–300）
+        var weeklyModerateMinutes: Int
+        var weeklyVigorousMinutes: Int
+        var weeklyWHOEquivalentMinutes: Int
+        /// 力量训练 / 有氧的平均心率（占心率储备或最大心率的 %）
+        var strengthAvgIntensityPct: Int?
+        var cardioAvgIntensityPct: Int?
+    }
+
     struct Training: Codable, Equatable {
         var sessions: Int
         var strengthSessions: Int
@@ -62,6 +79,7 @@ struct CoachSnapshot: Codable, Equatable {
         var stalls: [String]
         var avgRIR: Double?
         var cardio: Cardio
+        var heartRate: HeartRate? = nil
     }
 
     struct Diet: Codable, Equatable {
@@ -165,6 +183,7 @@ struct CoachInputs {
         var ascentM: Double
         var outdoor: Bool
         var fromSession: Bool
+        var zones: HeartRateZoneSummary? = nil
     }
     struct Food { var date: Date; var meal: MealType; var kcal, protein, carbs, fat: Double }
     struct Weight { var date: Date; var kg: Double; var bodyFat: Double }
@@ -299,7 +318,30 @@ enum CoachAggregator {
             lifts: lifts,
             stalls: lifts.filter { $0.sessions >= 3 && $0.weeksSinceProgress >= 3 }.map(\.exercise),
             avgRIR: rirs.isEmpty ? nil : round1(Double(rirs.reduce(0, +)) / Double(rirs.count)),
-            cardio: cardio)
+            cardio: cardio,
+            heartRate: heartRateStats(records: records, weeks: weeks))
+    }
+
+    /// 心率区间汇总（只用有心率数据的记录）
+    static func heartRateStats(records: [CoachInputs.Record], weeks: Double) -> CoachSnapshot.HeartRate? {
+        let withHR = records.filter { $0.zones != nil }
+        guard !withHR.isEmpty else { return nil }
+        let zs = withHR.compactMap(\.zones)
+        let t = zs.totals
+        let perWeek = { (s: Double) in Int((s / 60 / weeks).rounded()) }
+        func avgPct(_ list: [HeartRateZoneSummary]) -> Int? {
+            let cov = list.reduce(0) { $0 + $1.coveredSeconds }
+            guard cov > 0 else { return nil }
+            return Int((list.reduce(0) { $0 + $1.model.fraction(of: $1.averageHR) * $1.coveredSeconds } / cov * 100).rounded())
+        }
+        let methods = Set(zs.map(\.method))
+        return .init(sessions: withHR.count,
+                     method: methods.count == 1 ? methods.first!.title : "混合",
+                     weeklyZoneMinutes: (1...5).map { perWeek(t.zones[$0]) },
+                     weeklyModerateMinutes: perWeek(t.moderate), weeklyVigorousMinutes: perWeek(t.vigorous),
+                     weeklyWHOEquivalentMinutes: Int((WHOActivity.equivalentMinutes(moderateSeconds: t.moderate, vigorousSeconds: t.vigorous) / weeks).rounded()),
+                     strengthAvgIntensityPct: avgPct(withHR.filter { $0.category == .strength }.compactMap(\.zones)),
+                     cardioAvgIntensityPct: avgPct(withHR.filter { $0.category != .strength }.compactMap(\.zones)))
     }
 
     /// 主要动作（只统计动作库里的负重动作，不发送用户自建的动作名）
@@ -440,7 +482,8 @@ extension CoachInputs {
             .map { Session(date: $0.startedAt, exercises: $0.exercises) }
         let records = ((try? ctx.fetch(FetchDescriptor<WorkoutRecord>())) ?? []).map {
             Record(date: $0.date, category: $0.category, minutes: $0.durationMinutes, kcal: $0.calories,
-                   distanceKm: $0.distanceKm, ascentM: $0.ascentM, outdoor: $0.trackData != nil, fromSession: $0.sessionUID != nil)
+                   distanceKm: $0.distanceKm, ascentM: $0.ascentM, outdoor: $0.trackData != nil, fromSession: $0.sessionUID != nil,
+                   zones: $0.heartRateZones)
         }
         let foods = ((try? ctx.fetch(FetchDescriptor<FoodEntry>())) ?? []).map {
             Food(date: $0.date, meal: $0.meal, kcal: $0.calories, protein: $0.protein, carbs: $0.carbs, fat: $0.fat)

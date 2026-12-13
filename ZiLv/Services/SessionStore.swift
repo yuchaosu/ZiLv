@@ -35,6 +35,11 @@ struct FinishSummary {
     var source = "估算"
     var averageHeartRate: Double?
     var maxHeartRate: Double?
+    /// 心率区间（有心率数据时）
+    var zones: HeartRateZoneSummary? = nil
+    var zoneKind: HeartRateWorkoutKind = .strength
+    /// 各组打勾完成的时间（组间心率恢复用）
+    var setTimes: [Date] = []
 }
 
 @MainActor
@@ -98,7 +103,8 @@ enum SessionStore {
     /// 结束训练：生成一条运动记录（进入日历/热量统计，并同步"健康"）
     static func finish(_ s: WorkoutSession, profile: UserProfile, sessions: [WorkoutSession],
                        context: ModelContext, health: HealthKitManager,
-                       measured: MeasuredWorkout? = nil, linkHealthWorkoutID: UUID? = nil) -> FinishSummary {
+                       measured: MeasuredWorkout? = nil, linkHealthWorkoutID: UUID? = nil,
+                       zones: HeartRateZoneSummary? = nil, heartRateKcal: Double? = nil) -> FinishSummary {
         // 丢掉没完成的组和空动作
         let before = s.exercises
         s.exercises = before.compactMap { e in
@@ -112,10 +118,19 @@ enum SessionStore {
         if s.endedAt == nil { s.endedAt = .now }
         var sum = summary(s, profile: profile, sessions: sessions)
         guard sum.sets > 0 else { return sum }
-        if let measured { sum.calories = measured.calories }
-        sum.source = measured?.sourceText ?? "估算"
-        sum.averageHeartRate = measured?.averageHeartRate
-        sum.maxHeartRate = measured?.maxHeartRate
+        // 消耗：设备实测 > 按心率估算（Keytel）> MET 估算（WorkoutMeasurement.energy）
+        let energy = WorkoutMeasurement.energy(device: measured, heartRateKcal: heartRateKcal, metKcal: sum.calories)
+        var zones = zones
+        sum.calories = energy.kcal
+        switch energy.source {
+        case .device(let name): sum.source = name
+        case .heartRate: sum.source = HeartRateEnergy.sourceText; zones?.energyFromHeartRate = true
+        case .met: sum.source = "估算"
+        }
+        sum.averageHeartRate = measured?.averageHeartRate ?? zones?.averageHR
+        sum.maxHeartRate = measured?.maxHeartRate ?? zones?.maxObservedHR
+        sum.zones = zones
+        sum.setTimes = s.exercises.flatMap { $0.doneSets.compactMap(\.doneAt) }.sorted()
 
         var muscleScore: [String: Double] = [:]
         for e in s.exercises {
@@ -124,7 +139,7 @@ enum SessionStore {
         let strength = s.exercises.contains { $0.recordType == .weightReps || $0.recordType == .reps }
         let lines = s.exercises.map { e in "\(e.nameWithMode)：" + e.doneSets.map { e.summary($0) }.joined(separator: "，") }
         var note = lines.joined(separator: "\n")
-        note += "\n" + sourceLine(measured)
+        note += "\n" + (energy.source == .heartRate ? zones.map(HeartRateAnalysis.sourceLine) ?? sourceLine(measured) : sourceLine(measured))
         let record = WorkoutRecord(date: s.startedAt, exerciseName: s.displayTitle,
                                    category: strength ? .strength : .cardio,
                                    durationMinutes: sum.minutes,
@@ -136,6 +151,9 @@ enum SessionStore {
         record.musclesRaw = muscleScore.sorted { $0.value > $1.value }.map(\.key)
         record.sessionUID = s.uid
         s.recordUID = record.sessionUID
+        record.heartRateZones = zones
+        sum.zoneKind = HeartRateWorkoutKind.of(category: record.category, names: s.exercises.map(\.name))
+        if energy.source == .heartRate { record.caloriesEdited = true }
         if let measured {
             record.caloriesEdited = true
             if let id = measured.healthWorkoutID {

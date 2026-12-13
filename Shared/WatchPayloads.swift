@@ -286,6 +286,8 @@ struct WatchPlanPayload: Codable, Sendable {
     /// 今天的有氧没预设项目时可选的项目：最近做过的（新的在前）和其余的有氧。旧版本没有
     var cardioRecent: [WatchPlanExercise]? = nil
     var cardioOthers: [WatchPlanExercise]? = nil
+    /// 心率区间模型（最大 / 静息心率，iPhone 按年龄和设置算好）；手表训练总结里显示区间。旧版本没有
+    var heartRateZoneModel: HeartRateZoneModel? = nil
 
     var sortedDays: [WatchPlanDay] { days.sorted { $0.weekdayIndex < $1.weekdayIndex } }
 }
@@ -342,6 +344,8 @@ struct WatchFinishedSession: Codable, Identifiable, Sendable {
     var planDayID: String? = nil
     /// 「随时练」：不属于计划，不推进循环（旧版本没有 = 否）
     var isQuick: Bool? = nil
+    /// 手表算好的心率区间（按 iPhone 推送的区间模型；旧版本没有 = nil）
+    var heartRateZones: HeartRateZoneSummary? = nil
 
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }

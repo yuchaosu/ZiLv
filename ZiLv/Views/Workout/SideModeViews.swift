@@ -31,10 +31,12 @@ struct SideModePicker: View {
 struct TrainingSettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(SideSwitchPrefs.key) private var switchSeconds = SideSwitch.defaultSeconds
+    @Query private var profiles: [UserProfile]
     @State private var tick = 0
 
     var body: some View {
         List {
+            HeartRateZoneSettingsSection(profile: profiles.first)
             Section {
                 Picker("换边时间", selection: $switchSeconds) {
                     ForEach(SideSwitchPrefs.options, id: \.self) { s in

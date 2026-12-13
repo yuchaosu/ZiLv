@@ -166,7 +166,10 @@ final class LiveWorkoutManager {
 
     fileprivate func update(energy: Double?, heartRate: Double?) {
         if let energy { activeEnergy = energy }
-        if let heartRate { self.heartRate = heartRate }
+        if let heartRate {
+            self.heartRate = heartRate
+            if let uid = sessionUID { HeartRateLiveBuffer.shared.append(uid: uid, bpm: heartRate) }
+        }
     }
 
     fileprivate func failed(_ error: Error) {

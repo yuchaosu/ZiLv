@@ -220,6 +220,8 @@ final class WorkoutRecord {
     /// 重量的输入原值（数值 + 单位）；weightKg 为它的精确公斤。旧数据没有 = nil，按公斤换算显示
     var weightEntryValue: Double? = nil
     var weightEntryUnitRaw: String? = nil
+    /// 心率区间汇总（HeartRateZoneSummary JSON，见 HeartRateAnalysis）；旧数据没有 = nil
+    var heartRateZoneData: Data? = nil
 
     var weightEntry: WeightAmount? {
         get { WeightEntryStorage.get(weightEntryValue, weightEntryUnitRaw, kg: weightKg) }

@@ -32,7 +32,9 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var reps: Int = 0
     var seconds: Double = 0
     var distanceKm: Double = 0
-    var done = false
+    var done = false {
+        didSet { if done != oldValue { doneAt = done ? .now : nil } }
+    }
     /// 余力：这组做完还能再做几次（可不填）
     var rir: Int? = nil
     /// 单侧动作的右侧（weight / reps / seconds 为左侧）。都是可选值：旧数据解码得到 nil = 普通双侧组，见 Shared/Unilateral.swift
@@ -44,6 +46,8 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var rightWeightEntry: WeightAmount? = nil
     /// 逐边：左侧已做完、右侧还没（旧数据没有 = nil）
     var leftDone: Bool? = nil
+    /// 打勾完成的时间（心率区间里算组间心率恢复用；旧数据 / 手表发来的组没有 = nil）
+    var doneAt: Date? = nil
 
     /// 容量（重量 × 次数），热身组不计；单侧组两侧相加。双手各一个按动作的方式算，见 SessionExercise.volume
     var volume: Double { sidedVolume }

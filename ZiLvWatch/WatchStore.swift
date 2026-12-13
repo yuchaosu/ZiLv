@@ -307,7 +307,11 @@ final class WatchStore {
                                      startedAt: t.startedAt, endedAt: max(result.endDate, t.startedAt),
                                      exercises: exercises, healthWorkoutUUID: result.workoutUUID?.uuidString,
                                      activeEnergyKcal: result.activeEnergyKcal, averageHeartRate: result.averageHeartRate,
-                                     planDayID: t.planDayID, isQuick: t.isQuick)
+                                     planDayID: t.planDayID, isQuick: t.isQuick,
+                                     heartRateZones: plan?.heartRateZoneModel.flatMap {
+                                         HeartRateZoneSummary.compute(samples: result.heartRateSamples, start: t.startedAt,
+                                                                      end: max(result.endDate, t.startedAt), model: $0, source: .watch)
+                                     })
         if !exercises.isEmpty {
             PhoneConnector.shared.send(f)
             // 手机还没回传新计划前，下次训练也能看到这次的成绩

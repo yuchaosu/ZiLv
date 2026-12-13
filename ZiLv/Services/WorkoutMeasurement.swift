@@ -45,7 +45,8 @@ struct MeasuredWorkout: Equatable {
 /// 1. 紫律手表为这场训练测得的（手表心率 + 活动能量）；
 /// 2. 其他设备同时段记录的体能训练（Apple Watch「体能训练」等，也是手表实测）；
 /// 3. iPhone 实时记录；
-/// 4. 按动作 MET 估算。
+/// 4. 按心率估算（Keytel 公式，见 HeartRateEnergy；有心率但没有设备实测消耗时）；
+/// 5. 按动作 MET 估算。
 /// 「健康」里只保留一条体能训练：手表已经写入时，iPhone 不再写（实时记录放弃、估算也不写，只引用手表那条）。
 enum WorkoutMeasurement {
     /// 手表的测量至少覆盖训练时长的这个比例才采用它的消耗（中途才开始测量的，消耗偏少）
@@ -103,6 +104,24 @@ enum WorkoutMeasurement {
             return Plan(measured: nil, liveAction: .finishAndUse, linkHealthWorkoutID: nil)
         }
         return Plan(measured: nil, liveAction: .none, linkHealthWorkoutID: nil)
+    }
+
+    // MARK: 消耗取用顺序
+
+    enum EnergySource: Equatable {
+        /// 设备实测（紫律手表 / 其他设备 / iPhone 实时记录）
+        case device(String)
+        /// 按心率估算（Keytel）
+        case heartRate
+        /// 按 MET 估算
+        case met
+    }
+
+    /// 消耗取哪个：设备实测 > 按心率估算 > MET 估算
+    static func energy(device: MeasuredWorkout?, heartRateKcal: Double?, metKcal: Double) -> (kcal: Double, source: EnergySource) {
+        if let d = device, usable(d) { return (d.calories, .device(d.sourceText)) }
+        if let h = heartRateKcal, h > 0 { return (h, .heartRate) }
+        return (metKcal, .met)
     }
 
     // MARK: 晚到的手表结果

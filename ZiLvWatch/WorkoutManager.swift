@@ -14,6 +14,8 @@ final class WorkoutManager: NSObject {
         var maxHeartRate: Double? = nil
         var startDate: Date? = nil
         var endDate: Date
+        /// 训练中的心率（算心率区间用，不保存）
+        var heartRateSamples: [HeartRateSample] = []
     }
 
     var heartRate: Double = 0
@@ -31,6 +33,8 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
+    /// 训练中收到的心率（每次统计更新记一个）
+    @ObservationIgnored private var samples: [HeartRateSample] = []
 
     func requestAuthorization() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
@@ -131,7 +135,8 @@ final class WorkoutManager: NSObject {
                             averageHeartRate: averageHeartRate > 0 ? averageHeartRate : nil,
                             maxHeartRate: maxHeartRate > 0 ? maxHeartRate : nil,
                             startDate: workout?.startDate ?? startDate,
-                            endDate: workout?.endDate ?? now)
+                            endDate: workout?.endDate ?? now,
+                            heartRateSamples: samples)
         reset()
         return result
     }
@@ -161,6 +166,7 @@ final class WorkoutManager: NSObject {
         maxHeartRate = 0
         activeEnergy = 0
         startDate = nil
+        samples = []
     }
 
     private func readStatistics(from b: HKLiveWorkoutBuilder) {
@@ -169,7 +175,12 @@ final class WorkoutManager: NSObject {
     }
 
     private func apply(_ stats: (hr: Double?, avg: Double?, max: Double?, kcal: Double?)) {
-        if let hr = stats.hr { heartRate = hr }
+        if let hr = stats.hr {
+            heartRate = hr
+            if !isPaused, samples.last.map({ Date.now.timeIntervalSince($0.time) >= 1 }) ?? true {
+                samples.append(HeartRateSample(time: .now, bpm: hr))
+            }
+        }
         if let avg = stats.avg { averageHeartRate = avg }
         if let m = stats.max { maxHeartRate = m }
         if let kcal = stats.kcal { activeEnergy = kcal }

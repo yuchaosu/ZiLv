@@ -52,7 +52,7 @@ final class HealthKitManager {
          distanceWalkRun, distanceCycling, distanceSwimming, HKSeriesType.workoutRoute()]
     }
     private var readTypes: Set<HKObjectType> {
-        [HKObjectType.workoutType(), energy, dietaryEnergy, bodyMass, height, stepCount, HKQuantityType(.heartRate),
+        [HKObjectType.workoutType(), energy, dietaryEnergy, bodyMass, height, stepCount, HKQuantityType(.heartRate), HKQuantityType(.restingHeartRate),
          HKQuantityType(.bodyFatPercentage), HKQuantityType(.leanBodyMass),
          distanceWalkRun, distanceCycling, distanceSwimming, HKSeriesType.workoutRoute()]
     }

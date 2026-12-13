@@ -91,6 +91,7 @@ struct WorkoutSummaryView: View {
                     item("\(Int(summary.activeEnergyKcal))", "千卡", .orange)
                     item(summary.averageHeartRate.map { "\(Int($0))" } ?? "--", "平均心率", .red)
                 }
+                if let z = summary.heartRateZones { WatchZoneBar(zones: z) }
                 Text(summary.doneSetCount > 0 ? "已发送到 iPhone，打开 App 即可看到记录" : "没有完成的组，未发送到 iPhone")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -115,6 +116,43 @@ struct WorkoutSummaryView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
+        .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// 训练总结里的心率区间：一条按时间比例分色的条 + Z4 以上时间
+struct WatchZoneBar: View {
+    let zones: HeartRateZoneSummary
+
+    private static func color(_ z: Int) -> Color {
+        [Color.gray, Color(red: 0.55, green: 0.67, blue: 0.80), .blue, .green, .orange, .red][max(0, min(5, z))]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("心率区间").font(.system(size: 11)).foregroundStyle(.secondary)
+            GeometryReader { g in
+                HStack(spacing: 1) {
+                    ForEach(1...5, id: \.self) { z in
+                        let f = zones.fraction(z)
+                        if f > 0 { Self.color(z).frame(width: max(2, g.size.width * f)) }
+                    }
+                }
+            }
+            .frame(height: 8)
+            .clipShape(Capsule())
+            HStack {
+                ForEach(1...5, id: \.self) { z in
+                    Text("Z\(z) \(Int((zones.fraction(z) * 100).rounded()))%")
+                        .font(.system(size: 9)).foregroundStyle(Self.color(z))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            let hi = zones.seconds(inZones: 4...5) / 60
+            Text("Z4 以上 \(hi >= 1 ? "\(Int(hi.rounded())) 分钟" : "不到 1 分钟")")
+                .font(.system(size: 11))
+        }
+        .padding(8)
         .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
     }
 }

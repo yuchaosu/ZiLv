@@ -1,10 +1,14 @@
 import SwiftUI
+import SwiftData
 import Charts
 
 /// 部位训练统计：每周组数、容量趋势、训练频率（训记式）
 struct BodyPartStatsView: View {
     let sessions: [WorkoutSession]
+    @Query(sort: \WorkoutRecord.date, order: .reverse) private var records: [WorkoutRecord]
     @State private var part: BodyPart = .chest
+    /// 使用指南「训练记录与统计」：心率区间也显示示例
+    private var tourStats: Bool { TutorialCenter.shared.progress?.chapter == TourChapter.trainingStatsID }
 
     private struct WeekPoint: Identifiable {
         var id: String { "\(week.timeIntervalSince1970)-\(part.rawValue)" }
@@ -68,6 +72,8 @@ struct BodyPartStatsView: View {
                     LabeledContent(p.title, value: days == 0 ? "未练" : "\(days) 天")
                 }
             }
+
+            HeartRateTotalsSection(records: records, demo: tourStats ? TourDemo.heartRateHistory : nil)
         }
         .navigationTitle("部位统计")
         .tourScreen("bodyPartStats")

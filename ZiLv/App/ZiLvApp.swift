@@ -412,6 +412,31 @@ private struct DebugScreen: ViewModifier {
                         context.insert(Self.sampleMixedUnitSession())
                     }
                 }
+            case let x? where x.hasPrefix("hrzone-"):
+                // 心率区间示例：hrzone-strength|cardio|hiit|finish|settings|stats
+                let which = String(x.dropFirst("hrzone-".count))
+                let kind: HeartRateWorkoutKind = which == "cardio" ? .cardio : (which == "hiit" ? .hiit : .strength)
+                let start = Date.now.addingTimeInterval(-3600)
+                let z = TourDemo.heartRateZones(start: start, minutes: which == "hiit" ? 25 : (which == "cardio" ? 45 : 50), kind: kind)!
+                switch which {
+                case "finish":
+                    FinishSummaryView(summary: FinishSummary(minutes: 50, sets: 15, volume: 4200, calories: 312, prs: [],
+                                                             source: HeartRateEnergy.sourceText, averageHeartRate: z.averageHR,
+                                                             maxHeartRate: z.maxObservedHR, zones: z, zoneKind: .strength)) {}
+                case "settings":
+                    NavigationStack { TrainingSettingsView() }
+                case "stats":
+                    NavigationStack {
+                        List { HeartRateTotalsSection(records: [], demo: TourDemo.heartRateHistory) }.navigationTitle("心率区间统计")
+                    }
+                default:
+                    NavigationStack {
+                        ScrollView { HeartRateZoneCard(zones: z, kind: kind).padding() }
+                            .background(Color(.systemGroupedBackground))
+                            .navigationTitle(kind == .strength ? "力量训练" : (kind == .hiit ? "HIIT" : "跑步"))
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
             case "units":
                 NavigationStack { UnitsSettingsView() }
             case "session":
