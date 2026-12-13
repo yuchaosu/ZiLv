@@ -10,6 +10,11 @@ struct ExerciseLibraryView: View {
     var onPick: ((Exercise) -> Void)? = nil
     /// 打开时预填的搜索词
     var initialQuery = ""
+    /// 选择模式下放在最上面的动作（如随时练的「最近练过」），不搜索、不筛选时显示
+    var pinned: [Exercise] = []
+    var pinnedTitle = "最近练过"
+    /// 选择模式的标题（nil =「添加动作」）
+    var pickTitle: String? = nil
     @Query(sort: \CustomExercise.createdAt, order: .reverse) private var customs: [CustomExercise]
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -32,6 +37,11 @@ struct ExerciseLibraryView: View {
                 Picker("器械", selection: $equipment) {
                     Text("全部器械").tag(Equipment?.none)
                     ForEach(Equipment.allCases) { Text($0.title).tag(Equipment?.some($0)) }
+                }
+            }
+            if onPick != nil, !pinned.isEmpty, query.isEmpty, part == nil, equipment == nil {
+                Section(pinnedTitle) {
+                    ForEach(pinned, id: \.self) { row($0.withVariant(nil), variant: $0.pickedVariant) }
                 }
             }
             let mine = customs.map(\.asExercise).compactMap(hit)
@@ -66,7 +76,7 @@ struct ExerciseLibraryView: View {
             if part == nil, let initialPart { part = initialPart }
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
         }
-        .navigationTitle(onPick == nil ? "动作库" : "添加动作")
+        .navigationTitle(onPick == nil ? "动作库" : (pickTitle ?? "添加动作"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if onPick != nil {

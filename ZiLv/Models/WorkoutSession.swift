@@ -194,6 +194,9 @@ final class WorkoutSession {
     var activityTypeRaw: Int = 0
     /// 室内 / 户外（跑步、步行、骑车有区分）
     var indoor: Bool = true
+    /// 「随时练」：计划外临时练一两个动作。照常进历史、个人纪录、容量、热量和「健康」，
+    /// 但滚动计划完全不看它（不算完成循环里的日子、不算当天练过、不问「算作完成」）
+    var isQuick: Bool = false
 
     init(title: String = "", exercises: [SessionExercise] = [], startedAt: Date = .now) {
         self.uid = UUID().uuidString

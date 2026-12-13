@@ -10,6 +10,11 @@ struct TodayView: View {
     @Query(filter: #Predicate<WorkoutPlan> { $0.isActive }, sort: \WorkoutPlan.createdAt, order: .reverse)
     private var plans: [WorkoutPlan]
     @Query(sort: \WeightRecord.date) private var weights: [WeightRecord]
+    @Query(filter: #Predicate<WorkoutSession> { $0.endedAt == nil }, sort: \WorkoutSession.startedAt, order: .reverse)
+    private var activeSessions: [WorkoutSession]
+    @State private var openSession: WorkoutSession?
+    @State private var showQuick = false
+    @State private var pendingQuick: WorkoutSession?
     @State private var date = Date.now
     /// 首页圆环是否把运动消耗加回饮食预算（记住用户选择）
     @AppStorage("ring_counts_exercise") private var countsExercise = true
@@ -168,6 +173,9 @@ struct TodayView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if isToday {
+                        QuickTrainCard(active: activeSessions.first, onQuick: { showQuick = true }, onResume: { openSession = $0 })
+                    }
 
                     Card {
                         Text("饮食").font(.headline)
@@ -206,6 +214,12 @@ struct TodayView: View {
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await health.refreshToday() }
             .task { VLCDPlan.autoExitIfNeeded(profile) }
+            .sheet(isPresented: $showQuick, onDismiss: {
+                if let s = pendingQuick { pendingQuick = nil; openSession = s }
+            }) {
+                QuickStartSheet(profile: profile) { s in pendingQuick = s; showQuick = false }
+            }
+            .fullScreenCover(item: $openSession) { s in SessionView(session: s, profile: profile) }
         }
     }
 

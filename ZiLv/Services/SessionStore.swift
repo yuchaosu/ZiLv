@@ -99,11 +99,15 @@ enum SessionStore {
                        context: ModelContext, health: HealthKitManager,
                        measured: MeasuredWorkout? = nil) -> FinishSummary {
         // 丢掉没完成的组和空动作
-        s.exercises = s.exercises.compactMap { e in
+        let before = s.exercises
+        s.exercises = before.compactMap { e in
             var e = e
             e.sets = e.sets.filter(\.done)
             return e.sets.isEmpty ? nil : e
         }
+        // 随时练：自动标题只留真正做了的动作
+        if s.isQuick, !s.exercises.isEmpty,
+           let t = QuickWorkout.updatedTitle(current: s.title, old: before, new: s.exercises) { s.title = t }
         if s.endedAt == nil { s.endedAt = .now }
         var sum = summary(s, profile: profile, sessions: sessions)
         guard sum.sets > 0 else { return sum }

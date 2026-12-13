@@ -9,6 +9,8 @@ struct InProgressTraining: Codable {
     var weekdayIndex: Int?
     /// 计划日 id（滚动计划）
     var planDayID: String? = nil
+    /// 随时练（不属于计划；旧数据没有 = 否）
+    var isQuick: Bool? = nil
     var activityTypeRaw: UInt
     var startedAt: Date
     var exercises: [WatchFinishedExercise]
@@ -161,6 +163,42 @@ final class WatchStore {
 
     // MARK: 开始 / 结束
 
+    /// 随时练：计划外临时练一个动作 n 组。数值只带入这个动作上次的成绩，没有就留空
+    func startQuick(_ e: WatchPlanExercise, sets n: Int) {
+        guard training == nil else { return }
+        let previous = plan?.previousSets ?? [:]
+        var pe = e
+        pe.sets = max(1, min(20, n))
+        pe.reps = 0
+        pe.seconds = 0
+        pe.scheme = nil
+        let prev = previous[pe.name] ?? []
+        let base = pe.initialSets(previous: prev)
+        let sets: [WatchSetDTO] = (0..<pe.sets).map { i in
+            var s = i < base.count ? base[i] : (base.last ?? WatchSetDTO())
+            if i >= base.count { s.kind = .working }
+            s.id = UUID()
+            s.done = false
+            return s
+        }
+        let ex = WatchFinishedExercise(name: pe.name, recordType: pe.recordType,
+                                       restSeconds: pe.restSeconds > 0 ? pe.restSeconds : 60, sets: sets,
+                                       durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit,
+                                       unilateral: pe.unilateral, variant: pe.variant, variantOptions: pe.variantOptions,
+                                       weightUnit: pe.weightUnit)
+        var t = InProgressTraining(title: QuickTraining.title([pe.displayName]), weekdayIndex: nil,
+                                   activityTypeRaw: WatchPlanDay(weekdayIndex: 0, title: "", focus: "", isRest: false, exercises: [pe]).activityTypeRaw,
+                                   startedAt: .now, exercises: [ex], plan: [pe], previousSets: previous)
+        t.isQuick = true
+        training = t
+        saveNow()
+        Task {
+            await workout.start(activityRaw: t.activityTypeRaw, at: t.startedAt)
+            refreshAutoSet()
+        }
+        startLiveUpdates()
+    }
+
     func start(day: WatchPlanDay) {
         guard training == nil else { return }
         let previous = plan?.previousSets ?? [:]
@@ -234,7 +272,7 @@ final class WatchStore {
                                      startedAt: t.startedAt, endedAt: max(result.endDate, t.startedAt),
                                      exercises: exercises, healthWorkoutUUID: result.workoutUUID?.uuidString,
                                      activeEnergyKcal: result.activeEnergyKcal, averageHeartRate: result.averageHeartRate,
-                                     planDayID: t.planDayID)
+                                     planDayID: t.planDayID, isQuick: t.isQuick)
         if !exercises.isEmpty {
             PhoneConnector.shared.send(f)
             // 手机还没回传新计划前，下次训练也能看到这次的成绩

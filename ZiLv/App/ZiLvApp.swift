@@ -245,7 +245,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -549,6 +549,9 @@ private struct DebugScreen: ViewModifier {
                 if let plan = plans.first, let day = plan.days.sorted(by: { $0.weekdayIndex < $1.weekdayIndex }).first(where: { !$0.isRest }) {
                     PlanDayEditView(plan: plan, profile: profile, draft: day)
                 }
+            case "quickpick", "quicksetup", "quicksession", "quickdone":
+                // 随时练示例（内存数据库）
+                QuickDemoScreen(screen: screen ?? "", profile: profile)
             case "rollingtoday", "rollingplan", "rollingtravel", "rollingsettings":
                 // 滚动计划示例（内存数据库）
                 RollingDemoScreen(screen: screen ?? "", profile: profile)

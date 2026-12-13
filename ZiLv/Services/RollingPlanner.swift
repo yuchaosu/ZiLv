@@ -51,8 +51,10 @@ enum RollingPlanner {
         return out
     }
 
-    static func input(plan: WorkoutPlan, records: [WorkoutRecord], sessions: [WorkoutSession], today: Date) -> RollingInput {
+    static func input(plan: WorkoutPlan, records allRecords: [WorkoutRecord], sessions allSessions: [WorkoutSession], today: Date) -> RollingInput {
         let cal = Calendar.mondayFirst
+        // 随时练不参与排程（不算当天练过、不算附加项目、不问「算作完成」），见 QuickWorkout
+        let (records, sessions) = QuickWorkout.excluding(records: allRecords, sessions: allSessions)
         let days = Set(records.filter { $0.category != .daily }.map { cal.startOfDay(for: $0.date) })
             .union(sessions.filter { !$0.isActive && $0.doneSetCount > 0 }.map { cal.startOfDay(for: $0.startedAt) })
         return RollingInput(cycle: cycleInfos(plan), settings: plan.rollingSettings, events: plan.cycleEvents,

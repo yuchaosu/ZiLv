@@ -15,7 +15,14 @@ struct PlanListView: View {
                     List {
                         if store.pendingSyncCount > 0 { Section { pendingBanner } }
                         if plan.cycle == true { Section { todaySection(plan) } header: { Text("今天") } }
-                        Section { outdoorLink }
+                        Section {
+                            if let quick = plan.quick, !quick.isEmpty {
+                                NavigationLink { WatchQuickStartView(store: store, exercises: quick) } label: {
+                                    Label(QuickTraining.prefix, systemImage: "bolt.fill").foregroundStyle(Color.brand)
+                                }
+                            }
+                            outdoorLink
+                        }
                         Section {
                             ForEach(plan.sortedDays) { day in
                                 NavigationLink(value: day) { row(day, cycle: plan.cycle == true) }

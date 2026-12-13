@@ -95,13 +95,42 @@ enum WatchPayloadMapper {
                 today = d
             }
         }
-        let names = Set((days + [today].compactMap { $0 }).flatMap { $0.exercises.map(\.name) })
+        let quick = quickExercises(sessions: sessions, plan: days)
+        let names = Set((days + [today].compactMap { $0 }).flatMap { $0.exercises.map(\.name) } + quick.map(\.name))
         let deload = DeloadPlanner.isActive || (rolling?.today.deload ?? false)
         return WatchPlanPayload(planTitle: plan.title, generatedAt: now, days: days,
                                 previousSets: previousSets(for: names, sessions: sessions),
                                 weightUnit: WeightUnit.training, bodyWeightUnit: WeightUnit.body,
                                 deload: deload ? true : nil,
-                                cycle: plan.isRolling ? true : nil, today: today, todayLabel: todayLabel)
+                                cycle: plan.isRolling ? true : nil, today: today, todayLabel: todayLabel,
+                                quick: quick.isEmpty ? nil : quick)
+    }
+
+    /// 手表「随时练」可选的动作：最近练过的力量动作在前，再补计划里的，最多 16 个。
+    /// 组数 / 次数 / 时长都清零：手表上只带入上次的成绩，没有就留空（不填建议值）
+    static func quickExercises(sessions: [WorkoutSession], plan days: [WatchPlanDay], limit: Int = 16) -> [WatchPlanExercise] {
+        var out: [WatchPlanExercise] = []
+        var seen = Set<String>()
+        func add(_ w: WatchPlanExercise) {
+            guard out.count < limit, w.isStrength, !seen.contains(w.displayName) else { return }
+            seen.insert(w.displayName)
+            var w = w
+            w.id = UUID()
+            w.sets = QuickTraining.defaultSets
+            w.reps = 0
+            w.seconds = 0
+            w.scheme = nil
+            w.prescription = ""
+            w.adviceTitle = nil; w.adviceReason = nil; w.adviceWeight = nil; w.adviceReps = nil; w.adviceExtraSets = nil
+            out.append(w)
+        }
+        for e in QuickWorkout.recentExercises(sessions, limit: limit) {
+            var pe = PlanExercise(from: e)
+            pe.restSeconds = 0
+            if let w = exercise(pe) { add(w) }
+        }
+        for d in days { for e in d.exercises { add(e) } }
+        return out
     }
 
     static func dto(_ s: WorkoutSet) -> WatchSetDTO {
@@ -132,6 +161,7 @@ enum WatchPayloadMapper {
         let s = WorkoutSession(title: f.title, exercises: exercises, startedAt: f.startedAt)
         s.uid = f.uid
         s.endedAt = f.endedAt
+        s.isQuick = f.isQuick ?? false
         return s
     }
 }
@@ -372,7 +402,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     /// 手表完成的计划训练 → 计划里对应的一天
     static func markCompleted(_ f: WatchFinishedSession, plan: WorkoutPlan) {
-        guard f.planWeekdayIndex != nil || f.planDayID != nil else { return }
+        guard f.isQuick != true, f.planWeekdayIndex != nil || f.planDayID != nil else { return }
         var dayID = f.planDayID.flatMap(UUID.init(uuidString:))
         if plan.isRolling, dayID == nil || !plan.cycleDays.contains(where: { $0.id == dayID }), let i = f.planWeekdayIndex {
             dayID = plan.cycleDays.first { $0.weekdayIndex == i }?.id

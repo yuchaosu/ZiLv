@@ -231,6 +231,8 @@ struct WatchPlanPayload: Codable, Sendable {
     var today: WatchPlanDay? = nil
     /// 今天的安排文字：「第 3 天 · 腿 + 有氧」「今天休息」「出差中」
     var todayLabel: String? = nil
+    /// 「随时练」可选的动作（最近练过的 + 计划里的力量动作；组数 / 次数都为 0，手表上按上次成绩或留空）。旧版本没有
+    var quick: [WatchPlanExercise]? = nil
 
     var sortedDays: [WatchPlanDay] { days.sorted { $0.weekdayIndex < $1.weekdayIndex } }
 }
@@ -283,6 +285,8 @@ struct WatchFinishedSession: Codable, Identifiable, Sendable {
     var averageHeartRate: Double?
     /// 计划日的 id（滚动计划；旧版本没有）
     var planDayID: String? = nil
+    /// 「随时练」：不属于计划，不推进循环（旧版本没有 = 否）
+    var isQuick: Bool? = nil
 
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }
@@ -472,5 +476,18 @@ extension WatchPlanExercise {
     var weightGroup: WeightEquipmentGroup? {
         if let stepGroup { return WeightEquipmentGroup(rawValue: stepGroup) }
         return weightStep < 2.5 ? .dumbbell : .barbell
+    }
+}
+
+/// 「随时练」：计划外临时练一两个动作（iPhone、手表共用）
+enum QuickTraining {
+    static let prefix = "随时练"
+    /// 默认组数
+    static let defaultSets = 2
+    /// 标题：「随时练 · 平板支撑」「随时练 · 平板支撑 + 俯卧撑」
+    static func title(_ names: [String]) -> String {
+        var seen: [String] = []
+        for n in names where !seen.contains(n) { seen.append(n) }
+        return seen.isEmpty ? prefix : prefix + " · " + seen.prefix(3).joined(separator: " + ")
     }
 }

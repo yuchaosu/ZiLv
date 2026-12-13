@@ -11,6 +11,8 @@ struct WorkoutListView: View {
     @Query(sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]
     @State private var showPicker = false
     @State private var openSession: WorkoutSession?
+    @State private var showQuick = false
+    @State private var pendingQuick: WorkoutSession?
 
     private var activeSession: WorkoutSession? { sessions.first { $0.isActive } }
 
@@ -57,6 +59,14 @@ struct WorkoutListView: View {
                         }
                         .foregroundStyle(.white)
                         .listRowBackground(Color.brand)
+                        Button { showQuick = true } label: {
+                            HStack {
+                                Label(QuickTraining.prefix, systemImage: "bolt.fill").font(.headline)
+                                Spacer()
+                                Text("单个动作 · 练几组就走").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .foregroundStyle(Color.brand)
                     }
                     NavigationLink { OutdoorHomeView(profile: profile) } label: {
                         Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
@@ -121,6 +131,11 @@ struct WorkoutListView: View {
             }
             .sheet(isPresented: $showPicker) {
                 ExercisePickerView(profile: profile)
+            }
+            .sheet(isPresented: $showQuick, onDismiss: {
+                if let s = pendingQuick { pendingQuick = nil; openSession = s }
+            }) {
+                QuickStartSheet(profile: profile) { s in pendingQuick = s; showQuick = false }
             }
             .fullScreenCover(item: $openSession) { s in SessionView(session: s, profile: profile) }
         }

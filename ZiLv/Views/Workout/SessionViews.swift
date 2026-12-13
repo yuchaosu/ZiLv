@@ -95,7 +95,8 @@ struct SessionView: View {
             .sheet(isPresented: $showPicker) {
                 NavigationStack {
                     ExerciseLibraryView(profile: profile, onPick: { e in
-                        let added = SessionExercise(exercise: e)
+                        // 随时练里加的动作也是默认 2 组（小组），不加热身
+                        let added = session.isQuick ? QuickWorkout.newExercise(e) : SessionExercise(exercise: e)
                         exercises.append(added)
                         prefillFromHistory()
                         showPicker = false
@@ -143,7 +144,12 @@ struct SessionView: View {
                 PhoneSessionBridge.shared.restEnd = restEnd
                 PhoneSessionBridge.shared.restTotal = restTotal
             }
-            .onChange(of: exercises) { _, new in session.exercises = new; publishToWatch() }
+            .onChange(of: exercises) { old, new in
+                // 随时练：标题还是自动的就跟着动作变（「随时练 · 平板支撑 + 俯卧撑」）
+                if session.isQuick, let t = QuickWorkout.updatedTitle(current: session.title, old: old, new: new) { session.title = t }
+                session.exercises = new
+                publishToWatch()
+            }
             .onChange(of: restEnd) { _, end in RestNotifier.schedule(at: end); publishToWatch(force: true) }
             .task(id: session.isActive) {
                 // 训练进行中每 5 秒刷新一次手表（用时、心率）
@@ -159,6 +165,10 @@ struct SessionView: View {
     private var header: some View {
         Card {
             TextField(session.displayTitle, text: $session.title).font(.title3.bold())
+            if session.isQuick {
+                Label("随时练 · 不算计划里的训练日", systemImage: "bolt.fill")
+                    .font(.caption).foregroundStyle(Color.brand)
+            }
             HStack {
                 if session.isActive {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
