@@ -5,7 +5,8 @@ import Foundation
 // 依据（写在这里便于核对，界面上只给简短、中性的说明）：
 // - GB 2760-2024《食品安全国家标准 食品添加剂使用标准》：中国许可使用的添加剂、功能类别与 INS 编号；
 //   许可的添加剂按规定范围和限量使用即被认为是安全的。
-// - GB 7718-2011《预包装食品标签通则》：配料表按加入量递减排列；致敏物质推荐标示（含麸质谷物、甲壳类、鱼、蛋、花生、大豆、乳、坚果）。
+// - GB 7718-2025《预包装食品标签通则》（2025-03-16 发布，2027-03-16 实施，替代 2011 版）：配料表按加入量递减排列；
+//   8 类致敏物质强制标示（含麸质谷物、甲壳类、鱼、蛋、花生、大豆、乳、坚果；2011 版为推荐标示）。
 // - JECFA / Codex 国际编号系统（INS，CAC/GL 36）；欧盟 E 编号与 INS 数字一致。
 // - WHO 2023《Use of non-sugar sweeteners》指南：不建议用非糖甜味剂控制体重（有条件推荐；不适用于糖醇和低能量糖）。
 // - IARC Monographs Vol. 134（2023）：阿斯巴甜 2B 类；同年 JECFA 维持 ADI 0–40 mg/kg bw。
@@ -182,6 +183,8 @@ enum AdditiveCatalog {
                       synonyms: ["乳糖醇", "lactitol"], codes: ["966"], note: "糖醇，大量食用可能腹泻。"),
         AdditiveEntry(id: "isomalt", name: "异麦芽酮糖醇", category: .sugarAlcohol, tier: .permitted,
                       synonyms: ["异麦芽酮糖醇", "异麦芽糖醇", "isomalt"], codes: ["953"], note: "糖醇，大量食用可能腹泻。"),
+        // 注：GB 2760-2014 / -2024 正文均未收录异麦芽酮糖醇（INS 953），中国按新资源食品批准（2006）；
+        // 收录的是异麦芽酮糖（isomaltulose，CNS 19.003），两者不同。说明里不写中国许可状态。
         AdditiveEntry(id: "mannitol", name: "甘露糖醇", category: .sugarAlcohol, tier: .permitted,
                       synonyms: ["甘露糖醇", "甘露醇", "mannitol"], codes: ["421"], note: "糖醇，大量食用可能腹泻。"),
         AdditiveEntry(id: "allulose", name: "阿洛酮糖", category: .sugarAlcohol, tier: .permitted,
@@ -311,7 +314,7 @@ enum AdditiveCatalog {
         // MARK: 增稠 / 稳定 / 凝固
         AdditiveEntry(id: "carrageenan", name: "卡拉胶", category: .thickener, tier: .note,
                       synonyms: ["卡拉胶", "角叉菜胶", "carrageenan"], codes: ["407", "407a"],
-                      note: "海藻来源的增稠剂。JECFA 2014 认为一般用量下无安全担忧；部分动物研究关注其对肠道的影响。"),
+                      note: "海藻来源的增稠剂。JECFA 2001 年评估认为无需规定每日允许摄入量（2007 年维持），2014 年评估认为婴儿配方食品中每升不超过 1000 mg 无安全担忧；部分动物研究关注其对肠道的影响。"),
         AdditiveEntry(id: "xanthan", name: "黄原胶", category: .thickener, tier: .permitted,
                       synonyms: ["黄原胶", "汉生胶", "xanthan gum", "xanthan"], codes: ["415"], note: "微生物发酵来源的增稠剂。"),
         AdditiveEntry(id: "guar", name: "瓜尔胶", category: .thickener, tier: .permitted,
@@ -471,7 +474,7 @@ enum AdditiveCatalog {
                       note: "曾用于柑橘味汽水，让香精油均匀悬浮。美国 FDA 2024 年已撤销其食品用途许可，欧盟不许可。"),
         AdditiveEntry(id: "ada", name: "偶氮甲酰胺", category: .bleaching, tier: .note,
                       synonyms: ["偶氮甲酰胺", "偶氮二甲酰胺", "azodicarbonamide", "ada"], codes: ["927a"],
-                      note: "面粉处理剂（漂白、增筋）。美国许可限量使用，欧盟不许可。"),
+                      note: "面粉处理剂（漂白、增筋）。中国自 2025 年 2 月 8 日起不得使用；美国许可限量使用，欧盟不许可。"),
         AdditiveEntry(id: "glycerol", name: "甘油", category: .other, tier: .permitted,
                       synonyms: ["丙三醇", "甘油", "glycerol", "glycerin", "glycerine"], codes: ["422"], note: "保湿剂，也提供少量热量。"),
     ]
@@ -488,10 +491,14 @@ enum AdditiveCatalog {
     // - 苋菜红（FD&C Red No. 2，E123）：美国 1976 年禁用。
     // - 柠檬黄、日落黄、诱惑红、胭脂红等（南安普顿六种）：欧盟 Reg. (EC) 1333/2008 附录 V 要求加注
     //   “may have an adverse effect on activity and attention in children”。柠檬黄在美国须在配料中单独标明（21 CFR 74.705）。
-    //   FDA 2025-04 宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。
+    //   FDA 2025-04-22 宣布推动在 2026 年底前逐步淘汰六种石油基合成色素（绿 3、红 40、黄 5、黄 6、蓝 1、蓝 2；自愿，尚非禁令）。
+    //   橙色 B（Orange B）：FDA 2026-07-23 终裁撤销（2026-09-08 生效）；柑橘红 2 号（Citrus Red No. 2）2026-07-23 仅提议撤销。
+    //   两者都不在本词典中，未收录。
     // - 溴化植物油：FDA 2024-07 终裁撤销许可（2024-08-02 生效，合规期至 2025-08-02）；欧盟未许可。
     // - 溴酸钾：美国 21 CFR 172.730 许可；加州 AB 418（2023）自 2027 年起禁用；欧盟、英国、中国（2005）不许可。
-    // - 偶氮甲酰胺：美国 21 CFR 172.806 许可（≤45 ppm）；欧盟未许可为食品添加剂，且 Directive 2004/1/EC 禁止用作接触食品塑料的发泡剂。
+    // - 偶氮甲酰胺：美国 21 CFR 172.806 许可（≤45 ppm）；欧盟未许可为食品添加剂，且 Directive 2004/1/EC 禁止用作接触食品塑料的发泡剂；
+    //   中国 GB 2760-2024 删除了偶氮甲酰胺（2024-02-08 发布，2025-02-08 实施），自 2025-02-08 起不得使用。
+    // - 溴化植物油：GB 2760 未收录（中国不许可）。
     static let regional: [String: [HealthStandard: RegionalNote]] = [
         "tio2": [
             .china: RegionalNote(tier: .note, note: "白色色素，中国许可在部分食品中限量使用。欧盟因无法排除遗传毒性，2022 年起已禁用。"),
@@ -525,8 +532,14 @@ enum AdditiveCatalog {
             .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（红色 40 号）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
             .eu: RegionalNote(tier: .note, note: "欧盟许可限量使用，但须在包装上加注“可能影响儿童的活动和注意力”（南安普顿研究六种色素之一）。"),
         ],
+        "brilliantblue": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（蓝色 1 号）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
+        ],
+        "indigotine": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（蓝色 2 号）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
+        ],
         "bvo": [
-            .china: RegionalNote(tier: .caution, note: "曾用于柑橘味汽水。美国 FDA 2024 年已撤销批准（动物研究显示对甲状腺有不良影响），欧盟不许可。"),
+            .china: RegionalNote(tier: .caution, note: "曾用于柑橘味汽水。中国未收录（不许可）；美国 FDA 2024 年已撤销批准（动物研究显示对甲状腺有不良影响），欧盟不许可。"),
             .fda: RegionalNote(tier: .caution, note: "FDA 已撤销批准：2024 年 8 月起不再许可用于食品（动物研究显示对甲状腺有不良影响），2025 年 8 月前完成合规。"),
             .eu: RegionalNote(tier: .caution, note: "欧盟不许可用于食品；美国 FDA 2024 年也已撤销批准。"),
         ],
@@ -536,6 +549,7 @@ enum AdditiveCatalog {
             .eu: RegionalNote(tier: .caution, note: "欧盟不许可用于食品；IARC 2B 类。美国联邦仍许可。"),
         ],
         "ada": [
+            .china: RegionalNote(tier: .caution, note: "中国已不许可：自 2025 年 2 月 8 日起不得使用。美国许可限量使用；欧盟不许可。"),
             .fda: RegionalNote(tier: .note, note: "美国 FDA 许可作面粉漂白 / 熟化剂（不超过 45 mg/kg）。欧盟不许可。"),
             .eu: RegionalNote(tier: .caution, note: "欧盟不许可用作食品添加剂，也禁止用于接触食品的塑料发泡。美国许可限量使用。"),
         ],
@@ -618,7 +632,7 @@ enum IngredientFlag: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// 常见过敏原（GB 7718 推荐标示的 8 类，贝类与甲壳类分开列）
+/// 常见过敏原（GB 7718-2025 强制标示的 8 类，贝类与甲壳类分开列）
 enum Allergen: String, CaseIterable, Identifiable, Codable {
     case gluten, milk, egg, peanut, treeNut, soy, sesame, fish, crustacean, mollusc
     var id: String { rawValue }

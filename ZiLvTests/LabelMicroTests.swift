@@ -32,7 +32,7 @@ final class LabelMicroTests: XCTestCase {
         XCTAssertFalse(r.warnings.contains { $0.contains("推算含量") })
     }
 
-    /// 中国标签只印了 NRV%：按 GB 28050 参考值换算，并提示核对
+    /// 中国标签只印了 NRV%：按 GB 28050-2025 参考值换算，并提示核对
     func testChinaNRVOnly() {
         let r = NutritionLabelParser.parse(lines: [
             "营养成分表", "项目 每100克 营养素参考值%",
@@ -43,7 +43,7 @@ final class LabelMicroTests: XCTestCase {
         XCTAssertEqual(r.micros[.iron]!, 3, accuracy: 0.001)          // 20% × 15
         XCTAssertEqual(r.micros[.vitaminC]!, 30, accuracy: 0.001)     // 30% × 100
         XCTAssertEqual(r.micros[.vitaminA]!, 80, accuracy: 0.001)     // 10% × 800
-        XCTAssertEqual(r.micros[.zinc]!, 2.25, accuracy: 0.001)       // 15% × 15
+        XCTAssertEqual(r.micros[.zinc]!, 1.65, accuracy: 0.001)       // 15% × 11（GB 28050-2025）
         XCTAssertEqual(r.microsFromPercent, [.calcium, .iron, .vitaminC, .vitaminA, .zinc])
         XCTAssertTrue(r.warnings.contains { $0.contains("营养素参考值") && $0.contains("钙") })
         // 三大营养素、钠不受影响

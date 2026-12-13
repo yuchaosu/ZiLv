@@ -10,14 +10,16 @@ struct ProductIngredientsSections: View {
 
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
     @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
+    /// 营养评分类别（nil = 自动判断）
+    @State private var nutriCategory: NutriCategory?
 
     var body: some View {
         IngredientsCaptureSection(text: $edit.ingredientsText)
         let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
-        let report = edit.healthReport(standard: std)
+        let report = edit.healthReport(standard: std, nutriCategory: nutriCategory)
         if !report.isEmpty {
             Section {
-                ProductHealthCard(report: report, standard: $healthStdRaw)
+                ProductHealthCard(report: report, standard: $healthStdRaw, nutriCategory: $nutriCategory)
             } header: {
                 Text("成分健康度")
             } footer: {
@@ -157,6 +159,8 @@ struct ProductHealthCard: View {
     let report: ProductHealthReport
     /// 选择器写入的标准（UserDefaults 原值，空 = 跟随饮食分析标准）；nil = 不显示选择器
     var standard: Binding<String>? = nil
+    /// 营养评分类别选择（nil = 自动）；nil 绑定 = 不显示类别选择
+    var nutriCategory: Binding<NutriCategory?>? = nil
     @State private var expanded: Set<String> = []
     @State private var showAdditives = false
 
@@ -179,6 +183,7 @@ struct ProductHealthCard: View {
                 .accessibilityIdentifier("health.standard")
             }
             header
+            if let nutriCategory, report.standard == .eu, report.nutriScore != nil { categoryPicker(nutriCategory) }
             if report.hasIngredients { countChips }
             if !report.lights.isEmpty { lightsRow }
             if !report.reasons.isEmpty {
@@ -210,6 +215,22 @@ struct ProductHealthCard: View {
                 Text(report.hasIngredients ? "配料 \(report.list.topLevelCount) 样 · 添加剂 \(report.additives.count) 种" : "还没有配料表，只按营养成分判断")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    /// 营养评分的食品类别：自动判断不出时提示可以手选
+    private func categoryPicker(_ selection: Binding<NutriCategory?>) -> some View {
+        HStack(spacing: 4) {
+            Text(report.nutriCategorySource == .fallback ? "营养评分类别未识别，按" : "营养评分按")
+                .font(.caption).foregroundStyle(.secondary)
+            Picker("营养评分类别", selection: selection) {
+                Text("自动（\(report.nutriCategorySource == .user ? "选择" : report.nutriCategory.title)）").tag(NutriCategory?.none)
+                ForEach(NutriCategory.allCases) { Text($0.title).tag(Optional($0)) }
+            }
+            .pickerStyle(.menu)
+            .font(.caption)
+            .accessibilityIdentifier("health.nutriCategory")
+            Spacer(minLength: 0)
         }
     }
 
@@ -270,7 +291,9 @@ struct ProductHealthCard: View {
 
     private var lightsNote: String {
         switch report.standard {
-        case .eu: return "交通灯按英国食品标准局\(report.lightsBasis)的阈值"
+        case .eu:
+            let portion = report.lights.contains { $0.byPortion } ? "；大份量每份超过参考摄入量的一定比例也判红" : ""
+            return "交通灯按英国食品标准局\(report.lightsBasis)的阈值\(portion)"
         case .china: return "\(report.lightsBasis)：低按中国营养声称条件，高为达到每日参考量（营养素参考值 / 膳食指南上限）的 20%"
         case .fda: return "\(report.lightsBasis)占每日参考值的百分比：≤5% 低，≥20% 高"
         }
@@ -370,6 +393,7 @@ struct EntryProductHealthSection: View {
     @Query private var foods: [CustomFood]
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
     @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
+    @State private var nutriCategory: NutriCategory?
 
     var body: some View {
         let list = entry.ingredients
@@ -377,9 +401,10 @@ struct EntryProductHealthSection: View {
             let text = i.ingredientsText ?? foods.first { $0.kind == .product && $0.displayName == i.name }?.ingredientsText
             if let text, !text.isEmpty {
                 let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
-                let report = ProductHealth.analyze(ingredients: text, nutrition: Self.nutrition(i), standard: std)
+                let report = ProductHealth.analyze(ingredients: text, nutrition: Self.nutrition(i), standard: std,
+                                                   name: i.name, nutriCategory: nutriCategory)
                 Section {
-                    ProductHealthCard(report: report, standard: $healthStdRaw)
+                    ProductHealthCard(report: report, standard: $healthStdRaw, nutriCategory: $nutriCategory)
                 } header: {
                     Text("成分健康度")
                 } footer: {
@@ -418,6 +443,7 @@ enum ProductHealthDemo {
 
 struct ProductHealthDebugScreen: View {
     @State private var edit = ProductHealthDemo.edit
+    @State private var nutriCategory: NutriCategory?
     @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
     @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
     var body: some View {
@@ -426,7 +452,10 @@ struct ProductHealthDebugScreen: View {
                 Section { LabeledContent("名称", value: "\(edit.brand) \(edit.name)") }
                 // 截图时先看到卡片：成分健康度在前，配料表录入在后
                 let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
-                Section("成分健康度") { ProductHealthCard(report: edit.healthReport(standard: std), standard: $healthStdRaw) }
+                Section("成分健康度") {
+                    ProductHealthCard(report: edit.healthReport(standard: std, nutriCategory: nutriCategory), standard: $healthStdRaw,
+                                      nutriCategory: $nutriCategory)
+                }
                 IngredientsCaptureSection(text: $edit.ingredientsText)
             }
             .navigationTitle("成分健康度（示例）")

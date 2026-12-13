@@ -135,11 +135,11 @@ final class AllMicronutrientsTests: XCTestCase {
 
     func testLabelReferenceTables() {
         let nrv = MicroLabelReference.chinaNRV, dv = MicroLabelReference.fdaDV
-        // GB 28050-2011 附录 A：铬、钼、氯没有 NRV；FDA 2016：氟没有 DV
+        // GB 28050-2025 附录 A：铬、钼、氯没有 NRV；FDA 2016：氟没有 DV
         XCTAssertEqual(Set(nrv.keys), Set(Micro.additional).subtracting([.chromium, .molybdenum, .chloride]))
         XCTAssertEqual(Set(dv.keys), Set(Micro.additional).subtracting([.fluoride]))
-        XCTAssertEqual(nrv[.thiamin], 1.4); XCTAssertEqual(nrv[.phosphorus], 700); XCTAssertEqual(nrv[.selenium], 50)
-        XCTAssertEqual(nrv[.copper], 1.5); XCTAssertEqual(nrv[.manganese], 3); XCTAssertEqual(nrv[.choline], 450)
+        XCTAssertEqual(nrv[.thiamin], 1.4); XCTAssertEqual(nrv[.phosphorus], 700); XCTAssertEqual(nrv[.selenium], 60)
+        XCTAssertEqual(nrv[.copper], 0.8); XCTAssertEqual(nrv[.manganese], 3); XCTAssertEqual(nrv[.choline], 500)
         XCTAssertEqual(dv[.thiamin], 1.2); XCTAssertEqual(dv[.phosphorus], 1250); XCTAssertEqual(dv[.chromium], 35)
         XCTAssertEqual(dv[.chloride], 2300); XCTAssertEqual(dv[.copper], 0.9); XCTAssertEqual(dv[.vitaminK], 120)
     }
@@ -154,7 +154,7 @@ final class AllMicronutrientsTests: XCTestCase {
         XCTAssertEqual(r.micros[.riboflavin]!, 0.35, accuracy: 1e-9)   // 25% × 1.4 mg
         XCTAssertEqual(r.micros[.niacin]!, 1.4, accuracy: 1e-9)        // 10% × 14 mg
         XCTAssertEqual(r.micros[.phosphorus]!, 140, accuracy: 1e-9)    // 20% × 700 mg
-        XCTAssertEqual(r.micros[.selenium]!, 5, accuracy: 1e-9)        // 10% × 50 μg
+        XCTAssertEqual(r.micros[.selenium]!, 6, accuracy: 1e-9)        // 10% × 60 μg（GB 28050-2025）
         XCTAssertEqual(r.micros[.manganese]!, 0.9, accuracy: 1e-9)     // 30% × 3 mg
         XCTAssertTrue(r.microsFromPercent.isSuperset(of: [.thiamin, .phosphorus, .selenium]))
         XCTAssertEqual(r.sodiumMg, 200)

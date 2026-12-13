@@ -433,7 +433,7 @@ struct NutritionStandardsInfoView: View {
     var body: some View {
         List {
             Section {
-                Text("中国：GB 28050《预包装食品营养标签通则》（营养标签、营养素参考值 NRV、营养声称条件）、《中国居民膳食指南（2022）》、《中国居民膳食营养素参考摄入量（2023 版）》。")
+                Text("中国：\(ChinaNRV.fullName)（营养标签、营养素参考值 NRV、营养声称条件）、《中国居民膳食指南（2022）》、《中国居民膳食营养素参考摄入量（2023 版）》。")
                 Text("美国：美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）营养成分表每日参考值（Daily Value，%DV）与营养声称规定；美国膳食指南（Dietary Guidelines for Americans）与膳食营养素参考摄入量（Dietary Reference Intakes, DRI）。")
             } header: {
                 Text("饮食分析标准")
@@ -461,7 +461,7 @@ struct NutritionStandardsInfoView: View {
 
     static func additiveSource(_ s: HealthStandard) -> String {
         switch s {
-        case .china: return "添加剂：GB 2760《食品添加剂使用标准》；过敏原：GB 7718《预包装食品标签通则》推荐标示的类别。"
+        case .china: return "添加剂：GB 2760-2024《食品添加剂使用标准》；过敏原：GB 7718-2025《预包装食品标签通则》强制标示的 8 类致敏物质。"
         case .fda: return "添加剂：美国食品药品监督管理局（FDA）批准的食品添加剂、色素添加剂与公认安全物质（GRAS）；过敏原：美国规定的 9 类主要食物过敏原（含芝麻）。"
         case .eu: return "添加剂：欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）的 E 编号许可清单；过敏原：欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）附录 II 的 14 类过敏原。"
         }

@@ -71,16 +71,8 @@ struct LabelReading: Equatable {
 
 /// 标签上的百分比（中国 NRV% / 美国 %DV）对应的参考值，单位同 Micro.unit
 enum MicroLabelReference {
-    /// GB 28050-2011《预包装食品营养标签通则》附录 A 表 A.1 营养素参考值（NRV）。
-    /// 维生素 A 按 μg RE、维生素 E 按 mg α-TE、烟酸按 mg、叶酸按 μg DFE。铬、钼、氯没有 NRV。
-    /// 核对：JETRO 译本表 A.1；与 GB 28050-2025 变更清单（澎湃解读）对得上。
-    /// GB 28050-2025 于 2027-03-16 实施，届时改：维生素 D 10 μg、生物素 40 μg、胆碱 500 mg、锌 11 mg、碘 120 μg、硒 60 μg、铜 0.8 mg。
-    static let chinaNRV: [Micro: Double] = [
-        .vitaminA: 800, .vitaminD: 5, .vitaminE: 14, .vitaminK: 80, .thiamin: 1.4, .riboflavin: 1.4, .vitaminB6: 1.4,
-        .vitaminB12: 2.4, .vitaminC: 100, .niacin: 14, .folate: 400, .pantothenicAcid: 5, .biotin: 30, .choline: 450,
-        .calcium: 800, .phosphorus: 700, .potassium: 2000, .magnesium: 300, .iron: 15, .zinc: 15,
-        .iodine: 150, .selenium: 50, .copper: 1.5, .fluoride: 1, .manganese: 3,
-    ]
+    /// GB 28050-2025 附录 A 表 A.1 营养素参考值（NRV），见 ChinaNRV
+    static var chinaNRV: [Micro: Double] { ChinaNRV.micro }
     /// FDA 2016 新规（21 CFR 101.9(c)(8)(iv)）成人及 4 岁以上儿童每日参考值（DV）。氟没有 DV。
     /// 核对：FDA「Daily Value on the New Nutrition and Supplement Facts Labels」页与 21 CFR 101.9（Cornell LII）。
     static let fdaDV: [Micro: Double] = [
