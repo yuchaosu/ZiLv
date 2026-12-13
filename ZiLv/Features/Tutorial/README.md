@@ -84,6 +84,7 @@
      | AI 功能 | `.open("aiSettings")` | provider | |
      | 饮食模式 | `.open("dietMode")` | list | |
      | 动作组 | `.open("groupList")` | new | |
+     | 滚动计划 | `.open("rollingPlanPage")` | preview | |
      | 快速上手、小组件与表盘 | 无（只在列表里） | | |
    - `prepare`（可选）：从提示开始时先发给当前页面的请求，用于把真实页面换成示例数据（如 `"myFoods.useDemo"`、`"recipe.useDemo"`），页面上用 `.onTourRequest` 响应。
    - `startingAt`：用户已经在这一页了，从哪一步开始（跳过「点＋」「点「户外」」这些走到这里的步骤）；省略 = 第一步。这一步之前的步骤只在从使用指南列表开始时出现。

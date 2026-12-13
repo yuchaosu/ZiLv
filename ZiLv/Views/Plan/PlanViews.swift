@@ -101,7 +101,15 @@ struct PlanOverview: View {
     @Bindable var profile: UserProfile
     @State private var editInfo = false
     @State private var editDay: PlanDay?
-    @State private var joining = false
+    /// 接入进度 / 调整过去的日子：同一个弹出页状态（两个 .sheet(isPresented:) 先后打开时第二个打不开）
+    @State private var progressSheet: ProgressSheet?
+    private enum ProgressSheet: Identifiable { case join, past; var id: Self { self } }
+    private var joining: Binding<Bool> {
+        Binding(get: { progressSheet == .join }, set: { progressSheet = $0 ? .join : nil })
+    }
+    private var editPast: Binding<Bool> {
+        Binding(get: { progressSheet == .past }, set: { progressSheet = $0 ? .past : nil })
+    }
     @Environment(\.modelContext) private var context
 
     var body: some View {
@@ -112,8 +120,9 @@ struct PlanOverview: View {
             if !plan.isActive {
                 Section {
                     Button {
+                        guard !TutorialCenter.isActive else { return }
                         PlanLibrary.activate(plan, in: context)
-                        if plan.isRolling, !plan.cycleDays.isEmpty { joining = true }
+                        if plan.isRolling, !plan.cycleDays.isEmpty { progressSheet = .join }
                     } label: {
                         Label("设为使用中", systemImage: "checkmark.circle.fill")
                             .font(.headline).frame(maxWidth: .infinity)
@@ -143,7 +152,7 @@ struct PlanOverview: View {
                 ForEach(CoachAdvice.lines(for: .plan)) { CoachLineView(line: $0, font: .footnote) }
             }
             if plan.isRolling {
-                RollingPlanSections(plan: plan, profile: profile, editDay: $editDay)
+                RollingPlanSections(plan: plan, profile: profile, editDay: $editDay, editPast: editPast, joining: joining)
             } else {
             Section("本周") {
                 ForEach(plan.days.sorted { $0.weekdayIndex < $1.weekdayIndex }) { day in
@@ -194,11 +203,28 @@ struct PlanOverview: View {
                 proxy.scrollAfterAppend(to: added, anchor: .center)
             }
         }
+        .onTourRequest("plan.scroll.preview") { tourScroll(proxy, "plan.preview", .top) }
+        .onTourRequest("plan.scroll.cycle") { tourScroll(proxy, "plan.addDay", .bottom) }
+        .onTourRequest("plan.scroll.addOns") { tourScroll(proxy, "plan.addOns", .center) }
+        .onTourRequest("plan.scroll.travel") { tourScroll(proxy, "plan.travel", .center) }
+        .onTourRequest("plan.scroll.settings") { tourScroll(proxy, "plan.settings", .center) }
         }
         .keyboardDoneButton()
         .sheet(isPresented: $editInfo) { PlanInfoEditView(plan: plan) }
-        .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
+        .sheet(item: $progressSheet) { s in
+            switch s {
+            case .join: JoinProgressView(plan: plan)
+            case .past: PastDaysEditorView(plan: plan)
+            }
+        }
         .sheet(item: $editDay) { d in PlanDayEditView(plan: plan, profile: profile, draft: d) }
+        // 滚动计划的计划页：第一次打开时提示「滚动计划」一章
+        .tourScreen(plan.isRolling ? "rollingPlanPage" : "weeklyPlanPage")
+    }
+
+    /// 引导滚到某一行：等弹出页收起动画结束再滚（收起时滚动列表会让页面卡住）
+    private func tourScroll(_ proxy: ScrollViewProxy, _ id: String, _ anchor: UnitPoint) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(id, anchor: anchor) }
     }
 }
 

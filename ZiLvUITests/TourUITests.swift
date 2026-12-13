@@ -774,4 +774,128 @@ final class TourUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
         shot("chapters-toggle")
     }
+
+    // MARK: c6
+
+    /// 滚动计划：示例计划只在内存里；删除 / 设为使用中 / 保存 / 创建都被拦下，走完计划列表仍是空的
+    func testRollingPlanChapter() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "rollingPlan", "-startTab", "3"])
+        let before = counts
+        // 示例计划页每步都会重算排程，模拟器上可能要等几秒
+        func wait(_ t: String, line: UInt = #line) {
+            XCTAssertTrue(app.staticTexts[t].waitForExistence(timeout: 20), "没出现：\(t)", line: line)
+        }
+        func nx(_ line: UInt = #line) {
+            let b = app.buttons["tour-next"]
+            XCTAssertTrue(b.waitForExistence(timeout: 20), "没有「下一步」", line: line)
+            if b.exists { b.tap() }
+        }
+        /// 刚关掉弹出页时辅助功能可能还当它挡着（不可点）：按位置点在文字上（亮洞只包住文字）
+        func tapAt(_ label: String) {
+            let e = app.buttons[label].firstMatch
+            XCTAssertTrue(e.waitForExistence(timeout: 10), "找不到「\(label)」")
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: e.frame.minX + 40, dy: e.frame.midY)).tap()
+        }
+        func nextIfShown(_ s: String) { if app.staticTexts[s].waitForExistence(timeout: 3) { nx() } }
+
+        wait("点「计划」")
+        app.segmentedControls.buttons["计划"].tap()
+        wait("点＋新建计划")
+        app.buttons["新建计划"].firstMatch.tap()
+        wait("先选一个模板")
+        app.staticTexts["上下肢"].tap()
+        nx()
+        wait("这里创建计划")
+        app.buttons["创建"].tap()
+        wait("这里创建计划")
+        nx()
+        wait("点「取消」退出")
+        tapTopmost("取消")
+
+        wait("「使用中」的计划")
+        shot("plans-active")
+        nx()
+        wait("左滑删除，右滑设为使用中")
+        app.staticTexts["示例全身计划"].swipeRight()
+        if app.buttons["设为使用中"].waitForExistence(timeout: 3) { app.buttons["设为使用中"].tap() }
+        nx()
+        wait("点开示例计划")
+        app.staticTexts["示例滚动计划"].tap()
+
+        wait("本周预览：每天练什么")
+        nx()
+        wait("循环按顺序往下练")
+        nx()
+        nextIfShown("✓ = 本轮已练")
+        wait("右滑「从这天继续」")
+        nx()
+        wait("点「调整过去的日子」")
+        tapTopmost("调整过去的日子")
+        if app.staticTexts["点这里标成「休息」"].waitForExistence(timeout: 5) { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '周三 · '")).firstMatch.tap() }
+        wait("看「调整后」的安排")
+        shot("past-effect")
+        nx()
+        wait("这里保存")
+        tapTopmost("保存")
+        wait("这里保存")
+        nx()
+        wait("点「取消」退出")
+        tapTopmost("取消")
+
+        wait("点「调整进度」")
+        tapAt("调整进度")
+        wait("下一次练哪天")
+        nx()
+        nextIfShown("本周哪天休息过")
+        wait("看「接上之后」")
+        nx()
+        wait("点「完成」保存")
+        nx()
+        wait("点「跳过」退出")
+        tapTopmost("跳过")
+
+        wait("附加项目：有氧等")
+        nx()
+        wait("出差点这里添加")
+        // 保存被拦下：点了还在这一步
+        tapAt("添加出差")
+        wait("出差点这里添加")
+        nx()
+        wait("点「安排」")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '安排：'")).allElementsBoundByIndex.filter(\.isHittable).last?.tap()
+        wait("安排方式")
+        nx()
+        nextIfShown("每周休息几天")
+        wait("减量周：练量约 60%")
+        nx()
+        wait("点这里返回")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        wait("点「首页」")
+        app.tabBars.buttons["首页"].tap()
+        wait("首页显示今日训练")
+        nx()
+        wait("今天休息：占本周预算")
+        shot("today-rest")
+        app.buttons["今天休息"].firstMatch.tap()
+        wait("跳过：这天划掉不练")
+        nx()
+        wait("换成…：先练别的日子")
+        nx()
+        wait("只做有氧：循环顺延")
+        nx()
+        wait("这里也能调整过去")
+        tapTopmost("调整过去的日子")
+        wait("点「取消」退出")
+        tapTopmost("取消")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+
+        // 示例计划没有留下：计划列表里没有示例计划
+        app.tabBars.buttons["训练"].tap()
+        XCTAssertTrue(app.staticTexts["动作组"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["示例滚动计划"].exists)
+        XCTAssertFalse(app.staticTexts["示例全身计划"].exists)
+    }
 }

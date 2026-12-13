@@ -19,6 +19,7 @@ struct RollingTodayCard: View {
         let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
         let cycle = plan.cycleDays
         let today = r.today
+        ScrollViewReader { proxy in
         VStack(spacing: 12) {
             Card {
                 header(r)
@@ -36,7 +37,10 @@ struct RollingTodayCard: View {
                     Label("调整过去的日子", systemImage: "calendar.badge.clock").font(.caption)
                 }
                 .buttonStyle(.borderless)
+                .tourAnchor("todayPlan.editPast")
             }
+            .id("todayPlan.card")
+            .tourAnchor("todayPlan.card")
             if showsPreview {
                 Card {
                     Text("本周预览").font(.headline)
@@ -45,6 +49,8 @@ struct RollingTodayCard: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
+        }
+        .onTourRequest("today.scroll.plan") { proxy.scrollTo("todayPlan.card", anchor: .center) }
         }
         .navigationDestination(item: $swapDay) { d in
             PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
@@ -187,10 +193,10 @@ struct RollingTodayCard: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 Group {
                     if today.status != .rest(.planned) {
-                        chip("今天休息", "bed.double") { act { plan.logEvent(.rest) } }
+                        chip("今天休息", "bed.double", anchor: "todayPlan.rest") { act { plan.logEvent(.rest) } }
                     }
                     if today.status == .train, let id = today.dayID {
-                        chip("跳过这一天", "forward.end") { act { plan.logEvent(.skipped, dayID: id) } }
+                        chip("跳过这一天", "forward.end", anchor: "todayPlan.skip") { act { plan.logEvent(.skipped, dayID: id) } }
                     }
                     Menu {
                         ForEach(cycle) { d in
@@ -199,7 +205,8 @@ struct RollingTodayCard: View {
                     } label: {
                         chipLabel(today.status == .rest(.planned) ? "今天也练…" : "换成…", "arrow.triangle.swap")
                     }
-                    chip("今天只做有氧", "figure.run") { quick = .cardioOnly }
+                    .tourAnchor("todayPlan.swap")
+                    chip("今天只做有氧", "figure.run", anchor: "todayPlan.cardio") { quick = .cardioOnly }
                 }
             }
             if markedToday { undo }
@@ -223,8 +230,8 @@ struct RollingTodayCard: View {
         }
     }
 
-    private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { chipLabel(title, icon) }.buttonStyle(.plain)
+    private func chip(_ title: String, _ icon: String, anchor: TourAnchor? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chipLabel(title, icon) }.buttonStyle(.plain).tourAnchor(anchor)
     }
 
     private func chipLabel(_ title: String, _ icon: String) -> some View {
@@ -238,6 +245,7 @@ struct RollingTodayCard: View {
     }
 
     private func act(_ f: () -> Void) {
+        guard !TutorialCenter.isActive else { return }
         f()
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
@@ -245,6 +253,7 @@ struct RollingTodayCard: View {
 
     /// 结束出差：今天在某段出差里时，把它截到昨天；今天才开始的那段直接删除
     private func endTravelToday() {
+        guard !TutorialCenter.isActive else { return }
         let cal = Calendar.mondayFirst
         let today = cal.startOfDay(for: .now)
         var st = plan.rollingSettings
@@ -391,7 +400,7 @@ struct QuickWorkoutSheet: View {
     }
 
     private func save() {
-        guard let m = minutes, m > 0, let i = intensity else { return }
+        guard !TutorialCenter.isActive, let m = minutes, m > 0, let i = intensity else { return }
         UserDefaults.standard.set(["minutes": m, "intensity": i.rawValue], forKey: Self.key(type))
         let met = type.met(i)
         let kcal = CalorieCalculator.exerciseCalories(met: met, minutes: Double(m), body: profile.body)
@@ -416,8 +425,9 @@ struct RollingPlanSections: View {
     @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
     @Environment(\.modelContext) private var context
     @Binding var editDay: PlanDay?
-    @State private var editPast = false
-    @State private var joining = false
+    /// 弹出页挂在计划页上（不挂在列表行上：行刷新时会被关掉）
+    @Binding var editPast: Bool
+    @Binding var joining: Bool
 
     var body: some View {
         let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
@@ -425,10 +435,12 @@ struct RollingPlanSections: View {
         let pending = Set(r.queue)
         Section {
             WeekPreviewRows(plan: plan, days: r.projection)
+                .id("plan.preview")
+                .tourAnchor("plan.preview")
             Button { editPast = true } label: { Label("调整过去的日子", systemImage: "calendar.badge.clock") }
-                .sheet(isPresented: $editPast) { PastDaysEditorView(plan: plan) }
+                .tourAnchor("plan.editPast")
             Button { joining = true } label: { Label("调整进度", systemImage: "arrow.triangle.branch") }
-                .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
+                .tourAnchor("plan.join")
         } header: {
             Text("本周预览")
         } footer: {
@@ -461,6 +473,9 @@ struct RollingPlanSections: View {
                         }
                     }
                 }
+                .tourAnchor(day.id == r.nextDayID ? "plan.next" : nil)
+                .tourAnchor(day.id == cycle.first(where: { !pending.contains($0.id) })?.id ? "plan.done" : nil)
+                .tourAnchor(day.id == cycle.last(where: { $0.id != r.nextDayID })?.id ? "plan.continue" : nil)
                 .swipeActions(edge: .trailing) {
                     Button("编辑") { editDay = day }.tint(Color.brand)
                     Button("删除", role: .destructive) { remove(day) }
@@ -479,12 +494,14 @@ struct RollingPlanSections: View {
                 }
             }
             .onMove { from, to in
+                guard !TutorialCenter.isActive else { return }
                 var list = cycle
                 list.move(fromOffsets: from, toOffset: to)
                 plan.days = RollingPlanner.renumber(list)
                 save()
             }
             Button { addDay() } label: { Label("添加训练日", systemImage: "plus.circle.fill") }
+                .id("plan.addDay")
         } header: {
             HStack {
                 Text("循环（\(cycle.count) 天）")
@@ -507,6 +524,8 @@ struct RollingPlanSections: View {
                     Text(settingsSummary).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .id("plan.settings")
+            .tourAnchor("plan.settings")
         }
     }
 
@@ -530,11 +549,13 @@ struct RollingPlanSections: View {
 
     /// 从这天继续：只改循环位置，不虚构训练
     private func continueFrom(_ day: PlanDay) {
+        guard !TutorialCenter.isActive else { return }
         plan.continueFrom(dayID: day.id)
         save()
     }
 
     private func remove(_ day: PlanDay) {
+        guard !TutorialCenter.isActive else { return }
         plan.days = RollingPlanner.renumber(plan.cycleDays.filter { $0.id != day.id })
         save()
     }
@@ -555,9 +576,11 @@ struct RollingSettingsView: View {
     @State private var joining = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
                 Picker("安排方式", selection: Binding(get: { s.mode }, set: { m in
+                    guard !TutorialCenter.isActive else { return }
                     let wasWeekday = s.mode == .weekday
                     RollingPlanner.convert(plan, to: m)
                     s = plan.rollingSettings
@@ -567,6 +590,7 @@ struct RollingSettingsView: View {
                 })) {
                     ForEach(SchedulingMode.allCases) { Text($0.title).tag($0) }
                 }
+                .tourAnchor("settings.mode")
             } footer: { Text(s.mode.detail) }
 
             if s.mode == .rolling {
@@ -576,6 +600,7 @@ struct RollingSettingsView: View {
                         s.restWeekdays = RollingSettings.defaultRestWeekdays(n)
                     }), in: 0...3)
                     weekdayToggles(selection: $s.restWeekdays, limit: s.restBudget)
+                        .tourAnchor("settings.rest")
                 } header: { Text("休息") } footer: {
                     Text("默认休息日可改。哪天点了「今天休息」或没练也没标记，都会占用本周预算，默认休息日就变成训练日；预算用完还没练则顺延。")
                 }
@@ -592,14 +617,19 @@ struct RollingSettingsView: View {
                         Text("关").tag(0)
                         ForEach(4...6, id: \.self) { Text("每 \($0) 周一次").tag($0) }
                     }
+                    .id("settings.deload")
+                    .tourAnchor("settings.deload")
                 } footer: { Text("减量周训练量约 60%，帮助恢复。") }
             }
+        }
+        .onTourRequest("settings.scroll.deload") { proxy.scrollTo("settings.deload", anchor: .center) }
         }
         .navigationTitle("安排")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if !loaded { s = plan.rollingSettings; loaded = true } }
         .onChange(of: s) { save() }
         .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
+        .tourScreen("planSettings")
     }
 
     private func weekdayToggles(selection: Binding<[Int]>, limit: Int) -> some View {
@@ -651,7 +681,7 @@ struct RollingSettingsView: View {
     }
 
     private func save() {
-        guard loaded else { return }
+        guard loaded, !TutorialCenter.isActive else { return }
         if s.mode == plan.rollingSettings.mode { plan.rollingSettings = s }
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
@@ -695,6 +725,8 @@ struct PlanAddOnItemsSection: View {
                     Text(PlanHints.text(.addOn(rule.wrappedValue.kind, low: rule.wrappedValue.placement == .restDayLow)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .id(kp == on.first ? "plan.addOns" : "addOn.\(kp.hashValue)")
+                .tourAnchor(kp == on.first ? "plan.addOns" : nil)
             }
         } header: {
             Text("附加项目")
@@ -740,6 +772,8 @@ struct PlanTravelSection: View {
                 let start = Calendar.current.startOfDay(for: .now)
                 travel.wrappedValue.append(TravelRange(start: start, end: start.adding(days: 2)))
             } label: { Label("添加出差", systemImage: "airplane") }
+            .id("plan.travel")
+            .tourAnchor("plan.travel")
         } header: { Text("出差") } footer: {
             Text("出差期间循环暂停、不占休息预算，首页显示「出差中」；可以记录出差训练，练了循环里的日子照常推进。点垃圾桶或左滑删除，删除后那几天按正常安排重新计算。")
         }
@@ -750,6 +784,7 @@ extension WorkoutPlan {
     /// 改滚动计划设置的一部分并保存、同步手表（在最新的设置上改，不覆盖别处的修改）
     @MainActor
     func updateRollingSettings(context: ModelContext, _ change: (inout RollingSettings) -> Void) {
+        guard !TutorialCenter.isActive else { return }
         var cur = rollingSettings
         change(&cur)
         guard cur != rollingSettings else { return }

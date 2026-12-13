@@ -40,6 +40,8 @@ extension TourChapter {
         // MARK: groups
         exerciseGroups,
         // MARK: end groups
+        // MARK: c6
+        rollingPlan,
     ]
 
     static func all(_ c: Context) -> [TourChapter] { registry.compactMap { $0(c) } }

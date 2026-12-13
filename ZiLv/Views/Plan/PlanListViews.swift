@@ -19,11 +19,18 @@ struct PlanView: View {
     @State private var deleting: WorkoutPlan?
     @State private var renaming: WorkoutPlan?
     @State private var renameText = ""
+    /// 引导开始时＋才出现（示例计划），重建一次让引导找到它的位置
+    @State private var newMenuID = 0
+    /// 引导打开的示例计划页（示例计划不在数据库里，不放进 path）
+    @State private var demoOpen = false
+
+    /// 引导讲滚动计划时只显示示例计划（不在数据库里）
+    private var shown: [WorkoutPlan] { TourDemo.touringRollingPlans ? TourDemo.rollingPlans : plans }
 
     var body: some View {
         NavigationStack(path: $path) {
             Group {
-                if plans.isEmpty {
+                if shown.isEmpty {
                     ContentUnavailableView {
                         Label("还没有训练计划", systemImage: "calendar.badge.plus")
                     } description: {
@@ -48,14 +55,16 @@ struct PlanView: View {
                     .navigationBarTitleDisplayMode(.inline)
             }
             .toolbar {
-                if !plans.isEmpty {
+                if !shown.isEmpty {
                     Menu {
                         Button { showSetup = true } label: { Label("按目标自动生成", systemImage: "wand.and.stars") }
                         Button { showCustom = true } label: { Label("自定义", systemImage: "square.and.pencil") }
                     } label: {
-                        Label("新建计划", systemImage: "plus")
+                        Image(systemName: "plus")
                     }
                     .accessibilityLabel("新建计划")
+                    .tourAnchor("plans.new")
+                    .id(newMenuID)
                 }
             }
             .sheet(isPresented: $showSetup, onDismiss: showJoinIfNeeded) {
@@ -67,6 +76,20 @@ struct PlanView: View {
                 }
             }
             .sheet(item: $joinPlan) { p in JoinProgressView(plan: p) }
+            .onTourRequest("plans.openCustom") { showCustom = true }
+            .task(id: TourDemo.touringRollingPlans) {
+                // 示例计划出现时＋才出现：等它放进导航栏后重建一次，让引导找到它
+                try? await Task.sleep(for: .milliseconds(500))
+                newMenuID += 1
+            }
+            .onTourRequest("plans.openDemo") { demoOpen = true }
+            .navigationDestination(isPresented: $demoOpen) {
+                PlanOverview(plan: TourDemo.rollingPlan, profile: profile)
+                    .navigationTitle(TourDemo.rollingPlan.title)
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            // 引导结束：退出示例计划页
+            .onChange(of: TourDemo.touringRollingPlans) { _, on in if !on { demoOpen = false } }
             .confirmationDialog(deleteTitle, isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible, presenting: deleting) { p in
                 if p.isActive {
@@ -95,15 +118,16 @@ struct PlanView: View {
     private var list: some View {
         List {
             Section {
-                ForEach(plans) { p in
+                ForEach(shown) { p in
                     NavigationLink(value: p) { PlanListRow(plan: p) }
+                        .tourAnchor(TourDemo.listAnchor(p))
                         .swipeActions(edge: .trailing) {
-                            Button("删除", role: .destructive) { deleting = p }
-                            Button("复制") { PlanLibrary.duplicate(p, in: context) }.tint(.gray)
+                            Button("删除", role: .destructive) { guard !TutorialCenter.isActive else { return }; deleting = p }
+                            Button("复制") { guard !TutorialCenter.isActive else { return }; PlanLibrary.duplicate(p, in: context) }.tint(.gray)
                         }
                         .swipeActions(edge: .leading) {
                             if !p.isActive {
-                                Button("设为使用中") { PlanLibrary.activate(p, in: context) }.tint(Color.brand)
+                                Button("设为使用中") { guard !TutorialCenter.isActive else { return }; PlanLibrary.activate(p, in: context) }.tint(Color.brand)
                             }
                         }
                         .contextMenu {
@@ -131,6 +155,7 @@ struct PlanView: View {
     private var deleteTitle: String { "删除「\(deleting?.title ?? "")」？" }
 
     private func created(_ plan: WorkoutPlan, activate: Bool) {
+        guard !TutorialCenter.isActive else { return }
         PlanLibrary.add(plan, activate: activate, in: context)
         path = [plan]
         if activate, plan.isRolling, !plan.cycleDays.isEmpty { pendingJoin = plan }
@@ -142,6 +167,7 @@ struct PlanView: View {
     }
 
     private func delete(_ p: WorkoutPlan, replacement: WorkoutPlan?) {
+        guard !TutorialCenter.isActive else { return }
         path.removeAll { $0 === p }
         PlanLibrary.delete(p, replacement: replacement, in: context)
         deleting = nil
@@ -160,6 +186,7 @@ struct PlanListRow: View {
                 if plan.isActive {
                     Text("使用中").font(.caption2.weight(.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 2).background(Color.brand, in: Capsule())
+                        .tourAnchor(TourDemo.isDemo(plan) ? "plans.active" : nil)
                 }
             }
             Text([s.mode == .weekday ? "按星期" : s.mode == .rolling ? "滚动" : "固定训练日",
@@ -203,6 +230,7 @@ struct CustomPlanEditorView: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                    .tourAnchor("custom.template")
                 } header: { Text("从模板开始") } footer: { Text("动作按「我的」里的经验和器械生成，创建后每天的动作都能改。") }
                 Section {
                     ForEach($days) { $d in
@@ -260,9 +288,9 @@ struct CustomPlanEditorView: View {
             .navigationTitle("自定义计划")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("custom.cancel") }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("创建") { create() }.bold().disabled(days.isEmpty)
+                    Button("创建") { create() }.bold().disabled(days.isEmpty).tourAnchor("custom.create")
                 }
             }
             .onAppear {
@@ -279,9 +307,11 @@ struct CustomPlanEditorView: View {
                 }
             }
         }
+        .tourScreen("customPlan")
     }
 
     private func create() {
+        guard !TutorialCenter.isActive else { return }
         let plan = Self.makePlan(title: title, days: days, settings: s, goal: profile.goal)
         onCreate(plan, activate || mustActivate)
         dismiss()

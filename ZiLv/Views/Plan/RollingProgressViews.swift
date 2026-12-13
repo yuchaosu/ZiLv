@@ -102,6 +102,7 @@ struct PastDaysEditorView: View {
         let cal = Calendar.mondayFirst
         let thisWeek = RollingEdits.weekStart(.now)
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Toggle("也调整上周", isOn: $includeLastWeek)
@@ -118,6 +119,7 @@ struct PastDaysEditorView: View {
                                            workouts: ProgressDraft.workouts(on: d, records: records, sessions: sessions),
                                            hint: ProgressDraft.hint(r.history.first { cal.isDate($0.date, inSameDayAs: d) }, plan: plan),
                                            showsCardioToggle: plan.rollingSettings.cardio.isOn)
+                                .tourAnchor(current && Weekday.index(of: d) == TourDemo.rollingMarkWeekday() ? "past.mark" : nil)
                             }
                         }
                     }
@@ -125,21 +127,34 @@ struct PastDaysEditorView: View {
                 Section {
                     LabeledContent("今天", value: RollingPlanner.label(r.today, plan: plan))
                     WeekPreviewRows(plan: plan, days: Array(r.projection.dropFirst().prefix(6)))
+                        .id("past.preview")
+                        .tourAnchor("past.preview")
                 } header: { Text("调整后") } footer: {
                     Text(plan.rollingSettings.mode == .fixedDays
                          ? "固定训练日模式不按休息预算。"
                          : "本周休息：已用 \(r.restUsedThisWeek) / \(r.restBudget) 天")
                 }
             }
+            .onTourRequest("past.demoRest") {
+                if let d = days.first(where: { $0 >= thisWeek && Weekday.index(of: $0) == TourDemo.rollingMarkWeekday() }) {
+                    marks[d] = PastDayMark(state: .rest)
+                }
+                // 下一步看「调整后」：顺带滚过去（紧跟 .tap 的步骤不能再发请求）
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    proxy.scrollTo("past.preview", anchor: .bottom)
+                }
+            }
+            }
             .navigationTitle("调整过去的日子")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.bold() }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("past.cancel") }
+                ToolbarItem(placement: .confirmationAction) { Button("保存") { save() }.bold().tourAnchor("past.save") }
             }
             .onAppear { load() }
             .onChange(of: includeLastWeek) { load() }
         }
+        .tourScreen("pastDays")
     }
 
     private func binding(_ d: Date) -> Binding<PastDayMark> {
@@ -152,6 +167,7 @@ struct PastDaysEditorView: View {
     }
 
     private func save() {
+        guard !TutorialCenter.isActive else { return }
         plan.cycleEvents = RollingEdits.applying(marks, to: plan.cycleEvents)
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
@@ -184,6 +200,7 @@ struct JoinProgressView: View {
         let cal = Calendar.mondayFirst
         let settings = plan.rollingSettings
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     Text("告诉紫律你现在练到哪了，计划从这里接上，不用从第 1 天重新开始。都可以跳过，之后在计划页「调整进度」里改。")
@@ -197,6 +214,7 @@ struct JoinProgressView: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                    .tourAnchor("join.next")
                 }
                 if settings.mode == .rolling {
                     Section {
@@ -204,6 +222,8 @@ struct JoinProgressView: View {
                             Text("今天是周一，本周还没开始。").font(.subheadline).foregroundStyle(.secondary)
                         } else {
                             restChips
+                                .id("join.rest")
+                                .tourAnchor("join.rest")
                         }
                     } header: { Text("本周已经休息过吗？哪天？") } footer: {
                         Text("每周休 \(settings.restBudget) 天。本周已经休过的话，默认休息日（\(settings.restWeekdays.sorted().map { Weekday.names[$0] }.joined(separator: "、")))就改为训练日。")
@@ -229,23 +249,29 @@ struct JoinProgressView: View {
                 }
                 Section {
                     WeekPreviewRows(plan: plan, days: r.projection)
+                        .id("join.preview")
+                        .tourAnchor("join.preview")
                 } header: { Text("接上之后") } footer: {
                     if settings.mode == .rolling {
                         Text("本周休息：已用 \(r.restUsedThisWeek) / \(r.restBudget) 天")
                     }
                 }
             }
+            .onTourRequest("join.scroll.rest") { proxy.scrollTo("join.rest", anchor: .center) }
+            .onTourRequest("join.scroll.preview") { proxy.scrollTo("join.preview", anchor: .bottom) }
+            }
             .navigationTitle("接入现在的进度")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("跳过") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { save() }.bold() }
+                ToolbarItem(placement: .cancellationAction) { Button("跳过") { dismiss() }.tourAnchor("join.skip") }
+                ToolbarItem(placement: .confirmationAction) { Button("完成") { save() }.bold().tourAnchor("join.save") }
             }
             .onAppear {
                 for d in days where marks[d] == nil { marks[d] = RollingEdits.mark(on: d, events: plan.cycleEvents) }
                 nextDay = plan.cycleEvents.last { $0.kind == .anchor && Calendar.current.isDateInToday($0.date) }?.dayID
             }
         }
+        .tourScreen("joinProgress")
     }
 
     private var restChips: some View {
@@ -312,6 +338,7 @@ struct JoinProgressView: View {
     }
 
     private func save() {
+        guard !TutorialCenter.isActive else { return }
         plan.cycleEvents = draftEvents()
         try? context.save()
         WatchSync.shared.pushPlan(context: context)

@@ -395,6 +395,7 @@ struct TrainingSegmentPicker: View {
         }
         .pickerStyle(.segmented)
         .tourAnchor("training.segment")
+        .onTourRequest("training.showPlans") { segment = 1 }
         .padding(.horizontal)
         .padding(.bottom, 6)
     }

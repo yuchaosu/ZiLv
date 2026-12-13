@@ -147,7 +147,7 @@ struct TodayView: View {
                         .id("today.cycle")
                     }
 
-                    if let plan = plans.first, plan.isRolling {
+                    if let plan = TourDemo.touringRollingPlans ? TourDemo.rollingPlan : plans.first, plan.isRolling {
                         // 滚动计划：今天看排程（今天休息 / 跳过 / 换成… / 只做有氧 + 本周预览）
                         if isToday { RollingTodayCard(plan: plan, profile: profile, records: workouts) }
                     } else if let plan = plans.first, let day = plan.day(for: date) {
