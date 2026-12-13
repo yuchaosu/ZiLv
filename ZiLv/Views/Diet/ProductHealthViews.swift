@@ -199,7 +199,7 @@ struct StandardSummaryRowView: View {
     }
 }
 
-/// 三行摘要放在最上面；点一行在下面展开那个标准的完整内容（默认展开主标准）；展开的非主标准可以「设为主标准」
+/// 每个标准一个下拉框：标题行是摘要，展开后是这个标准自己的完整分析（默认展开主标准）；展开的非主标准可以「设为主标准」
 struct StandardSummaryList<Detail: View>: View {
     let rows: [StandardSummaryRow]
     let primary: HealthStandard
@@ -210,39 +210,37 @@ struct StandardSummaryList<Detail: View>: View {
     private func isOpen(_ s: HealthStandard) -> Bool { (s == primary) != toggled.contains(s) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
-                    if i > 0 { Divider() }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(rows) { row in
+                VStack(alignment: .leading, spacing: 8) {
                     StandardSummaryRowView(row: row, expanded: isOpen(row.standard)) {
                         withAnimation(.easeInOut(duration: 0.15)) {
                             if toggled.contains(row.standard) { toggled.remove(row.standard) } else { toggled.insert(row.standard) }
                         }
                     }
-                }
-            }
-            .padding(10)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityIdentifier("std.summary")
-            ForEach(rows.filter { isOpen($0.standard) }) { row in
-                HStack(spacing: 6) {
-                    Text(row.standard.title).font(.footnote.bold())
-                    if row.isPrimary { Text("主").font(.caption2.bold()).foregroundStyle(Color.brand) }
-                    Spacer(minLength: 0)
-                    if !row.isPrimary {
-                        Button("设为主标准") {
-                            toggled = []
-                            HealthStandard.set(row.standard)
+                    if isOpen(row.standard) {
+                        Divider()
+                        if !row.isPrimary {
+                            HStack {
+                                Spacer(minLength: 0)
+                                Button("设为主标准") {
+                                    toggled = []
+                                    HealthStandard.set(row.standard)
+                                }
+                                .font(.caption)
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("std.setPrimary.\(row.standard.rawValue)")
+                            }
                         }
-                        .font(.caption)
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("std.setPrimary.\(row.standard.rawValue)")
+                        detail(row.standard)
                     }
                 }
-                .padding(.top, 4)
-                detail(row.standard)
+                .padding(10)
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityIdentifier("std.block.\(row.standard.rawValue)")
             }
         }
+        .accessibilityIdentifier("std.summary")
         .padding(.vertical, 4)
     }
 }
