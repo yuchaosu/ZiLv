@@ -126,6 +126,7 @@ final class FullFlowUITests: XCTestCase {
         let plan = app.segmentedControls.buttons["计划"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5), "训练页没有「记录 | 计划」切换")
         plan.tap(); alive("切到计划")
+        tap("使用中", scroll: false)
         if tap("周一") {
             if tap("编辑", contains: false, scroll: false) {
                 for k in ["有氧日", "休息日", "力量日"] { tap(k, contains: false, scroll: false, timeout: 1) }
@@ -133,7 +134,8 @@ final class FullFlowUITests: XCTestCase {
             }
             back()
         }
-        if tap("新计划") { tap("按目标"); sleep(1); closeSheet() }
+        back()
+        if tap("新建计划") { tap("按目标"); sleep(1); closeSheet() }
         alive("训练流程结束")
     }
 

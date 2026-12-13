@@ -247,7 +247,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|rollingpast|rollingjoin|customplan|tutorial|whatsnew`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen").flatMap { TutorialCenter.debugTourScreens.contains($0) ? nil : $0 }
@@ -554,7 +554,7 @@ private struct DebugScreen: ViewModifier {
             case "quickpick", "quicksetup", "quicksession", "quickdone":
                 // 随时练示例（内存数据库）
                 QuickDemoScreen(screen: screen ?? "", profile: profile)
-            case "rollingtoday", "rollingplan", "rollingtravel", "rollingsettings":
+            case "rollingtoday", "rollingplan", "rollingtravel", "rollingsettings", "rollingpast", "rollingjoin", "customplan":
                 // 滚动计划示例（内存数据库）
                 RollingDemoScreen(screen: screen ?? "", profile: profile)
             case "dietmodes":

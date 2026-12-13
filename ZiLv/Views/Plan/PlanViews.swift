@@ -1,65 +1,6 @@
 import SwiftUI
 import SwiftData
 
-struct PlanView: View {
-    @Bindable var profile: UserProfile
-    /// 在「训练」标签里时，顶部显示记录 / 计划切换
-    var segment: Binding<Int>? = nil
-    @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<WorkoutPlan> { $0.isActive }, sort: \WorkoutPlan.createdAt, order: .reverse)
-    private var plans: [WorkoutPlan]
-    @State private var showSetup = false
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let plan = plans.first {
-                    PlanOverview(plan: plan, profile: profile)
-                } else {
-                    ContentUnavailableView {
-                        Label("还没有训练计划", systemImage: "calendar.badge.plus")
-                    } description: {
-                        Text("根据你的目标（\(profile.goal.title)）、训练经验和可用时间生成训练循环")
-                    } actions: {
-                        Button("生成计划") { showSetup = true }.buttonStyle(.borderedProminent)
-                        Button("自定义") { createBlank() }
-                    }
-                }
-            }
-            // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
-            .contentMargins(.top, 4, for: .scrollContent)
-            .safeAreaInset(edge: .top) {
-                if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
-            }
-            .navigationTitle(segment == nil ? "训练计划" : "训练")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !plans.isEmpty {
-                    Menu("新计划") {
-                        Button { showSetup = true } label: { Label("按目标自动生成", systemImage: "wand.and.stars") }
-                        Button { createBlank() } label: { Label("自定义", systemImage: "square.and.pencil") }
-                    }
-                }
-            }
-            .sheet(isPresented: $showSetup) {
-                PlanSetupView(profile: profile) { newPlan in
-                    for p in plans { p.isActive = false }
-                    context.insert(newPlan)
-                    WatchSync.shared.pushPlan(context: context)
-                }
-            }
-        }
-    }
-
-    private func createBlank() {
-        for p in plans { p.isActive = false }
-        // 新计划默认滚动安排
-        context.insert(RollingPlanner.blank(goal: profile.goal))
-        try? context.save()
-        WatchSync.shared.pushPlan(context: context)
-    }
-}
-
 struct PlanSetupView: View {
     @Bindable var profile: UserProfile
     var onCreate: (WorkoutPlan) -> Void
@@ -160,12 +101,30 @@ struct PlanOverview: View {
     @Bindable var profile: UserProfile
     @State private var editInfo = false
     @State private var editDay: PlanDay?
+    @State private var joining = false
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         let today = Weekday.index(of: .now)
         let weekStart = Date.now.adding(days: -today)
         ScrollViewReader { proxy in
         List {
+            if !plan.isActive {
+                Section {
+                    Button {
+                        PlanLibrary.activate(plan, in: context)
+                        if plan.isRolling, !plan.cycleDays.isEmpty { joining = true }
+                    } label: {
+                        Label("设为使用中", systemImage: "checkmark.circle.fill")
+                            .font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text("这个计划没在使用。设为使用中后，首页、手表和排程改用它。")
+                }
+            }
             Section {
                 Button { editInfo = true } label: {
                     VStack(alignment: .leading, spacing: 4) {
@@ -238,6 +197,7 @@ struct PlanOverview: View {
         }
         .keyboardDoneButton()
         .sheet(isPresented: $editInfo) { PlanInfoEditView(plan: plan) }
+        .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
         .sheet(item: $editDay) { d in PlanDayEditView(plan: plan, profile: profile, draft: d) }
     }
 }

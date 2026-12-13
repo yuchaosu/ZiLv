@@ -305,10 +305,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
     func pushPlan(context: ModelContext) {
         guard let session, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         try? context.save()
-        var plans = (try? context.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? []
-        plans.sort { $0.createdAt > $1.createdAt }
         contextPlan = nil
-        if let plan = plans.first {
+        if let plan = PlanLibrary.active(in: context) {
             let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
             contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions,
                                                                        rolling: plan.isRolling ? RollingPlanner.result(plan: plan) : nil))
@@ -391,8 +389,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
         }
 
         // 标记计划中这一天已完成（滚动计划：按计划日 id，旧版手表按循环位置）
-        if let plan = ((try? context.fetch(FetchDescriptor<WorkoutPlan>(predicate: #Predicate { $0.isActive }))) ?? [])
-            .max(by: { $0.createdAt < $1.createdAt }) {
+        if let plan = PlanLibrary.active(in: context) {
             Self.markCompleted(f, plan: plan)
         }
         try? context.save()

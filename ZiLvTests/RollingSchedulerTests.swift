@@ -273,3 +273,142 @@ final class RollingSchedulerTests: XCTestCase {
         XCTAssertEqual(three.rollingSettings.trainingWeekdays, [0, 2, 4])
     }
 }
+
+// MARK: - 调整过去的日子 / 接入现在的进度 / 从第 N 天继续
+
+extension RollingSchedulerTests {
+    func satRest(budget: Int = 1) -> RollingSettings {
+        var s = settings(budget: budget)
+        s.restWeekdays = [5]
+        return s
+    }
+
+    /// 用户的例子：默认周六休息，周三已经休息了，周六（今天）开启计划
+    func testMarkedPastRestMakesDefaultRestDayTraining() {
+        let s = satRest()
+        let before = run(ppl, s, today: 12, start: 12)
+        XCTAssertEqual(before.today.status, .rest(.planned), "不知道周三休息过：周六照常休息")
+
+        let events = RollingEdits.applying([dec(9): PastDayMark(state: .rest)], to: [], calendar: cal)
+        XCTAssertEqual(events.map(\.kind), [.rest])
+        let r = run(ppl, s, events: events, today: 12, start: 12)
+        XCTAssertEqual(r.history.first?.date, cal.startOfDay(for: dec(9)), "从补记的那天起回放")
+        XCTAssertEqual(r.history.map(\.status), [.rest(.explicit), .deferred, .deferred])
+        XCTAssertEqual(r.restUsedThisWeek, 1, "预算已被周三用掉")
+        XCTAssertEqual(r.today.status, .train, "周六变训练日")
+        XCTAssertEqual(r.today.dayID, push.id, "休息 / 顺延不推进循环")
+
+        // 标成出差：不占预算，周六照常休息
+        let travel = RollingEdits.applying([dec(9): PastDayMark(state: .travel)], to: [], calendar: cal)
+        let t = run(ppl, s, events: travel, today: 12, start: 12)
+        XCTAssertEqual(t.history.first?.status, .travel)
+        XCTAssertEqual(t.restUsedThisWeek, 1, "周四没练也没标记，自动休息占预算")
+        XCTAssertEqual(t.history.map(\.status), [.travel, .rest(.auto), .deferred])
+    }
+
+    func testMarkingPastDaysAsCycleDaysAdvancesCycle() {
+        let marks: [Date: PastDayMark] = [dec(7): PastDayMark(state: .trained(push.id)), dec(8): PastDayMark(state: .trained(pull.id))]
+        let events = RollingEdits.applying(marks, to: [], calendar: cal)
+        let r = run(ppl, settings(), events: events, today: 12, start: 12)
+        XCTAssertEqual(r.history.map(\.status), [.done, .done, .rest(.auto), .deferred, .deferred])
+        XCTAssertEqual(r.today.dayID, legs.id)
+        XCTAssertEqual(r.today.status, .train)
+
+        // 把周一改成别的日子：原来的完成标记被替换，不留两条
+        let swapped = RollingEdits.applying([dec(7): PastDayMark(state: .trained(legs.id))], to: events, calendar: cal)
+        XCTAssertEqual(swapped.filter { $0.kind == .completed && cal.isDate($0.date, inSameDayAs: dec(7)) }.map(\.dayID), [legs.id])
+        XCTAssertEqual(run(ppl, settings(), events: swapped, today: 12, start: 12).today.dayID, push.id)
+        // 改成休息：完成标记去掉
+        let rest = RollingEdits.applying([dec(7): PastDayMark(state: .rest)], to: events, calendar: cal)
+        XCTAssertFalse(rest.contains { $0.kind == .completed && cal.isDate($0.date, inSameDayAs: dec(7)) })
+        XCTAssertEqual(RollingEdits.mark(on: dec(7), events: rest, calendar: cal).state, .rest)
+        XCTAssertEqual(RollingEdits.mark(on: dec(8), events: rest, calendar: cal).state, .trained(pull.id))
+    }
+
+    func testContinueFromReanchorsNextDay() {
+        // 周一练了推，周二说「从腿继续」
+        let events = RollingEdits.anchoring(legs.id, on: dec(8), events: [done(push, 7)], calendar: cal)
+        let r = run(ppl, settings(), events: events, workoutDays: [7], today: 8)
+        XCTAssertEqual(r.today.dayID, legs.id)
+        XCTAssertEqual(r.projection[1].dayID, push.id, "腿之后回到推")
+        XCTAssertFalse(events.contains { $0.kind == .completed && $0.dayID == pull.id }, "不虚构训练")
+        // 同一天再改一次：只留最后一次
+        let again = RollingEdits.anchoring(pull.id, on: dec(8), events: events, calendar: cal)
+        XCTAssertEqual(again.filter { $0.kind == .anchor }.map(\.dayID), [pull.id])
+        XCTAssertEqual(run(ppl, settings(), events: again, workoutDays: [7], today: 8).today.dayID, pull.id)
+        // 撤销
+        XCTAssertEqual(run(ppl, settings(), events: RollingEdits.anchoring(nil, on: dec(8), events: again, calendar: cal),
+                           workoutDays: [7], today: 8).today.dayID, pull.id)
+        XCTAssertTrue(RollingEdits.anchoring(nil, on: dec(8), events: again, calendar: cal).allSatisfy { $0.kind != .anchor })
+
+        // 今天练完推之后再定位到腿：今天仍算完成，下一次是腿
+        let doneThenAnchor = RollingEdits.anchoring(legs.id, on: dec(9).addingTimeInterval(3600), events: [done(push, 9)], calendar: cal)
+        let d = run(ppl, settings(), events: doneThenAnchor, workoutDays: [9], today: 9)
+        XCTAssertEqual(d.today.status, .done)
+        XCTAssertEqual(d.nextDayID, legs.id)
+    }
+
+    func testUnmarkedDayStaysAutoRest() {
+        let base = [done(push, 7)]
+        XCTAssertEqual(RollingEdits.mark(on: dec(8), events: base, calendar: cal), PastDayMark())
+        let events = RollingEdits.applying([dec(8): PastDayMark(), dec(7): RollingEdits.mark(on: dec(7), events: base, calendar: cal)],
+                                           to: base, calendar: cal)
+        XCTAssertEqual(events, base, "没改的日子不动")
+        let r = run(ppl, settings(), events: events, workoutDays: [7], today: 9)
+        XCTAssertEqual(r.history[1].status, .rest(.auto))
+        XCTAssertEqual(r.restUsedThisWeek, 1)
+    }
+
+    func testEditingLastWeekDoesNotAffectThisWeekBudget() {
+        let events = RollingEdits.applying([dec(3): PastDayMark(state: .rest)], to: [done(push, 7), done(pull, 8)], calendar: cal)
+        let r = run(ppl, settings(), events: events, workoutDays: [7, 8], today: 9)
+        XCTAssertEqual(r.history.first?.status, .rest(.explicit), "上周四休息")
+        XCTAssertEqual(r.restUsedThisWeek, 0)
+        XCTAssertEqual(r.today.dayID, legs.id)
+        XCTAssertEqual(r.projection[4].status, .rest(.planned), "本周日照常休息")
+        XCTAssertEqual(RollingEdits.pastDays(today: dec(9), includeLastWeek: false, calendar: cal).count, 2)
+        XCTAssertEqual(RollingEdits.pastDays(today: dec(9), includeLastWeek: true, calendar: cal).count, 9)
+    }
+
+    func testJoinProgressSetup() {
+        var s = satRest()
+        s.cardio = AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength)
+        let marks: [Date: PastDayMark] = [dec(7): PastDayMark(state: .trained(push.id)), dec(8): PastDayMark(state: .trained(pull.id)),
+                                          dec(9): PastDayMark(state: .rest), dec(10): PastDayMark(state: .trained(legs.id))]
+        // 按记录推算：周四练完腿，周五没练（预算已用 → 顺延），周六练推；周四做过有氧，周六到期
+        let auto = RollingEdits.join(base: [], marks: marks, lastCardio: dec(10), nextDay: nil, today: dec(12), calendar: cal)
+        XCTAssertFalse(auto.contains { $0.kind == .anchor })
+        let a = run(ppl, s, events: auto, today: 12, start: 12)
+        XCTAssertEqual(a.history.map(\.status), [.done, .done, .rest(.explicit), .done, .deferred])
+        XCTAssertEqual(a.restUsedThisWeek, 1)
+        XCTAssertEqual(a.today.status, .train)
+        XCTAssertEqual(a.today.dayID, push.id)
+        XCTAssertTrue(a.today.addOns.contains(.cardio))
+        XCTAssertEqual(a.projection.map(\.dayID), [push.id, pull.id, legs.id, push.id, pull.id, legs.id, push.id],
+                       "本周预算已用，周日照练；下周六才默认休息")
+
+        // 指定下一次练腿
+        let anchored = RollingEdits.join(base: [], marks: marks, lastCardio: dec(10), nextDay: legs.id, today: dec(12), calendar: cal)
+        let b = run(ppl, s, events: anchored, today: 12, start: 12)
+        XCTAssertEqual(b.today.dayID, legs.id)
+        XCTAssertEqual(b.projection[1].dayID, push.id)
+        XCTAssertEqual(b.projection.map(\.dayID), [legs.id, push.id, pull.id, legs.id, push.id, pull.id, legs.id])
+        XCTAssertFalse(anchored.contains { $0.kind == .completed && $0.date >= dec(11) }, "不虚构训练")
+
+        // 只说了上次有氧是周五（没标其它）：周五算活动日，周六的有氧还没到期
+        let cardioOnly = RollingEdits.join(base: [], marks: [:], lastCardio: dec(11), nextDay: nil, today: dec(12), calendar: cal)
+        let c = run(ppl, s, events: cardioOnly, today: 12, start: 12)
+        XCTAssertEqual(c.history.map(\.status), [.extra])
+        XCTAssertFalse(c.today.addOns.contains(.cardio))
+        XCTAssertEqual(c.lastAddOn[.cardio].map { cal.startOfDay(for: $0) }, cal.startOfDay(for: dec(11)))
+    }
+
+    /// 以后新增的标记种类认不出时跳过，不丢掉其它记录
+    @MainActor
+    func testUnknownEventKindIsSkipped() throws {
+        let plan = WorkoutPlan(goal: .gainMuscle, title: "p", summary: "", days: [])
+        let json = #"[{"id":"\#(UUID().uuidString)","kind":"rest","date":0},{"id":"\#(UUID().uuidString)","kind":"someFutureKind","date":0}]"#
+        plan.cycleLogData = Data(json.utf8)
+        XCTAssertEqual(plan.cycleEvents.map(\.kind), [.rest])
+    }
+}

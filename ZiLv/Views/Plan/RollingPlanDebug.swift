@@ -3,7 +3,8 @@ import SwiftUI
 import SwiftData
 
 /// 调试截图：滚动计划示例（内存数据库，不动真实数据）。
-/// `-debugScreen rollingtoday`：首页卡片；`rollingplan`：计划页；`rollingtravel`：出差中；`rollingsettings`：安排设置
+/// `-debugScreen rollingtoday`：首页卡片；`rollingplan`：计划页；`rollingtravel`：出差中；`rollingsettings`：安排设置；
+/// `rollingpast`：调整过去的日子；`customplan`：自定义计划编辑页；`rollingjoin`：接入现在的进度（刚生成的计划，本周有几条运动记录）
 enum RollingPlanDemo {
     @MainActor static let container: ModelContainer = {
         let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
@@ -20,6 +21,36 @@ enum RollingPlanDemo {
                              BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
         let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         seed(c.mainContext, travelToday: true)
+        return c
+    }()
+
+    /// 刚生成的计划（还没有任何标记），本周前几天在别处练过：用来看「接入现在的进度」
+    @MainActor static let joinContainer: ModelContainer = {
+        let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self, WeightRecord.self, WorkoutPlan.self,
+                             CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self,
+                             BarPathSession.self, PeriodDay.self, OutdoorRoute.self, BodyMeasurement.self])
+        let c = try! ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let ctx = c.mainContext
+        let profile = UserProfile()
+        ctx.insert(profile)
+        let plan = RollingPlanner.generate(options: PlanOptions(goal: .gainMuscle, experience: .intermediate, daysPerWeek: 6,
+                                                                minutesPerSession: 60, hasGym: true),
+                                           profile: profile, mode: .rolling,
+                                           cardio: AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength,
+                                                             exerciseName: "椭圆机"))
+        plan.title = "三分化 · 隔日有氧"
+        var st = plan.rollingSettings
+        st.restWeekdays = [5]   // 默认周六休息
+        plan.rollingSettings = st
+        ctx.insert(plan)
+        let cal = Calendar.mondayFirst
+        let monday = cal.dateInterval(of: .weekOfYear, for: .now)!.start
+        for (offset, name, cat) in [(0, "杠铃卧推", ExerciseCategory.strength), (1, "引体向上", .strength), (3, "深蹲", .strength), (3, "椭圆机", .cardio)]
+        where monday.adding(days: offset) < cal.startOfDay(for: .now) {
+            ctx.insert(WorkoutRecord(date: monday.adding(days: offset).addingTimeInterval(18 * 3600), exerciseName: name, category: cat,
+                                     durationMinutes: 45, met: 5, calories: 280))
+        }
+        try? ctx.save()
         return c
     }()
 
@@ -78,7 +109,8 @@ struct RollingDemoScreen: View {
     let profile: UserProfile
 
     var body: some View {
-        let c = screen == "rollingtravel" ? RollingPlanDemo.travelContainer : RollingPlanDemo.container
+        let c = screen == "rollingtravel" ? RollingPlanDemo.travelContainer
+            : screen == "rollingjoin" ? RollingPlanDemo.joinContainer : RollingPlanDemo.container
         if let plan = RollingPlanDemo.plan(in: c) {
             Group {
                 switch screen {
@@ -86,6 +118,12 @@ struct RollingDemoScreen: View {
                     NavigationStack { PlanOverview(plan: plan, profile: profile).navigationTitle("训练计划").navigationBarTitleDisplayMode(.inline) }
                 case "rollingsettings":
                     NavigationStack { RollingSettingsView(plan: plan) }
+                case "rollingpast":
+                    PastDaysEditorView(plan: plan)
+                case "rollingjoin":
+                    JoinProgressView(plan: plan)
+                case "customplan":
+                    CustomPlanEditorView(profile: profile) { _, _ in }
                 default:
                     RollingTodayDemo(plan: plan, profile: profile)
                 }

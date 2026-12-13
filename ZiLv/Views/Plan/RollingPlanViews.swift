@@ -13,6 +13,7 @@ struct RollingTodayCard: View {
     @Environment(\.modelContext) private var context
     @State private var swapDay: PlanDay?
     @State private var quick: QuickWorkoutSheet.Mode?
+    @State private var editPast = false
 
     var body: some View {
         let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
@@ -31,6 +32,10 @@ struct RollingTodayCard: View {
                     Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
                 }
                 actions(r, cycle: cycle)
+                Button { editPast = true } label: {
+                    Label("调整过去的日子", systemImage: "calendar.badge.clock").font(.caption)
+                }
+                .buttonStyle(.borderless)
             }
             if showsPreview {
                 Card {
@@ -45,6 +50,7 @@ struct RollingTodayCard: View {
             PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
         }
         .sheet(item: $quick) { m in QuickWorkoutSheet(plan: plan, profile: profile, mode: m) }
+        .sheet(isPresented: $editPast) { PastDaysEditorView(plan: plan) }
     }
 
     private func header(_ r: RollingResult) -> some View {
@@ -410,6 +416,8 @@ struct RollingPlanSections: View {
     @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
     @Environment(\.modelContext) private var context
     @Binding var editDay: PlanDay?
+    @State private var editPast = false
+    @State private var joining = false
 
     var body: some View {
         let r = RollingPlanner.result(plan: plan, records: records, sessions: sessions)
@@ -417,6 +425,10 @@ struct RollingPlanSections: View {
         let pending = Set(r.queue)
         Section {
             WeekPreviewRows(plan: plan, days: r.projection)
+            Button { editPast = true } label: { Label("调整过去的日子", systemImage: "calendar.badge.clock") }
+                .sheet(isPresented: $editPast) { PastDaysEditorView(plan: plan) }
+            Button { joining = true } label: { Label("调整进度", systemImage: "arrow.triangle.branch") }
+                .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
         } header: {
             Text("本周预览")
         } footer: {
@@ -453,6 +465,18 @@ struct RollingPlanSections: View {
                     Button("编辑") { editDay = day }.tint(Color.brand)
                     Button("删除", role: .destructive) { remove(day) }
                 }
+                .swipeActions(edge: .leading) {
+                    if day.id != r.nextDayID {
+                        Button("从这天继续") { continueFrom(day) }.tint(.orange)
+                    }
+                }
+                .contextMenu {
+                    Button { continueFrom(day) } label: {
+                        Label("从第 \(day.weekdayIndex + 1) 天继续", systemImage: "arrow.uturn.forward")
+                    }
+                    .disabled(day.id == r.nextDayID)
+                    Button { editDay = day } label: { Label("编辑", systemImage: "pencil") }
+                }
             }
             .onMove { from, to in
                 var list = cycle
@@ -468,7 +492,7 @@ struct RollingPlanSections: View {
                 if cycle.count > 1 { EditButton().font(.caption) }
             }
         } footer: {
-            Text("勾 = 本轮已练。练完一天才往下走；可在首页「换成…」先练别的日子。")
+            Text("勾 = 本轮已练。练完一天才往下走；可在首页「换成…」先练别的日子。向右滑或长按某天可「从这天继续」，只改循环位置，不记训练。")
         }
         if plan.rollingSettings.mode != .weekday {
             PlanAddOnItemsSection(plan: plan)
@@ -504,6 +528,12 @@ struct RollingPlanSections: View {
         editDay = d
     }
 
+    /// 从这天继续：只改循环位置，不虚构训练
+    private func continueFrom(_ day: PlanDay) {
+        plan.continueFrom(dayID: day.id)
+        save()
+    }
+
     private func remove(_ day: PlanDay) {
         plan.days = RollingPlanner.renumber(plan.cycleDays.filter { $0.id != day.id })
         save()
@@ -522,14 +552,18 @@ struct RollingSettingsView: View {
     @Environment(\.modelContext) private var context
     @State private var s = RollingSettings()
     @State private var loaded = false
+    @State private var joining = false
 
     var body: some View {
         Form {
             Section {
                 Picker("安排方式", selection: Binding(get: { s.mode }, set: { m in
+                    let wasWeekday = s.mode == .weekday
                     RollingPlanner.convert(plan, to: m)
                     s = plan.rollingSettings
                     save()
+                    // 改为滚动：接上现在的进度
+                    if wasWeekday, m != .weekday, !plan.cycleDays.isEmpty { joining = true }
                 })) {
                     ForEach(SchedulingMode.allCases) { Text($0.title).tag($0) }
                 }
@@ -565,6 +599,7 @@ struct RollingSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if !loaded { s = plan.rollingSettings; loaded = true } }
         .onChange(of: s) { save() }
+        .sheet(isPresented: $joining) { JoinProgressView(plan: plan) }
     }
 
     private func weekdayToggles(selection: Binding<[Int]>, limit: Int) -> some View {

@@ -124,6 +124,12 @@ enum RollingScheduler {
             if queue.isEmpty { queue = order }
         }
 
+        /// 从 id 这一天继续：本轮剩下的是它和它后面的日子
+        mutating func anchor(_ id: UUID) {
+            guard let i = order.firstIndex(of: id) else { return }
+            queue = Array(order[i...])
+        }
+
         mutating func markAddOn(_ k: AddOnKind, _ d: Date) {
             if !(addOnDates[k] ?? []).contains(d) { addOnDates[k, default: []].append(d) }
         }
@@ -134,6 +140,12 @@ enum RollingScheduler {
         let today = cal.startOfDay(for: input.today)
         var start = cal.startOfDay(for: s.cycleStart ?? input.start)
         if start > today { start = today }
+        // 减量周按原来的开始日算
+        let deloadStart = start
+        // 补记了开始日之前的日子（接入现在的进度 / 调整过去的日子）：从最早补记的那天起回放，标记才会算进当周预算
+        if let earliest = input.events.filter({ $0.kind != .anchor }).map({ cal.startOfDay(for: $0.date) }).min(), earliest < start {
+            start = earliest
+        }
         if let earliest = cal.date(byAdding: .day, value: -1100, to: today), start < earliest { start = earliest }
         let infos = Dictionary(input.cycle.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let order = input.cycle.map(\.id)
@@ -142,21 +154,27 @@ enum RollingScheduler {
 
         // 实际做过的附加项目
         for (k, dates) in input.addOnDates { st.addOnDates[k] = Array(Set(dates.map { cal.startOfDay(for: $0) })) }
+        // 补记的附加项目 / 只做有氧也算实际做过（用于「隔 N 天」）
+        for e in input.events {
+            let k: AddOnKind? = e.kind == .addOn ? (e.addOn ?? .cardio) : (e.kind == .cardioOnly ? .cardio : nil)
+            if let k { st.markAddOn(k, cal.startOfDay(for: e.date)) }
+        }
         let workoutDays = Set(input.workoutDays.map { cal.startOfDay(for: $0) })
         var eventsByDay: [Date: [CycleEvent]] = [:]
         for e in input.events.sorted(by: { $0.date < $1.date }) { eventsByDay[cal.startOfDay(for: e.date), default: []].append(e) }
         // 开始日之前的完成 / 跳过也要算进循环位置
-        for (d, evs) in eventsByDay where d < start { apply(evs, to: &st, infos: infos, day: d) }
+        for d in eventsByDay.keys.sorted() where d < start { apply(eventsByDay[d] ?? [], to: &st, infos: infos, day: d) }
 
         func weekStart(_ d: Date) -> Date { cal.dateInterval(of: .weekOfYear, for: d)?.start ?? d }
         func weekday(_ d: Date) -> Int { (cal.component(.weekday, from: d) + 5) % 7 }
-        func inTravel(_ d: Date) -> Bool { s.travel.contains { $0.contains(d, calendar: cal) } }
+        let travelMarks = Set(input.events.filter { $0.kind == .travel }.map { cal.startOfDay(for: $0.date) })
+        func inTravel(_ d: Date) -> Bool { travelMarks.contains(d) || s.travel.contains { $0.contains(d, calendar: cal) } }
         func add(_ d: Date, _ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: d) ?? d }
         func daysBetween(_ a: Date, _ b: Date) -> Int { cal.dateComponents([.day], from: a, to: b).day ?? 0 }
         func isDeload(_ d: Date) -> Bool {
             let k = s.deloadEveryWeeks
             guard k >= 2 else { return false }
-            let w = cal.dateComponents([.weekOfYear], from: weekStart(start), to: weekStart(d)).weekOfYear ?? 0
+            let w = cal.dateComponents([.weekOfYear], from: weekStart(deloadStart), to: weekStart(d)).weekOfYear ?? 0
             return w % k == k - 1
         }
 
@@ -172,7 +190,7 @@ enum RollingScheduler {
             let completed = !day.doneIDs.isEmpty
             let explicitRest = evs.contains { $0.kind == .rest }
             let cardioOnly = evs.contains { $0.kind == .cardioOnly }
-            let active = completed || workoutDays.contains(d) || cardioOnly || evs.contains { $0.kind == .extra }
+            let active = completed || workoutDays.contains(d) || cardioOnly || evs.contains { $0.kind == .extra || $0.kind == .addOn }
             let w = weekStart(d)
             if completed {
                 day.status = .done
@@ -391,6 +409,8 @@ enum RollingScheduler {
                 if let k = AddOnKind.allCases.first(where: { $0.dayKind == info.kind }) { st.markAddOn(k, day) }
             case .skipped:
                 st.consume(id)
+            case .anchor:
+                st.anchor(id)
             default:
                 break
             }

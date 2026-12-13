@@ -7,9 +7,12 @@ final class PlanEditUITests: XCTestCase {
         app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
         app.launch()
 
-        // 进入本周第一天（周一）
+        // 计划列表 → 使用中的计划 → 本周第一天（周一）
+        let active = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "使用中")).firstMatch
+        XCTAssertTrue(active.waitForExistence(timeout: 15))
+        active.tap()
         let monday = app.staticTexts["周一"].firstMatch
-        XCTAssertTrue(monday.waitForExistence(timeout: 15))
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
         monday.tap()
 
         // 编辑
@@ -43,27 +46,30 @@ final class PlanEditUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["深蹲"].exists, "列表里没有出现深蹲")
     }
 
-    /// 「自定义」新建的计划 7 天都是休息日：在休息日也能直接添加动作，添加后变成训练日
-    func testAddExerciseToBlankCustomPlan() throws {
+    /// 「新建计划 → 自定义」：打开编辑页 → 创建 → 接入现在的进度（跳过）→ 进入新计划页，能给训练日加动作；列表里它是使用中
+    func testCreateCustomPlanFlow() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
         app.launch()
 
-        let newPlan = app.buttons["新计划"]
+        let newPlan = app.buttons["新建计划"]
         XCTAssertTrue(newPlan.waitForExistence(timeout: 15))
+        let before = app.buttons.matching(NSPredicate(format: "label CONTAINS ' 创建'")).count
         newPlan.tap()
         app.buttons["自定义"].tap()
 
-        let monday = app.staticTexts["周一"].firstMatch
-        XCTAssertTrue(monday.waitForExistence(timeout: 5))
-        monday.tap()
+        XCTAssertTrue(app.navigationBars["自定义计划"].waitForExistence(timeout: 5), "没有打开自定义计划编辑页")
+        app.buttons["创建"].tap()
 
-        let addOnRest = app.buttons.matching(NSPredicate(format: "label CONTAINS '添加动作'")).firstMatch
-        XCTAssertTrue(addOnRest.waitForExistence(timeout: 5), "休息日详情页没有「添加动作」")
-        addOnRest.tap()
+        XCTAssertTrue(app.navigationBars["接入现在的进度"].waitForExistence(timeout: 5), "创建后没有「接入现在的进度」")
+        app.buttons["跳过"].tap()
 
+        XCTAssertTrue(app.navigationBars["我的训练计划"].waitForExistence(timeout: 5), "没有进入新计划页")
+        let day = app.staticTexts["训练日 A"].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
         let add = app.buttons.matching(NSPredicate(format: "label CONTAINS '添加动作'")).firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "编辑页没有「添加动作」")
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "训练日详情页没有「添加动作」")
         add.tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5), "动作库没有打开")
@@ -72,7 +78,32 @@ final class PlanEditUITests: XCTestCase {
         let squat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '深蹲'")).firstMatch
         XCTAssertTrue(squat.waitForExistence(timeout: 5))
         squat.tap()
+        XCTAssertTrue(app.staticTexts["深蹲"].waitForExistence(timeout: 5), "动作没有加进训练日")
 
-        XCTAssertTrue(app.staticTexts["动作（1）"].waitForExistence(timeout: 5), "添加后动作数不是 1")
+        // 回到列表：多了一个计划，只有一个使用中
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '我的训练计划'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS ' 创建'")).count, before + 1)
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS '使用中'")).count, 1)
+    }
+
+    /// 自定义编辑页点「取消」：不留下空计划
+    func testCancelCustomPlanLeavesNothing() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
+        app.launch()
+
+        let newPlan = app.buttons["新建计划"]
+        XCTAssertTrue(newPlan.waitForExistence(timeout: 15))
+        let before = app.buttons.matching(NSPredicate(format: "label CONTAINS ' 创建'")).count
+        XCTAssertGreaterThan(before, 0)
+        newPlan.tap()
+        app.buttons["自定义"].tap()
+        XCTAssertTrue(app.navigationBars["自定义计划"].waitForExistence(timeout: 5))
+        app.buttons["取消"].tap()
+        XCTAssertTrue(newPlan.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS ' 创建'")).count, before)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '我的训练计划'")).firstMatch.exists)
     }
 }

@@ -230,12 +230,25 @@ struct CycleEvent: Codable, Hashable, Identifiable {
         case extra
         /// 今天只做有氧（不推进）
         case cardioOnly
+        /// 这天出差（补记过去的日子用；循环暂停，不占预算）
+        case travel
+        /// 做了附加项目（addOn 指明哪种），只用于算「隔 N 天」等间隔，不影响循环
+        case addOn
+        /// 从这天起，循环从 dayID 这一天继续（「从第 N 天继续」/ 接入现在的进度），不虚构训练
+        case anchor
     }
     var id = UUID()
     var kind: Kind
     var date: Date
     var dayID: UUID? = nil
     var note: String? = nil
+    var addOn: AddOnKind? = nil
+}
+
+/// 解码时跳过认不出的记录（以后新增的种类不会让整份记录读不出来）
+private struct LossyCycleEvent: Decodable {
+    let value: CycleEvent?
+    init(from decoder: Decoder) throws { value = try? CycleEvent(from: decoder) }
 }
 
 extension WorkoutPlan {
@@ -245,7 +258,9 @@ extension WorkoutPlan {
     }
 
     var cycleEvents: [CycleEvent] {
-        get { cycleLogData.flatMap { try? JSONDecoder().decode([CycleEvent].self, from: $0) } ?? [] }
+        get {
+            cycleLogData.flatMap { try? JSONDecoder().decode([LossyCycleEvent].self, from: $0) }?.compactMap(\.value) ?? []
+        }
         set { cycleLogData = newValue.isEmpty ? nil : try? JSONEncoder().encode(newValue) }
     }
 
