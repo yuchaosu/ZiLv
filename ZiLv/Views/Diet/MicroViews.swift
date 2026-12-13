@@ -122,7 +122,7 @@ struct DayMicroCard: View {
     }
 
     private var footer: String {
-        let std = NutritionStandard.current == .china ? "中国居民膳食营养素参考摄入量（2023）" : "美国膳食营养素参考摄入量（DRI）与膳食指南"
+        let std = HealthStandard.current.intakeSource
         return "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
     }
 }

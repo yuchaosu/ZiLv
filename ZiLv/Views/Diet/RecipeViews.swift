@@ -131,6 +131,11 @@ struct RecipeDetailView: View {
                 }
             }
 
+            if let input = FoodAnalysisInput.dish(name: recipe.name, ingredients: recipe.ingredients,
+                                                  cookedWeight: recipe.sortedBatches.first?.cookedWeight) {
+                FoodNutritionAnalysisSection(input: input)
+            }
+
             Section("当前菜谱用量（最近一次）") {
                 ForEach(recipe.ingredients) { i in
                     HStack {
@@ -410,6 +415,10 @@ struct EatFromBatchView: View {
                 } footer: {
                     Text("记下这一顿并把这一锅标记为吃完；下次再点这道菜就是新做一锅。")
                 }
+            }
+            if let input = FoodAnalysisInput.dish(name: batch.recipe?.name ?? "这一锅", ingredients: batch.ingredients,
+                                                  cookedWeight: batch.isWeighed ? batch.cookedWeight : nil, serving: grams > 0 ? grams : nil) {
+                FoodNutritionAnalysisSection(input: input)
             }
             if inNavigation, let r = batch.recipe {
                 Section {

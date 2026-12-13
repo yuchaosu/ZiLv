@@ -1,6 +1,6 @@
 import Foundation
 
-// 成分健康度的三种判断标准（中国 / 美国 FDA / 欧洲）。纯规则、本机计算；依据写在这里便于核对。
+// App 统一的三种营养标准（中国 / 美国 FDA / 欧盟）。纯规则、本机计算；依据写在这里便于核对。
 //
 // 中国（每 100 g，液体每 100 mL）
 //   版本：直接采用 GB 28050-2025《预包装食品营养标签通则》（2025-03-16 发布、2027-03-16 实施，替代 2011 版）。
@@ -42,15 +42,23 @@ import Foundation
 //
 // 添加剂的地区差异（只收录确定的监管事实，见 AdditiveCatalog.regional）。
 
-/// 成分健康度采用的标准
+/// 全 App 统一的营养标准（中国 / 美国 FDA / 欧盟）：每日营养素参考摄入量、成品营养分析（声称、高低判断）、
+/// 成分健康度、日历里的饮食建议、发给 AI 的统计摘要都按它。设置 → 单位与营养标准里选；成分健康度卡片、成品营养分析上切换也改这里。
+///
+/// 迁移（旧版本有两个设置）：旧「成分健康度标准」（product_health_standard）选过的优先；
+/// 否则按旧「饮食分析标准」（nutrition_standard）：美国 → FDA，中国、中国 + 美国（默认）→ 中国。
+/// 旧版「中国 + 美国」会把两国的结论并排显示；统一后只按一个标准显示，不再保留第二列。
 enum HealthStandard: String, CaseIterable, Identifiable {
     case china, fda, eu
     var id: String { rawValue }
 
-    /// 用户选过的标准（UserDefaults）；空 = 跟随「饮食分析标准」
-    static let storageKey = "product_health_standard"
+    /// 统一后的设置（UserDefaults）
+    static let storageKey = "app_nutrition_standard"
+    /// 旧版的两个设置（只用于迁移）
+    static let legacyHealthKey = "product_health_standard"
+    static let legacyNutritionKey = "nutrition_standard"
 
-    /// 短名（卡片上的选择器、说明文字）
+    /// 短名（选择器、说明文字）
     var title: String {
         switch self {
         case .china: return "中国标准"
@@ -67,36 +75,57 @@ enum HealthStandard: String, CaseIterable, Identifiable {
         case .fda:
             return "美国 FDA：按每份占每日参考值的百分比，5% 以下为低、20% 以上为高；没有份量时按每 100 g / mL 估算。“低钠”等声称按 FDA 的声称条件（以标签份量近似参考份量）。添加剂按美国许可状态。"
         case .eu:
-            return "欧盟：交通灯按英国食品标准局每 100 g（饮料每 100 mL）阈值；营养评分（Nutri-Score）按 2023 年更新算法估算（不知道果蔬豆类含量时按 0 计）。添加剂按欧盟许可状态。"
+            return "欧盟：交通灯按英国食品标准局每 100 g（饮料每 100 mL）阈值；“低 / 无 / 来源 / 高”按欧盟营养声称条件（每 100 g / mL）；营养评分（Nutri-Score）按 2023 年更新算法估算（不知道果蔬豆类含量时按 0 计）。添加剂按欧盟许可状态。"
         }
     }
 
-    /// 设置里的完整名称（标准编号 + 名称、机构全称、法规双语名称）
+    /// 设置、关于里的完整名称（标准编号 + 名称、机构全称、法规双语名称）
     var fullTitle: String {
         switch self {
-        case .china: return "中国标准：\(ChinaNRV.fullName)、GB 2760-2024《食品添加剂使用标准》、《中国居民膳食指南（2022）》"
-        case .fda: return "美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）：营养成分表每日参考值（Daily Value）与营养声称规定"
-        case .eu: return "欧盟：英国食品标准局包装正面营养标识指南（FSA Front-of-Pack Nutrition Labelling Guidance）、营养评分（Nutri-Score，2023 更新算法）、欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）、欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）"
+        case .china:
+            return "中国标准：\(ChinaNRV.fullName)、GB 2760-2024《食品添加剂使用标准》、GB 7718-2025《预包装食品标签通则》、《中国居民膳食指南（2022）》、《中国居民膳食营养素参考摄入量（2023 版）》"
+        case .fda:
+            return "美国 FDA：美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）营养成分表每日参考值（Daily Value，%DV）与营养声称规定（21 CFR 101）；美国膳食指南（Dietary Guidelines for Americans）；膳食营养素参考摄入量（Dietary Reference Intakes, DRI）"
+        case .eu:
+            return "欧盟：欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）、欧盟食品营养与健康声称法规（Regulation (EC) No 1924/2006 on nutrition and health claims made on foods）、欧洲食品安全局膳食参考值（EFSA Dietary Reference Values）、欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）、英国食品标准局包装正面营养标识指南（FSA Front-of-Pack Nutrition Labelling Guidance）、营养评分（Nutri-Score，2023 更新算法）"
         }
     }
 
-    /// 没选过时跟随「饮食分析标准」：美国 → FDA，其余（中国、中国 + 美国）→ 中国
-    static func following(_ n: NutritionStandard) -> HealthStandard { n == .us ? .fda : .china }
+    /// 每日参考摄入量的来源（微量营养素页脚，短名）
+    var intakeSource: String {
+        switch self {
+        case .china: return "中国居民膳食营养素参考摄入量"
+        case .fda: return "美国膳食营养素参考摄入量（DRI）"
+        case .eu: return "欧洲食品安全局膳食参考值（EFSA）"
+        }
+    }
 
-    static func resolve(stored: String?, nutrition: NutritionStandard) -> HealthStandard {
-        HealthStandard(rawValue: stored ?? "") ?? following(nutrition)
+    /// 钠的每日上限（mg）：中国 2000（DRIs / NRV）、美国 2300（DV / DGA）、欧盟 2000（EFSA 2019 钠的安全充足摄入量）
+    var sodiumLimitMg: Double { self == .fda ? 2300 : 2000 }
+
+    /// 旧版设置推出来的标准（没有新设置时）
+    static func legacy(in defaults: UserDefaults = .standard) -> HealthStandard {
+        if let h = HealthStandard(rawValue: defaults.string(forKey: legacyHealthKey) ?? "") { return h }
+        return defaults.string(forKey: legacyNutritionKey) == "us" ? .fda : .china
     }
 
     static func current(in defaults: UserDefaults = .standard) -> HealthStandard {
-        let n = NutritionStandard(rawValue: defaults.string(forKey: NutritionStandard.storageKey) ?? "") ?? .both
-        return resolve(stored: defaults.string(forKey: storageKey), nutrition: n)
+        HealthStandard(rawValue: defaults.string(forKey: storageKey) ?? "") ?? legacy(in: defaults)
     }
 
     static var current: HealthStandard { current() }
 
-    /// 记住选择；nil = 恢复跟随饮食分析标准
-    static func remember(_ s: HealthStandard?, in defaults: UserDefaults = .standard) {
-        if let s { defaults.set(s.rawValue, forKey: storageKey) } else { defaults.removeObject(forKey: storageKey) }
+    /// 启动时：把旧版的两个设置合并成一个，并删掉旧键。已有新设置时不动
+    static func migrateIfNeeded(_ defaults: UserDefaults = .standard) {
+        if HealthStandard(rawValue: defaults.string(forKey: storageKey) ?? "") == nil {
+            defaults.set(legacy(in: defaults).rawValue, forKey: storageKey)
+        }
+        defaults.removeObject(forKey: legacyHealthKey)
+        defaults.removeObject(forKey: legacyNutritionKey)
+    }
+
+    static func set(_ s: HealthStandard, in defaults: UserDefaults = .standard) {
+        defaults.set(s.rawValue, forKey: storageKey)
     }
 }
 
@@ -111,6 +140,9 @@ enum HealthReference {
     static let dvFat = 78.0, dvSatFat = 20.0, dvSodiumMg = 2300.0, dvAddedSugar = 50.0, dvFiber = 28.0, dvProtein = 50.0
     /// FDA：%DV ≤5% 低，≥20% 高
     static let fdaLow = 0.05, fdaHigh = 0.2
+    // 欧盟：Reg. (EU) 1169/2011 附录 XIII B 部分 能量与营养素参考摄入量（RI，成人）
+    static let riKcal = 2000.0, riKJ = 8400.0, riFat = 70.0, riSatFat = 20.0, riCarbs = 260.0, riSugar = 90.0,
+               riProtein = 50.0, riSalt = 6.0
 }
 
 // MARK: - 中国营养素参考值（GB 28050-2025）
@@ -149,9 +181,9 @@ enum ChinaLabelRules {
         return zip(mandatory, values).filter { $0.1 == nil }.map(\.0)
     }
 
-    /// 只对中国大陆格式的营养成分表提示（美国 Nutrition Facts、台湾「營養標示」的强制项不同）
+    /// 只对中国大陆格式的营养成分表提示（美国 Nutrition Facts、欧盟营养声明、台湾「營養標示」的强制项不同）
     static func appliesTo(format: String, rawLines: [String]) -> Bool {
-        guard !format.contains("美国") else { return false }
+        guard !format.contains("美国"), !format.contains("欧盟") else { return false }
         let traditional = ["營養標示", "營養成分", "熱量", "蛋白質"]
         return !rawLines.contains { line in traditional.contains { line.contains($0) } }
     }
@@ -163,11 +195,12 @@ enum ChinaLabelRules {
         return "中国标准要求营养成分表标示能量和蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠。还空着：\(m.joined(separator: "、"))。包装上有就补上，没印的可以留空。"
     }
 
-    /// 设置 → 标准说明里的标示要求（可以写标准编号）
+    /// 设置 → 标准说明里的标示要求（可以写标准编号）。
+    /// 与 2011 版的区别（“1+4”→“1+6”、删去“低蛋白质”、新增 n-3 声称与“减少饱和脂肪”比较声称）只写在代码注释里，界面不特别说明
     static var settingsNote: String {
-        "\(ChinaNRV.code) 要求营养成分表强制标示能量和蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠（“1+6”，比 2011 版新增饱和脂肪和糖），"
+        "\(ChinaNRV.code) 要求营养成分表强制标示能量和蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠，"
             + "并在营养成分表下方标示“\(saltOilSugarStatement)”——这句提示语所有须标营养标签的预包装食品都要印，不代表这个产品盐油糖偏高。"
-            + "2025 版还删去了“低蛋白质”声称，新增 n-3 多不饱和脂肪酸声称和“减少饱和脂肪”比较声称；本应用没有 n-3 数据，比较声称需要同类参考食品，这两类不判断。"
+            + "n-3 多不饱和脂肪酸声称和比较声称（需要同类参考食品）本应用不判断。"
     }
 }
 

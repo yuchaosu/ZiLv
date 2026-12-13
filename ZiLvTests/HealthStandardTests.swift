@@ -403,29 +403,33 @@ final class HealthStandardTests: XCTestCase {
 
     // MARK: 默认与记忆
 
-    func testDefaultFollowsNutritionStandard() {
-        XCTAssertEqual(HealthStandard.resolve(stored: nil, nutrition: .china), .china)
-        XCTAssertEqual(HealthStandard.resolve(stored: nil, nutrition: .us), .fda)
-        XCTAssertEqual(HealthStandard.resolve(stored: nil, nutrition: .both), .china)
-        XCTAssertEqual(HealthStandard.resolve(stored: "", nutrition: .us), .fda)
-        XCTAssertEqual(HealthStandard.resolve(stored: "eu", nutrition: .us), .eu)
-        XCTAssertEqual(HealthStandard.resolve(stored: "bogus", nutrition: .china), .china)
-    }
-
-    func testPersistence() throws {
+    func testMigrationFromTwoSettings() throws {
         let d = try XCTUnwrap(UserDefaults(suiteName: "HealthStandardTests"))
-        d.removePersistentDomain(forName: "HealthStandardTests")
+        func fresh(_ health: String?, _ nutrition: String?) -> HealthStandard {
+            d.removePersistentDomain(forName: "HealthStandardTests")
+            if let health { d.set(health, forKey: HealthStandard.legacyHealthKey) }
+            if let nutrition { d.set(nutrition, forKey: HealthStandard.legacyNutritionKey) }
+            XCTAssertEqual(HealthStandard.current(in: d), HealthStandard.legacy(in: d), "迁移前也按旧设置读")
+            HealthStandard.migrateIfNeeded(d)
+            XCTAssertNil(d.object(forKey: HealthStandard.legacyHealthKey), "旧键删掉")
+            XCTAssertNil(d.object(forKey: HealthStandard.legacyNutritionKey))
+            return HealthStandard(rawValue: d.string(forKey: HealthStandard.storageKey) ?? "")!
+        }
         defer { d.removePersistentDomain(forName: "HealthStandardTests") }
-        XCTAssertEqual(HealthStandard.current(in: d), .china, "都没设：中国")
-        d.set(NutritionStandard.us.rawValue, forKey: NutritionStandard.storageKey)
-        XCTAssertEqual(HealthStandard.current(in: d), .fda, "跟随饮食分析标准")
-        HealthStandard.remember(.eu, in: d)
-        XCTAssertEqual(d.string(forKey: HealthStandard.storageKey), "eu")
-        XCTAssertEqual(HealthStandard.current(in: d), .eu, "记住用户的选择")
-        d.set(NutritionStandard.china.rawValue, forKey: NutritionStandard.storageKey)
-        XCTAssertEqual(HealthStandard.current(in: d), .eu, "选过之后不再跟随")
-        HealthStandard.remember(nil, in: d)
-        XCTAssertEqual(HealthStandard.current(in: d), .china)
+        XCTAssertEqual(fresh(nil, nil), .china, "都没设：中国")
+        XCTAssertEqual(fresh(nil, "china"), .china)
+        XCTAssertEqual(fresh(nil, "us"), .fda)
+        XCTAssertEqual(fresh(nil, "both"), .china, "中国 + 美国 → 中国")
+        XCTAssertEqual(fresh("", "us"), .fda, "成分健康度“跟随”→ 按饮食分析标准")
+        XCTAssertEqual(fresh("eu", "us"), .eu, "成分健康度选过的优先")
+        XCTAssertEqual(fresh("fda", "china"), .fda)
+        XCTAssertEqual(fresh("bogus", "china"), .china)
+        // 已有新设置：不被旧键覆盖
+        d.removePersistentDomain(forName: "HealthStandardTests")
+        HealthStandard.set(.eu, in: d)
+        d.set("us", forKey: HealthStandard.legacyNutritionKey)
+        HealthStandard.migrateIfNeeded(d)
+        XCTAssertEqual(HealthStandard.current(in: d), .eu)
     }
 
     // MARK: 评级随标准
@@ -497,7 +501,7 @@ final class HealthStandardTests: XCTestCase {
     /// 成品营养分析（LabelAnalysisView）与成分健康度卡片用同一套中国规则
     func testLabelAnalysisUsesSharedChinaRules() {
         func texts(_ p: Per100, _ e: NutrientExtras = NutrientExtras(), density: Double? = nil) -> [String] {
-            LabelAnalysisView.chinaClaimTexts(LabelAnalysisView.chinaNutrition(per100: p, extras: e, liquidDensity: density, servingGrams: 100))
+            LabelAnalysisView.claimTexts(LabelAnalysisView.nutrition(per100: p, extras: e, liquidDensity: density, servingGrams: 100), standard: .china)
         }
         // 固体也能“无能量”（旧版只对液体判断）
         XCTAssertTrue(texts(Per100(kcal: 4, protein: 0, carbs: 1, fat: 0)).contains("无能量（≤17 kJ/100 g，脂肪供能 ≤50%）"))
@@ -516,7 +520,7 @@ final class HealthStandardTests: XCTestCase {
         edit.kcal = 40; edit.protein = 1; edit.fat = 2.3; edit.carbs = 5; edit.saturatedFat = 0.2; edit.sugar = 3; edit.sodiumMg = 30
         edit.fiber = 2; edit.transFat = 0
         let p = edit.per100Values
-        let fromView = LabelAnalysisView.chinaNutrition(per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
+        let fromView = LabelAnalysisView.nutrition(per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
                                                         extras: p.extras, liquidDensity: nil, servingGrams: 100)
         XCTAssertEqual(ProductHealth.chinaClaims(fromView), ProductHealth.chinaClaims(edit.healthNutrition!))
         XCTAssertEqual(ProductHealth.chinaLights(fromView).map(\.level), ProductHealth.chinaLights(edit.healthNutrition!).map(\.level))
@@ -525,7 +529,7 @@ final class HealthStandardTests: XCTestCase {
         for c in ProductHealth.chinaClaims(fromView) { XCTAssertTrue(claimTitle.contains(c), c) }
 
         // “偏高”与卡片一致：每 100 g 达到参考量 20%
-        let cautions = LabelAnalysisView.chinaCautions(ProductHealth.chinaLights(food(fat: 12, sugar: 9, na: 400)))
+        let cautions = LabelAnalysisView.cautions(food(fat: 12, sugar: 9, na: 400), standard: .china)
         XCTAssertEqual(cautions.count, 2)
         XCTAssertTrue(cautions[0].hasPrefix("脂肪偏高（参考值 20%）"))
         XCTAssertTrue(cautions[1].hasPrefix("钠偏高（参考值 20%）"))
@@ -554,7 +558,8 @@ final class HealthStandardTests: XCTestCase {
         XCTAssertEqual(ChinaLabelRules.saltOilSugarStatement, "儿童青少年应避免过量摄入盐油糖")
         XCTAssertTrue(ChinaLabelRules.settingsNote.contains("“儿童青少年应避免过量摄入盐油糖”"))
         XCTAssertTrue(ChinaLabelRules.settingsNote.hasPrefix("GB 28050-2025 "))
-        XCTAssertTrue(ChinaLabelRules.settingsNote.contains("低蛋白质"))
+        XCTAssertFalse(ChinaLabelRules.settingsNote.contains("2011"), "不特别说明新旧版的改动")
+        XCTAssertFalse(ChinaLabelRules.settingsNote.contains("2025 版"))
         let r = ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 30, sugar: 40, na: 2000, kcal: 500), standard: .china)
         XCTAssertFalse(r.reasons.contains { ($0.title + $0.detail).contains("盐油糖") }, "不当作产品提示")
     }

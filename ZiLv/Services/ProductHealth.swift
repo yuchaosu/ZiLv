@@ -143,6 +143,8 @@ struct ProductHealthReport {
     /// 营养评分用的类别；nutriCategoryInferred = 按名称 / 配料判断出来的（false 且没有用户选择 = 默认）
     var nutriCategory: NutriCategory = .general
     var nutriCategorySource: NutriCategorySource = .fallback
+    /// 维生素、矿物质达到“来源 / 富含”的项（按所选标准的标签参考值）
+    var microHighlights: [MicroHighlight] = []
 
     /// 汇总卡片上的分类计数（代糖 2、防腐剂 1…），按类别固定顺序
     var counts: [(group: String, count: Int)] {
@@ -164,6 +166,16 @@ enum NutriCategorySource: Equatable {
     case inferred
     /// 判断不出，按一般食品（液体按饮料）
     case fallback
+}
+
+/// 一项维生素 / 矿物质达到“来源 / 富含”
+struct MicroHighlight: Identifiable, Equatable {
+    let micro: Micro
+    /// 占参考值的比例
+    let share: Double
+    /// 达到“富含 / 高”
+    let high: Bool
+    var id: Int { micro.rawValue }
 }
 
 enum ProductHealth {
@@ -340,13 +352,18 @@ enum ProductHealth {
     }
 
     /// FDA：21 CFR 101.54 / 60 / 61 / 62，按每份（标签份量近似参考份量）。没有份量返回空
+    /// 成品营养分析（LabelAnalysisView）和成分健康度卡片都用这一个函数；条件文字见 fdaClaimCondition
     static func fdaClaims(_ n: HealthNutrition) -> [String] {
         guard let serving = n.serving else { return [] }
         let k = serving / 100
-        // 小份量（≤30 g / mL，近似 RACC ≤30 g 或 ≤2 汤匙）：低脂、低钠、极低钠每 50 g 也要满足
+        // 小份量（≤30 g / mL，近似 RACC ≤30 g 或 ≤2 汤匙）：低能量、低脂、低钠、极低钠每 50 g 也要满足
         let small = serving <= 30 + 1e-9
         func per50OK(_ v100: Double?, _ limit: Double) -> Bool { !small || (v100 ?? 0) * 0.5 <= limit + 1e-9 }
         var out: [String] = []
+        // 21 CFR 101.60(b)：无能量 <5 kcal/份；低能量 ≤40 kcal/份（小份量每 50 g 也 ≤40）
+        if let kcal = n.kcal.map({ $0 * k }) {
+            if kcal < 5 { out.append("无能量") } else if kcal <= 40 + 1e-9, per50OK(n.kcal, 40) { out.append("低能量") }
+        }
         if let f = n.fat.map({ $0 * k }) {
             if f < 0.5 { out.append("无脂") } else if f <= 3, per50OK(n.fat, 3) { out.append("低脂") }
         }
@@ -361,10 +378,150 @@ enum ProductHealth {
             else if na <= 140, per50OK(n.sodiumMg, 140) { out.append("低钠") }
         }
         if let s = n.sugar.map({ $0 * k }), s < 0.5 { out.append("无糖") }
+        // 21 CFR 101.54：“高”≥20% DV、“良好来源”10–19% DV（蛋白质 DV 50 g；未按 PDCAAS 校正）
+        if let p = n.protein.map({ $0 * k / HealthReference.dvProtein }) {
+            if p >= 0.2 - 1e-9 { out.append("高蛋白") } else if p >= 0.1 - 1e-9 { out.append("蛋白质良好来源") }
+        }
         if let f = n.fiber.map({ $0 * k / HealthReference.dvFiber }) {
             if f >= 0.2 - 1e-9 { out.append("高膳食纤维") } else if f >= 0.1 - 1e-9 { out.append("膳食纤维良好来源") }
         }
         return out
+    }
+
+    /// FDA 声称的条件文字（每份），与 fdaClaims 的判断一致
+    static func fdaClaimCondition(_ claim: String, small: Bool) -> String {
+        let s50 = small ? "，每 50 g 也满足" : ""
+        switch claim {
+        case "无能量": return "<5 kcal/份"
+        case "低能量": return "≤40 kcal/份\(s50)"
+        case "无脂": return "<0.5 g/份"
+        case "低脂": return "≤3 g/份\(s50)"
+        case "无饱和脂肪": return "饱和脂肪、反式脂肪都 <0.5 g/份"
+        case "低饱和脂肪": return "≤1 g/份，供能 ≤15%"
+        case "无钠": return "<5 mg/份"
+        case "极低钠": return "≤35 mg/份\(s50)"
+        case "低钠": return "≤140 mg/份\(s50)"
+        case "无糖": return "<0.5 g/份"
+        case "高蛋白": return "≥ 每日参考值 20%（10 g/份）"
+        case "蛋白质良好来源": return "≥ 每日参考值 10%（5 g/份）"
+        case "高膳食纤维": return "≥ 每日参考值 20%（5.6 g/份）"
+        case "膳食纤维良好来源": return "≥ 每日参考值 10%（2.8 g/份）"
+        default: return ""
+        }
+    }
+
+    /// 欧盟：Reg. (EC) 1924/2006 附录营养声称条件（每 100 g；液体每 100 mL）。
+    /// 无能量 ≤4 kcal/100 mL（只适用于液体）；低能量 ≤40 kcal/100 g、≤20 kcal/100 mL；
+    /// 无脂 ≤0.5 g；低脂 ≤3 g/100 g、≤1.5 g/100 mL；
+    /// 无饱和脂肪：饱和 + 反式 ≤0.1 g；低饱和脂肪：饱和 + 反式 ≤1.5 g/100 g、≤0.75 g/100 mL，且供能 ≤10%（不知道反式脂肪按 0）；
+    /// 无糖 ≤0.5 g；低糖 ≤5 g/100 g、≤2.5 g/100 mL；无钠 ≤0.005 g、极低钠 ≤0.04 g、低钠 ≤0.12 g 钠（每 100 g 或 mL）；
+    /// （无钠条文只写每 100 g，这里液体按每 100 mL 同样判断；非天然矿泉水的饮用水低钠另有 ≤2 mg/100 mL，不判断）
+    /// 蛋白质来源：蛋白质供能 ≥12%，高蛋白 ≥20%；膳食纤维来源 ≥3 g/100 g 或 ≥1.5 g/100 kcal，高 ≥6 g/100 g 或 ≥3 g/100 kcal。
+    /// 维生素 / 矿物质、“不加糖 / 不加盐”（要知道加工过程）不在这里。
+    static func euClaims(_ n: HealthNutrition) -> [String] {
+        var out: [String] = []
+        let l = n.perML
+        if let kcal = n.kcal {
+            if l, kcal <= 4 + 1e-9 { out.append("无能量") } else if kcal <= (l ? 20 : 40) + 1e-9 { out.append("低能量") }
+        }
+        if let f = n.fat { if f <= 0.5 + 1e-9 { out.append("无脂") } else if f <= (l ? 1.5 : 3) + 1e-9 { out.append("低脂") } }
+        if let sf = n.saturatedFat {
+            let st = sf + max(n.transFat ?? 0, 0)
+            let energyOK = n.kcal.map { $0 <= 0 || st * 9 / $0 <= 0.1 + 1e-9 } ?? true
+            if st <= 0.1 + 1e-9 { out.append("无饱和脂肪") } else if st <= (l ? 0.75 : 1.5) + 1e-9, energyOK { out.append("低饱和脂肪") }
+        }
+        if let s = n.sugar { if s <= 0.5 + 1e-9 { out.append("无糖") } else if s <= (l ? 2.5 : 5) + 1e-9 { out.append("低糖") } }
+        if let na = n.sodiumMg {
+            if na <= 5 + 1e-9 { out.append("无钠") } else if na <= 40 + 1e-9 { out.append("极低钠") } else if na <= 120 + 1e-9 { out.append("低钠") }
+        }
+        if let p = n.protein, let kcal = n.kcal, kcal > 0 {
+            let share = p * 4 / kcal
+            if share >= 0.2 - 1e-9 { out.append("高蛋白") } else if share >= 0.12 - 1e-9 { out.append("蛋白质来源") }
+        }
+        if let f = n.fiber {
+            // 纤维条件按每 100 g（液体按密度换回）或每 100 kcal
+            let per100g = l ? f / max(n.density, 0.01) : f
+            let per100kcal = n.kcal.flatMap { $0 > 0 ? f / $0 * 100 : nil } ?? 0
+            if per100g >= 6 - 1e-9 || per100kcal >= 3 - 1e-9 { out.append("高膳食纤维") }
+            else if per100g >= 3 - 1e-9 || per100kcal >= 1.5 - 1e-9 { out.append("膳食纤维来源") }
+        }
+        return out
+    }
+
+    /// 欧盟声称的条件文字，与 euClaims 的判断一致
+    static func euClaimCondition(_ claim: String, liquid: Bool) -> String {
+        let u = liquid ? "100 mL" : "100 g"
+        switch claim {
+        case "无能量": return "≤4 kcal/100 mL"
+        case "低能量": return "≤\(liquid ? 20 : 40) kcal/\(u)"
+        case "无脂": return "≤0.5 g/\(u)"
+        case "低脂": return "≤\(liquid ? "1.5" : "3") g/\(u)"
+        case "无饱和脂肪": return "饱和 + 反式 ≤0.1 g/\(u)"
+        case "低饱和脂肪": return "饱和 + 反式 ≤\(liquid ? "0.75" : "1.5") g/\(u)，供能 ≤10%"
+        case "无糖": return "≤0.5 g/\(u)"
+        case "低糖": return "≤\(liquid ? "2.5" : "5") g/\(u)"
+        case "无钠": return "≤5 mg/\(u)"
+        case "极低钠": return "≤40 mg/\(u)"
+        case "低钠": return "≤120 mg/\(u)"
+        case "高蛋白": return "蛋白质供能 ≥20%"
+        case "蛋白质来源": return "蛋白质供能 ≥12%"
+        case "高膳食纤维": return "≥6 g/100 g 或 ≥3 g/100 kcal"
+        case "膳食纤维来源": return "≥3 g/100 g 或 ≥1.5 g/100 kcal"
+        default: return ""
+        }
+    }
+
+    /// 所选标准的营养声称
+    static func claims(_ n: HealthNutrition, standard: HealthStandard) -> [String] {
+        switch standard {
+        case .china: return chinaClaims(n)
+        case .fda: return fdaClaims(n)
+        case .eu: return euClaims(n)
+        }
+    }
+
+    /// 声称 + 条件文字（成品营养分析、成分健康度卡片共用）
+    static func claimTexts(_ n: HealthNutrition, standard: HealthStandard) -> [String] {
+        claims(n, standard: standard).map { c in
+            let cond: String
+            switch standard {
+            case .china: cond = chinaClaimCondition(c, liquid: n.perML)
+            case .fda: cond = fdaClaimCondition(c, small: (n.serving ?? 100) <= 30 + 1e-9)
+            case .eu: cond = euClaimCondition(c, liquid: n.perML)
+            }
+            return cond.isEmpty ? c : "\(c)（\(cond)）"
+        }
+    }
+
+    // MARK: 维生素、矿物质“来源 / 富含”
+
+    /// 中国：GB 28050 附录 C 维生素 / 矿物质“来源 / 含有”≥15% NRV（每 100 g；液体每 100 mL ≥7.5%），“高 / 富含”为其 2 倍；
+    /// 欧盟：1924/2006 “source of”= 1169/2011 附录 XIII A 部分第 2 点的显著量（15% RI / 100 g，饮料 7.5% / 100 mL），“high”为其 2 倍；
+    /// 美国：21 CFR 101.54 每份“良好来源”10–19% DV、“高”≥20% DV（没有份量按每 100 g / mL）。
+    /// 参考值见 MicroLabelReference（叶酸按 μg DFE 直接和欧盟 RI 的叶酸 200 μg 比，是近似）。
+    static func microHighlights(_ micros: Micros?, nutrition n: HealthNutrition, standard: HealthStandard) -> [MicroHighlight] {
+        guard let micros else { return [] }
+        let ref = MicroLabelReference.forStandard(standard)
+        let k: Double, source: Double
+        switch standard {
+        case .fda: k = (n.serving ?? 100) / 100; source = 0.1
+        case .china, .eu: k = 1; source = n.perML ? 0.075 : 0.15
+        }
+        return Micro.additional.compactMap { m in
+            guard let v = micros[m], v > 0, let r = ref[m], r > 0 else { return nil }
+            let share = v * k / r
+            guard share >= source - 1e-9 else { return nil }
+            return MicroHighlight(micro: m, share: share, high: share >= source * 2 - 1e-9)
+        }
+    }
+
+    /// “来源 / 富含”的判断说明（短名）
+    static func microHighlightNote(_ standard: HealthStandard, perML: Bool, serving: Double?) -> String {
+        switch standard {
+        case .china: return "维生素、矿物质：每 \(perML ? "100 mL" : "100 g") 达到营养素参考值的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
+        case .fda: return "维生素、矿物质：\(serving == nil ? "每 100 g（没有份量）" : "每份")达到每日参考值的 10% 为良好来源，20% 为高"
+        case .eu: return "维生素、矿物质：每 \(perML ? "100 mL" : "100 g") 达到参考摄入量的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
+        }
     }
 
     // MARK: 营养评分（Nutri-Score）
@@ -471,11 +628,13 @@ enum ProductHealth {
                                   "hydrogenated", "invert sugar", "shortening"]
 
     /// name：食品名称（判断营养评分类别用）；nutriCategory：用户选的类别，nil = 自动
+    /// micros：维生素、矿物质（与 nutrition 同一基准：每 100 g，液体每 100 mL）
     static func analyze(ingredients text: String?, nutrition: HealthNutrition?, standard: HealthStandard = .eu,
-                        name: String? = nil, nutriCategory: NutriCategory? = nil) -> ProductHealthReport {
+                        name: String? = nil, nutriCategory: NutriCategory? = nil, micros: Micros? = nil) -> ProductHealthReport {
         var r = ProductHealthReport()
         r.standard = standard
         r.lightsBasis = basis(nutrition, standard: standard)
+        if let nutrition { r.microHighlights = microHighlights(micros, nutrition: nutrition, standard: standard) }
         let raw = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !raw.isEmpty {
             r.list = IngredientParser.parse(raw)
@@ -586,6 +745,14 @@ enum ProductHealth {
         }
         switch std {
         case .eu:
+            if let n = nutrition {
+                let claims = euClaims(n)
+                if !claims.isEmpty {
+                    out.append(HealthReason(id: "claims", title: "符合欧盟“\(claims.joined(separator: "、"))”条件",
+                                            detail: "按欧盟营养声称条件（\(n.perML ? "每 100 mL" : "每 100 g")）判断，包装上可以这样标示。",
+                                            severity: .positive))
+                }
+            }
             let greens = r.lights.filter { $0.level == .low }.map(\.nutrient)
             if !greens.isEmpty {
                 out.append(HealthReason(id: "low", title: "低\(greens.joined(separator: "、低"))",
@@ -776,10 +943,11 @@ extension CustomFood {
     /// 成分健康度：配料表 + 营养（每 100 g / mL）；成品每份份量用于 FDA 每份的每日参考值
     func healthReport(standard: HealthStandard = .current, nutriCategory: NutriCategory? = nil) -> ProductHealthReport {
         let serving = kind == .product && unitGrams > 0 && !["g", "mL", "克", "毫升"].contains(unit) ? unitGrams : nil
+        let input = FoodAnalysisInput.of(ingredient(amount: 1), serving: serving)
         return ProductHealth.analyze(ingredients: ingredientsText,
                                      nutrition: HealthNutrition(per100g: fat, extras: extras, liquidDensity: liquidDensity,
                                                                 kcal: kcal, protein: protein, servingGrams: serving),
-                                     standard: standard, name: name, nutriCategory: nutriCategory)
+                                     standard: standard, name: name, nutriCategory: nutriCategory, micros: input.micros)
     }
     var healthReport: ProductHealthReport { healthReport() }
 }
@@ -788,7 +956,15 @@ extension LabelEdit {
     /// 表单 / 扫描页当前内容的成分健康度
     func healthReport(standard: HealthStandard = .current, nutriCategory: NutriCategory? = nil) -> ProductHealthReport {
         ProductHealth.analyze(ingredients: ingredientsText, nutrition: healthNutrition, standard: standard,
-                              name: name, nutriCategory: nutriCategory)
+                              name: name, nutriCategory: nutriCategory, micros: healthMicros)
+    }
+
+    /// 维生素、矿物质（与 healthNutrition 同一基准：每 100 g，液体每 100 mL）
+    var healthMicros: Micros {
+        let k = (liquid ? max(density, 0.01) : 1) / printFactor
+        var m = Micros()
+        for (x, v) in moreMicros { m[x] = v * k }
+        return m
     }
     var healthReport: ProductHealthReport { healthReport() }
 
@@ -800,5 +976,63 @@ extension LabelEdit {
         return HealthNutrition(per100g: fat == nil ? -1 : p.fat, extras: p.extras, liquidDensity: liquid ? d : nil,
                                kcal: kcal == nil ? nil : p.kcal, protein: protein == nil ? nil : p.protein,
                                servingGrams: servingGrams > 0 ? servingGrams * d : nil)
+    }
+}
+
+// MARK: - 食材、成品、自制菜的营养分析（三种标准共用）
+
+/// 营养分析的输入：每 100 g（液体每 100 mL）的营养、维生素矿物质，以及每份份量。
+/// 内置食物、自建食材、成品、菜谱 / 一锅都先变成它，再交给 ProductHealth.analyze（和成品的成分健康度同一套规则）
+struct FoodAnalysisInput: Equatable {
+    var name: String
+    var nutrition: HealthNutrition
+    /// 与 nutrition 同一基准
+    var micros: Micros
+    /// 配料表（只有成品有）
+    var ingredientsText: String?
+    /// 计算方法的说明（菜谱：按熟重 / 生重；部分食材缺数据）
+    var note: String?
+
+    func report(standard: HealthStandard, nutriCategory: NutriCategory? = nil) -> ProductHealthReport {
+        ProductHealth.analyze(ingredients: ingredientsText, nutrition: nutrition, standard: standard,
+                              name: name, nutriCategory: nutriCategory, micros: micros)
+    }
+
+    /// 一种食物（内置、自建、成品）。serving：每份克数；默认取当前单位（不是 g / mL 时）
+    static func of(_ i: Ingredient, serving: Double?? = nil) -> FoodAnalysisInput {
+        let per100 = i.micros100 ?? Micros()
+        func m(_ x: Micro) -> Double { per100[x] ?? -1 }
+        let s: Double? = serving ?? (!["g", "mL", Ingredient.ml].contains(i.unit) && i.unitGrams > 0 ? i.unitGrams : nil)
+        let n = HealthNutrition(per100g: i.per100.fat,
+                                extras: NutrientExtras(sugar: m(.sugar), sodiumMg: m(.sodium), saturatedFat: m(.saturatedFat),
+                                                       cholesterolMg: m(.cholesterol), fiber: m(.fiber)),
+                                liquidDensity: i.density, kcal: i.per100.kcal, protein: i.per100.protein, servingGrams: s)
+        return FoodAnalysisInput(name: i.name, nutrition: n, micros: per100.scaled(i.density ?? 1),
+                                 ingredientsText: i.ingredientsText?.isEmpty == false ? i.ingredientsText : nil)
+    }
+
+    /// 自制菜（菜谱 / 一锅）：食材相加，按整锅熟重折算每 100 g；没称熟重时按生食材总重估算。
+    /// serving：每份克数（这一顿吃的克数；没有时美国 FDA 按每 100 g）
+    static func dish(name: String, ingredients list: [Ingredient], cookedWeight: Double?, serving: Double? = nil) -> FoodAnalysisInput? {
+        let raw = list.reduce(0) { $0 + $1.grams }
+        guard raw > 0 else { return nil }
+        let cooked = (cookedWeight ?? 0) > 0 ? cookedWeight! : nil
+        let weight = cooked ?? raw
+        let k = 100 / weight
+        let total = list.totalNutrition
+        let micros = list.totalMicros
+        let m100 = micros.scaled(k)
+        func m(_ x: Micro) -> Double { m100[x] ?? -1 }
+        let n = HealthNutrition(per100g: total.fat * k,
+                                extras: NutrientExtras(sugar: m(.sugar), sodiumMg: m(.sodium), saturatedFat: m(.saturatedFat),
+                                                       cholesterolMg: m(.cholesterol), fiber: m(.fiber)),
+                                liquidDensity: nil, kcal: total.calories * k, protein: total.protein * k,
+                                servingGrams: serving.flatMap { $0 > 0 ? $0 : nil })
+        var note = cooked != nil ? "按整锅熟重 \(Int(weight.rounded())) g 折算每 100 g" : "没有称整锅熟重，按生食材总重 \(Int(weight.rounded())) g 估算每 100 g（熟重通常更轻，实际每 100 g 会更高）"
+        note += (serving ?? 0) > 0 ? "；每份按这一顿 \(Int(serving!.rounded())) g。" : "。"
+        if micros.unknownGrams > 0.5 { note += "部分食材缺少营养素数据（约 \(Int(micros.unknownGrams.rounded())) g），糖、钠等可能偏低。" }
+        var out = FoodAnalysisInput(name: name, nutrition: n, micros: m100, ingredientsText: nil, note: note)
+        out.micros.unknownGrams = 0
+        return out
     }
 }

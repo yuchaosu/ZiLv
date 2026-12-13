@@ -82,11 +82,33 @@ enum MicroLabelReference {
         .copper: 0.9, .manganese: 2.3, .chromium: 35, .molybdenum: 45, .chloride: 2300, .potassium: 4700,
     ]
 
+    /// 欧盟 Reg. (EU) 1169/2011 附录 XIII A 部分 维生素和矿物质的参考摄入量（RI，成人）。叶酸按叶酸 200 μg 计；胆碱没有 RI
+    static let euRI: [Micro: Double] = [
+        .vitaminA: 800, .vitaminD: 5, .vitaminE: 12, .vitaminK: 75, .vitaminC: 80, .thiamin: 1.1, .riboflavin: 1.4,
+        .niacin: 16, .vitaminB6: 1.4, .folate: 200, .vitaminB12: 2.5, .biotin: 50, .pantothenicAcid: 6,
+        .potassium: 2000, .chloride: 800, .calcium: 800, .phosphorus: 700, .magnesium: 375, .iron: 14, .zinc: 10,
+        .copper: 1, .manganese: 2, .fluoride: 3.5, .selenium: 55, .chromium: 40, .molybdenum: 50, .iodine: 150,
+    ]
+
+    /// 标签本身的格式决定百分比的含义：美国 %DV、欧盟 %RI、其余按中国 NRV%
+    static func forFormat(_ format: String) -> [Micro: Double] {
+        format.contains("美国") ? fdaDV : format.contains("欧盟") ? euRI : chinaNRV
+    }
+
+    /// 所选标准的标签参考值（显示占比用）
+    static func forStandard(_ s: HealthStandard) -> [Micro: Double] {
+        switch s {
+        case .china: return chinaNRV
+        case .fda: return fdaDV
+        case .eu: return euRI
+        }
+    }
+
     /// 合理性上限用的参考量：中国 NRV，没有的用 FDA DV
     static func any(_ m: Micro) -> Double? { chinaNRV[m] ?? fdaDV[m] }
 }
 
-/// 营养标签规则解析（不依赖 LLM）：自动区分中国 GB 28050 营养成分表与美国 FDA Nutrition Facts
+/// 营养标签规则解析（不依赖 LLM）：自动区分中国 GB 28050 营养成分表、美国 FDA Nutrition Facts 与欧盟营养声明
 enum NutritionLabelParser {
     /// 识别出的一行文字（同一行的多个文本块已按 x 顺序拼接）
     /// 两种阅读顺序各解析一次（按行 / 按块从上到下），取更完整、能量与三大营养素更吻合的一个
@@ -140,7 +162,20 @@ enum NutritionLabelParser {
         let isUS = joined.contains("nutrition facts") || joined.contains("serving size")
             || (joined.contains("calories") && joined.contains("total fat"))
         let hasChinese = lines.contains { $0.contains("能量") || $0.contains("蛋白质") || $0.contains("熱量") || $0.contains("蛋白質") || $0.contains("营养成分") || $0.contains("營養標示") }
-        return isUS && !hasChinese ? parseUS(lines: lines, sequential: sequential) : parseChina(lines: lines, sequential: sequential)
+        if isUS && !hasChinese { return parseUS(lines: lines, sequential: sequential) }
+        if !hasChinese && isEU(joined) { return parseChina(lines: lines, sequential: sequential, format: euFormat) }
+        return parseChina(lines: lines, sequential: sequential)
+    }
+
+    static let euFormat = "欧盟营养声明"
+
+    /// 欧盟营养声明（Reg. (EU) 1169/2011）：每 100 g / 100 mL，标“of which saturates”“Salt”，百分比是参考摄入量 RI
+    static func isEU(_ joined: String) -> Bool {
+        let l = joined.lowercased()
+        if l.contains("nutrition facts") || l.contains("serving size") || l.contains("daily value") { return false }
+        let markers = ["saturates", "reference intake", "nutrition declaration", "typical values", "nutrition information typical"]
+        if markers.contains(where: l.contains) { return true }
+        return l.range(of: #"\bsalt\b"#, options: .regularExpression) != nil && l.contains("kj") && l.contains("energy")
     }
 
     /// 美国 FDA Nutrition Facts：数值按每份（Serving size）标注
@@ -168,8 +203,9 @@ enum NutritionLabelParser {
     }
 
     /// 中国预包装食品营养标签（GB 28050）
-    static func parseChina(lines: [String], sequential: Bool = false) -> LabelReading {
+    static func parseChina(lines: [String], sequential: Bool = false, format: String = "中国营养成分表") -> LabelReading {
         var r = LabelReading()
+        r.format = format
         let all = lines.map(normalize)
         let joined = all.joined(separator: " ")
 
@@ -222,9 +258,11 @@ enum NutritionLabelParser {
         r.cholesterolMg = v[.cholesterol]
         r.fiber = v[.fiber]
         r.sodiumMg = v[.sodium]
+        // 欧盟标盐不标钠：钠 = 盐 ÷ 2.5（1 g 盐 = 400 mg 钠）
+        if r.sodiumMg == nil, let salt = v[.salt], r.format.contains("欧盟") { r.sodiumMg = salt * 400 }
         r.micros = x.micros
-        // 只印了百分比的：按标签所属标准的参考值换算（中国 NRV / 美国 FDA DV）
-        let ref = r.format.contains("美国") ? MicroLabelReference.fdaDV : MicroLabelReference.chinaNRV
+        // 只印了百分比的：按标签本身格式的参考值换算（中国 NRV / 美国 FDA DV / 欧盟 RI），与设置里选的标准无关
+        let ref = MicroLabelReference.forFormat(r.format)
         for (m, pct) in x.microPercents where r.micros[m] == nil {
             guard let base = ref[m] else { continue }
             r.micros[m] = pct / 100 * base
@@ -236,7 +274,8 @@ enum NutritionLabelParser {
     static func noteMicrosFromPercent(_ r: inout LabelReading) {
         guard !r.microsFromPercent.isEmpty else { return }
         let names = Micro.allCases.filter(r.microsFromPercent.contains).map(\.title).joined(separator: "、")
-        let std = r.format.contains("美国") ? "每日参考值百分比（美国 FDA）" : "营养素参考值百分比（中国标准）"
+        let std = r.format.contains("美国") ? "每日参考值百分比（美国 FDA）"
+            : r.format.contains("欧盟") ? "参考摄入量百分比（欧盟）" : "营养素参考值百分比（中国标准）"
         r.warnings.append("\(names)只识别到\(std)，已按参考值推算含量，请对照包装核对。")
     }
 

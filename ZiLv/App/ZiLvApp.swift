@@ -9,6 +9,7 @@ struct ZiLvApp: App {
     // 旧版本只有一个「重量单位」：体重 / 训练单位都从它初始化（只执行一次）
     init() {
         WeightUnit.migrateIfNeeded()
+        HealthStandard.migrateIfNeeded()
         // 有氧时长提示可以换成智能建议
         CoachAdvice.installPlanHints()
     }

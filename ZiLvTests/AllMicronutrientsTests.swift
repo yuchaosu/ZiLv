@@ -43,11 +43,11 @@ final class AllMicronutrientsTests: XCTestCase {
     // MARK: 参考摄入量
 
     func testReferenceCoversEverything() {
-        for std in [NutritionStandard.china, .us] {
+        for std in HealthStandard.allCases {
             for sex in [Sex.male, .female] {
                 for age in [20, 35, 55, 68, 80] {
                     let t = MicroReference.targets(sex: sex, age: age, kcal: 2000, standard: std)
-                    XCTAssertEqual(Set(t.keys), Set(Micro.allCases), "\(std) \(sex) \(age)")
+                    XCTAssertEqual(Set(t.keys), Set(Micro.allCases).subtracting(std == .eu ? [.chromium] : []), "\(std) \(sex) \(age)")  // EFSA 没有铬的 DRV
                     for (m, x) in t {
                         XCTAssertGreaterThan(x.value, 0, m.title)
                         if let u = x.upper { XCTAssertGreaterThan(u, x.value, "\(m.title) UL 应高于推荐量") }
@@ -58,7 +58,7 @@ final class AllMicronutrientsTests: XCTestCase {
     }
 
     func testUSReferenceValues() {
-        let m = MicroReference.targets(sex: .male, age: 30, kcal: 2400, standard: .us)
+        let m = MicroReference.targets(sex: .male, age: 30, kcal: 2400, standard: .fda)
         XCTAssertEqual(m[.thiamin]?.value, 1.2)
         XCTAssertEqual(m[.riboflavin]?.value, 1.3)
         XCTAssertEqual(m[.niacin]?.value, 16)
@@ -75,7 +75,7 @@ final class AllMicronutrientsTests: XCTestCase {
         XCTAssertEqual(m[.molybdenum]?.value, 45)
         XCTAssertEqual(m[.fluoride]?.value, 4)
         XCTAssertEqual(m[.chloride]?.value, 2300)
-        let f75 = MicroReference.targets(sex: .female, age: 75, kcal: 1800, standard: .us)
+        let f75 = MicroReference.targets(sex: .female, age: 75, kcal: 1800, standard: .fda)
         XCTAssertEqual(f75[.vitaminB6]?.value, 1.5)
         XCTAssertEqual(f75[.chromium]?.value, 20)
         XCTAssertEqual(f75[.chloride]?.value, 1800)

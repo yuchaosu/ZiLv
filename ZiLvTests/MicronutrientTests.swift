@@ -70,10 +70,10 @@ final class MicronutrientTests: XCTestCase {
         XCTAssertEqual(cnM[.calcium]?.value, 800)
         XCTAssertEqual(cnM[.iron]?.value, 12)
         XCTAssertEqual(cnM[.sodium]?.isLimit, true)
-        let usF = MicroReference.targets(sex: .female, age: 30, kcal: 1800, standard: .us)
+        let usF = MicroReference.targets(sex: .female, age: 30, kcal: 1800, standard: .fda)
         XCTAssertEqual(usF[.iron]?.value, 18)
         XCTAssertEqual(usF[.fiber]?.value, 25)   // 14 g / 1000 千卡
-        let usF60 = MicroReference.targets(sex: .female, age: 60, kcal: 1800, standard: .us)
+        let usF60 = MicroReference.targets(sex: .female, age: 60, kcal: 1800, standard: .fda)
         XCTAssertEqual(usF60[.calcium]?.value, 1200)
         XCTAssertEqual(usF60[.iron]?.value, 8)
         XCTAssertEqual(Set(cnM.keys), Set(Micro.allCases))

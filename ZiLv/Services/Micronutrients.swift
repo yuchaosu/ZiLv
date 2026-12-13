@@ -255,6 +255,7 @@ extension FoodEntry {
 ///       年龄段 18–29 / 30–49 / 50–64 / 65–74 / 75+。
 /// 美国：Dietary Reference Intakes（National Academies / IOM 1997–2011，钠钾 2019 更新），RDA 或 AI；
 ///       年龄段 19–30 / 31–50 / 51–70 / >70。
+/// 欧盟：EFSA Dietary Reference Values（2010–2019 各营养素意见，UL 含 2022–2023 更新），PRI 或 AI；成人基本不分年龄段。
 /// upper：可耐受最高摄入量（UL）。只列出针对全部膳食的 UL；只针对补充剂 / 强化剂的（维生素 A 预成型、维生素 E、
 ///        烟酸、叶酸（合成叶酸）、镁（美国））不放进来，以免拿食物总量和它比较误报。
 enum MicroReference {
@@ -264,7 +265,7 @@ enum MicroReference {
         var upper: Double? = nil
     }
 
-    static func targets(sex: Sex, age: Int, kcal: Double, standard: NutritionStandard = .current) -> [Micro: Target] {
+    static func targets(sex: Sex, age: Int, kcal: Double, standard: HealthStandard = .current) -> [Micro: Target] {
         let male = sex == .male
         let china = standard == .china
         var t: [Micro: Target] = [:]
@@ -272,14 +273,49 @@ enum MicroReference {
         func lim(_ m: Micro, _ v: Double) { t[m] = Target(value: v, isLimit: true) }
         /// 按性别取值
         func mf(_ m: Double, _ f: Double) -> Double { male ? m : f }
-        // 膳食纤维：中国 25–30 g；美国 14 g / 1000 千卡
-        rec(.fiber, china ? 25 : max(21, (kcal * 14 / 1000).rounded()))
-        // 糖：添加糖 < 10% 能量（两国一致；此处是总糖的粗略上限）
+        // 膳食纤维：中国 25–30 g；美国 14 g / 1000 千卡；欧盟 EFSA AI 25 g
+        rec(.fiber, standard == .fda ? max(21, (kcal * 14 / 1000).rounded()) : 25)
+        // 糖：添加糖 < 10% 能量（中美膳食指南；EFSA 2022 只说“越少越好”，沿用 10%）；此处是总糖的粗略上限
         lim(.sugar, (kcal * 0.10 / 4).rounded())
         lim(.saturatedFat, (kcal * 0.10 / 9).rounded())
         lim(.cholesterol, 300)
-        lim(.sodium, china ? 2000 : 2300)
-        if china {
+        lim(.sodium, standard.sodiumLimitMg)
+        if standard == .eu {
+            // 欧盟：EFSA 膳食参考值（Dietary Reference Values，DRV Finder 汇总的成人值）。PRI（人群参考摄入量）或 AI（适宜摄入量）；
+            // UL 取 EFSA / SCF 针对全部膳食的值（EFSA《Overview on Tolerable Upper Intake Levels》第 11 版，2025）。
+            // 核对：EFSA DRV 汇总报告（2017）+ EFSA DRV Finder 数据；钠、氯另见 EFSA Journal 2019;17:5778/5779，
+            // 维生素 E、B6、氟的 UL 另有非 EFSA 来源。EFSA 对 65 岁以上没有单独的微量营养素数值。
+            // 女性 50 岁以上按已绝经取铁 11 mg（仍有月经为 16 mg）；锌按中等植酸摄入（600 mg/天）的 PRI；
+            // 硫胺素、烟酸按能量计（0.1 mg/MJ、1.6 mg NE/MJ）。EFSA 没有铬的 DRV（2014 认为铬不是必需营养素），不设目标
+            let mj = kcal * 4.184 / 1000
+            rec(.potassium, 3500)                                             // AI
+            rec(.calcium, age < 25 ? 1000 : 950, ul: 2500)                    // PRI
+            rec(.phosphorus, 550)                                             // AI
+            rec(.magnesium, mf(350, 300))                                     // AI；UL 250 只针对补充剂
+            rec(.chloride, 3100)                                              // 安全充足摄入量
+            rec(.iron, male || age >= 50 ? 11 : 16)                           // PRI；没有 UL（2024 安全水平 40 mg）
+            rec(.zinc, mf(11.7, 9.3), ul: 25)                                 // PRI（植酸 600 mg/天）
+            rec(.selenium, 70, ul: 255)                                       // AI
+            rec(.iodine, 150, ul: 600)                                        // AI
+            rec(.copper, mf(1.6, 1.3), ul: 5)                                 // AI；UL 5 mg 来自 SCF 2003
+            rec(.manganese, 3)                                                // AI；没有 UL（2023 安全水平 8 mg）
+            rec(.fluoride, mf(3.4, 2.9))                                      // AI；EFSA 2025 取消成人 UL，只给安全摄入水平 3.3 mg
+            rec(.molybdenum, 65, ul: 600)                                     // AI
+            rec(.vitaminA, mf(750, 650))                                      // PRI，μg RE；UL 3000 只针对预成型维生素 A
+            rec(.vitaminD, 15, ul: 100)                                       // AI
+            rec(.vitaminE, mf(13, 11), ul: 300)                               // AI，mg α-生育酚；UL 300（SCF 2003，EFSA 2024 保留）针对全部膳食
+            rec(.vitaminK, 70)                                                // AI
+            rec(.vitaminC, mf(110, 95))                                       // PRI
+            rec(.thiamin, (mj * 0.1 * 10).rounded() / 10)                     // PRI 0.1 mg/MJ
+            rec(.riboflavin, 1.6)                                             // PRI
+            rec(.niacin, (mj * 1.6).rounded())                                // PRI 1.6 mg NE/MJ；UL 只针对烟酸、烟酰胺补充剂
+            rec(.vitaminB6, mf(1.7, 1.6), ul: 12)                             // PRI
+            rec(.folate, 330)                                                 // PRI，μg DFE；UL 1000 只针对合成叶酸
+            rec(.vitaminB12, 4)                                               // AI
+            rec(.pantothenicAcid, 5)                                          // AI
+            rec(.biotin, 40)                                                  // AI
+            rec(.choline, 400)                                                // AI
+        } else if china {
             // 中国 DRIs 2023（RNI / AI；UL）。逐项与 WS/T 578.2–578.5 修订稿（2025，引用 DRIs 2023）及
             // China CDC Weekly 2024/2025 补充表、2013 版现行标准（WS/T 578-2017/2018）核对；
             // 磷、氯、铬、锰（分性别）、氟、铜（75+）、B6 的 UL（50+）只在修订稿中查到

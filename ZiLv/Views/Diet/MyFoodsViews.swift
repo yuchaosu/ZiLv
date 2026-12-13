@@ -406,6 +406,9 @@ struct CustomFoodFormView: View {
         } header: { Text("常用单位") } footer: {
             Text("可以加多个，如 1 个 = 50 g、1 勺 = 15 mL、1 碗 = 200 g；按住拖动排序，左滑删除。记一餐时默认用第一个；做菜谱时默认按\(edit.liquid ? "毫升" : "克")。所有单位都在单位菜单里可选。")
         }
+        if let n = edit.healthNutrition, (edit.kcal ?? 0) > 0 {
+            FoodNutritionAnalysisSection(input: FoodAnalysisInput(name: edit.name, nutrition: n, micros: edit.healthMicros))
+        }
     }
 
     // MARK: 成品

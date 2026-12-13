@@ -58,7 +58,7 @@ enum SuggestionOptimizer {
                      "每日目标：热量 \(Int(t.calories)) 千卡，蛋白质 \(Int(t.protein)) g，碳水 \(Int(t.carbs)) g，脂肪 \(Int(t.fat)) g。",
                      "日均摄入：热量 \(Int(a.calories)) 千卡，蛋白质 \(Int(a.protein)) g，碳水 \(Int(a.carbs)) g，脂肪 \(Int(a.fat)) g。",
                      "达标 \(s.onTargetDays) 天，超出 \(s.overDays) 天，偏少 \(s.underDays) 天。",
-                     "饮食分析标准：\(NutritionStandard.current.title)。"]
+                     "营养标准：\(HealthStandard.current.title)。"]
         let total = s.mealCalories.values.reduce(0, +)
         if total > 0 {
             lines.append("三餐占比：" + MealType.allCases.map { "\($0.title) \(Comparator.pct((s.mealCalories[$0] ?? 0) / total))" }.joined(separator: "，"))

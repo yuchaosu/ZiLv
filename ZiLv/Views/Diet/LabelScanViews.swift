@@ -228,7 +228,7 @@ struct NutritionLabelScanView: View {
         Section {
             ForEach(found) { m in
                 EditValueRow(title: m.formTitle, value: microBinding(m), unit: m.unit, decimals: 2,
-                             note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按每日参考值推算" : "按营养素参考值推算") : nil)
+                             note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按每日参考值推算" : r.format.contains("欧盟") ? "按参考摄入量推算" : "按营养素参考值推算") : nil)
             }
             DisclosureGroup(found.isEmpty ? "补充维生素、矿物质（包装上有就填）" : "补充其他项") {
                 MicroGroupEditor(values: $edit.moreMicros, excluding: Set(found))
@@ -433,26 +433,27 @@ struct EditValueRow: View {
 
 // MARK: - 成分分析
 
-/// 成品营养分析：按设置显示中国标准（与成分健康度卡片共用 ProductHealth.chinaLights / chinaClaims）和/或美国标准（FDA %DV / 营养声称）
+/// 成品营养分析：按 App 统一的营养标准显示（中国 / 美国 FDA / 欧盟）。声称、高低判断和成分健康度卡片共用 ProductHealth 的规则；
+/// 上方的选择器改的是全局设置（和设置、成分健康度卡片同一个）
 struct LabelAnalysisView: View {
     let per100: Per100
     var extras = NutrientExtras()
     var servingGrams: Double = 100
     var unit: String = "份"
-    /// 液体（g/mL）：中国标准按每 100 mL 判断（液体另有阈值），份量显示毫升
+    /// 液体（g/mL）：中国、欧盟按每 100 mL 判断（液体另有阈值），份量显示毫升
     var liquidDensity: Double? = nil
     @Query private var profiles: [UserProfile]
-    @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
+    @AppStorage(HealthStandard.storageKey) private var standardRaw = HealthStandard.china.rawValue
 
-    private var standard: NutritionStandard { NutritionStandard(rawValue: standardRaw) ?? .both }
+    private var standard: HealthStandard { HealthStandard(rawValue: standardRaw) ?? .china }
     private var serving: Double { max(servingGrams, 1) }
     private func perServing(_ v: Double) -> Double { v * serving / 100 }
     private var isLiquid: Bool { liquidDensity != nil }
-    /// 中国标准的判断数据（每 100 g，液体每 100 mL）：和成分健康度卡片用同一套规则（ProductHealth.chinaLights / chinaClaims）
-    private var chinaNutrition: HealthNutrition {
-        LabelAnalysisView.chinaNutrition(per100: per100, extras: extras, liquidDensity: liquidDensity, servingGrams: servingGrams)
+    /// 判断数据（每 100 g，液体每 100 mL；带每份份量）：和成分健康度卡片用同一个结构
+    private var nutrition: HealthNutrition {
+        Self.nutrition(per100: per100, extras: extras, liquidDensity: liquidDensity, servingGrams: servingGrams)
     }
-    static func chinaNutrition(per100: Per100, extras: NutrientExtras, liquidDensity: Double?, servingGrams: Double) -> HealthNutrition {
+    static func nutrition(per100: Per100, extras: NutrientExtras, liquidDensity: Double?, servingGrams: Double) -> HealthNutrition {
         HealthNutrition(per100g: per100.fat, extras: extras, liquidDensity: liquidDensity,
                         kcal: per100.kcal, protein: per100.protein, servingGrams: servingGrams)
     }
@@ -465,10 +466,15 @@ struct LabelAnalysisView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if standard.includesChina { chinaSection }
-            if standard.includesUS {
-                if standard.includesChina { Divider() }
-                usSection
+            Picker("营养标准", selection: $standardRaw) {
+                ForEach(HealthStandard.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityIdentifier("label.standard")
+            switch standard {
+            case .china: chinaSection
+            case .fda: usSection
+            case .eu: euSection
             }
             if let p = profiles.first {
                 Divider()
@@ -477,10 +483,46 @@ struct LabelAnalysisView: View {
         }
     }
 
+    // MARK: 共用规则（测试里核对与成分健康度卡片一致）
+
+    /// 声称 + 条件（与成分健康度卡片同一判断）
+    static func claimTexts(_ n: HealthNutrition, standard: HealthStandard) -> [String] {
+        ProductHealth.claimTexts(n, standard: standard)
+    }
+
+    /// 达到“高”的项，与成分健康度卡片的“偏高”一致（同一个 ProductHealth.lights）
+    static func cautions(_ n: HealthNutrition, standard: HealthStandard) -> [String] {
+        let highs = ProductHealth.lights(n, standard: standard).filter { $0.level == .high }
+        var out: [String]
+        switch standard {
+        case .china:
+            out = highs.map { l in
+                let base = "\(l.nutrient)偏高（\(l.caption ?? "")）"
+                return l.nutrient == "钠" ? base + "，中国居民膳食指南建议每天食盐不超过 5 g" : base
+            }
+        case .fda:
+            out = highs.map { "\($0.nutrient)偏高：一份 \($0.valueText)，\($0.caption ?? "")（≥20% 为高）" }
+            if let t = n.transFat, t > 0 { out.append("含反式脂肪，应尽量避免") }
+        case .eu:
+            out = highs.map { l in
+                l.byPortion ? "\(l.nutrient)偏高（\(l.caption ?? "")，超过每份上限）"
+                            : "\(l.nutrient)偏高（每 \(n.perML ? "100 mL" : "100 g") \(l.valueText)，超过 \(l.high.cleanString) g）"
+            }
+        }
+        return out
+    }
+
+    private func claimsAndCautions(_ n: HealthNutrition) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Self.claimTexts(n, standard: standard), id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
+            ForEach(Self.cautions(n, standard: standard), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
+        }
+    }
+
     // MARK: 中国标准（每 100 g）
 
     private var chinaSection: some View {
-        let n = chinaNutrition
+        let n = nutrition
         let lights = ProductHealth.chinaLights(n)
         return VStack(alignment: .leading, spacing: 8) {
             Text("中国标准（每 \(unitWord)）").font(.subheadline.bold())
@@ -491,24 +533,7 @@ struct LabelAnalysisView: View {
                 }
             }
             Text("绿色=低、黄色=中、红色=高").font(.caption2).foregroundStyle(.secondary)
-            ForEach(Self.chinaClaimTexts(n), id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
-            ForEach(Self.chinaCautions(lights), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
-        }
-    }
-
-    /// 中国营养声称 + 条件（与成分健康度卡片同一判断）
-    static func chinaClaimTexts(_ n: HealthNutrition) -> [String] {
-        ProductHealth.chinaClaims(n).map { c in
-            let cond = ProductHealth.chinaClaimCondition(c, liquid: n.perML)
-            return cond.isEmpty ? c : "\(c)（\(cond)）"
-        }
-    }
-
-    /// 达到“高”（每日参考量 20%）的项，与成分健康度卡片的“偏高”一致
-    static func chinaCautions(_ lights: [NutrientLight]) -> [String] {
-        lights.filter { $0.level == .high }.map { l in
-            let base = "\(l.nutrient)偏高（\(l.caption ?? "")）"
-            return l.nutrient == "钠" ? base + "，中国居民膳食指南建议每天食盐不超过 5 g" : base
+            claimsAndCautions(n)
         }
     }
 
@@ -520,14 +545,14 @@ struct LabelAnalysisView: View {
         }
     }
 
-    // MARK: 美国标准（每份，FDA）
+    // MARK: 美国 FDA（每份）
 
     /// FDA 2016 新版营养标签的每日参考值（成人，2000 kcal 饮食）
     private static let dailyValues: [(String, KeyPath<USNutrients, Double>, Double, String)] = [
-        ("Total Fat", \.fat, 78, "g"), ("Saturated Fat", \.saturatedFat, 20, "g"),
-        ("Cholesterol", \.cholesterolMg, 300, "mg"), ("Sodium", \.sodiumMg, 2300, "mg"),
-        ("Total Carbohydrate", \.carbs, 275, "g"), ("Dietary Fiber", \.fiber, 28, "g"),
-        ("Added Sugars", \.addedSugar, 50, "g"), ("Protein", \.protein, 50, "g")
+        ("脂肪", \.fat, 78, "g"), ("饱和脂肪", \.saturatedFat, 20, "g"),
+        ("胆固醇", \.cholesterolMg, 300, "mg"), ("钠", \.sodiumMg, 2300, "mg"),
+        ("碳水化合物", \.carbs, 275, "g"), ("膳食纤维", \.fiber, 28, "g"),
+        ("添加糖", \.addedSugar, 50, "g"), ("蛋白质", \.protein, 50, "g")
     ]
 
     private struct USNutrients {
@@ -545,64 +570,70 @@ struct LabelAnalysisView: View {
     private var usSection: some View {
         let n = us
         return VStack(alignment: .leading, spacing: 6) {
-            Text("美国标准（每份 \(servingText)，FDA 每日参考值）").font(.subheadline.bold())
-            Text("Calories \(Int(perServing(per100.kcal)))").font(.footnote.bold())
+            Text("美国 FDA（每份 \(servingText)，每日参考值）").font(.subheadline.bold())
+            Text("热量 \(Int(perServing(per100.kcal))) 千卡").font(.footnote.bold())
             ForEach(Self.dailyValues, id: \.0) { name, key, dv, u in
                 let value = n[keyPath: key]
                 if value >= 0 {
-                    let pct = value / dv
-                    HStack {
-                        Text(name).font(.footnote)
-                        Spacer()
-                        Text(u == "mg" ? "\(Int(value)) mg" : String(format: "%.1f g", value))
-                            .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-                        Text(Comparator.pct(pct))
-                            .font(.footnote.bold().monospacedDigit())
-                            .frame(width: 48, alignment: .trailing)
-                            .foregroundStyle(dvColor(name, pct))
-                    }
+                    percentRow(name, value: value, unit: u, pct: value / dv, goodWhenHigh: name == "膳食纤维" || name == "蛋白质")
                 }
             }
-            Text("FDA 判断法：单项占每日参考值 ≤5% 为低、≥20% 为高（纤维、蛋白质越高越好；脂肪、饱和脂肪、钠、添加糖越低越好）")
+            Text("单项占每日参考值 ≤5% 为低、≥20% 为高（纤维、蛋白质越高越好；脂肪、饱和脂肪、钠、添加糖越低越好）")
                 .font(.caption2).foregroundStyle(.secondary)
-            ForEach(usClaims, id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
-            ForEach(usCautions, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
+            claimsAndCautions(nutrition)
         }
     }
 
-    private func dvColor(_ name: String, _ pct: Double) -> Color {
-        let goodWhenHigh = name == "Dietary Fiber" || name == "Protein"
+    private func percentRow(_ name: String, value: Double, unit u: String, pct: Double, goodWhenHigh: Bool) -> some View {
+        HStack {
+            Text(name).font(.footnote)
+            Spacer()
+            Text(u == "mg" ? "\(Int(value)) mg" : u == "kcal" ? "\(Int(value)) 千卡" : String(format: "%.1f g", value))
+                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+            Text(Comparator.pct(pct))
+                .font(.footnote.bold().monospacedDigit())
+                .frame(width: 48, alignment: .trailing)
+                .foregroundStyle(pctColor(pct, goodWhenHigh: goodWhenHigh))
+        }
+    }
+
+    private func pctColor(_ pct: Double, goodWhenHigh: Bool) -> Color {
         if pct >= 0.2 { return goodWhenHigh ? .brand : .red }
         if pct <= 0.05 { return goodWhenHigh ? .secondary : .brand }
         return .primary
     }
 
-    /// FDA 营养声称（21 CFR 101），以标签的每份近似参考量（RACC）
-    private var usClaims: [String] {
-        let n = us
-        let kcal = perServing(per100.kcal)
-        var out: [String] = []
-        if kcal <= 40 { out.append("Low calorie（≤40 kcal）") }
-        if n.fat < 0.5 { out.append("Fat free（<0.5 g）") } else if n.fat <= 3 { out.append("Low fat（≤3 g）") }
-        if n.saturatedFat >= 0 && n.saturatedFat <= 1 { out.append("Low saturated fat（≤1 g）") }
-        if n.sodiumMg >= 0 {
-            if n.sodiumMg < 5 { out.append("Sodium free（<5 mg）") }
-            else if n.sodiumMg <= 140 { out.append("Low sodium（≤140 mg）") }
-        }
-        if extras.sugar >= 0 && perServing(extras.sugar) < 0.5 { out.append("Sugar free（<0.5 g）") }
-        if n.protein >= 10 { out.append("High protein（≥ 每日参考值 20%）") } else if n.protein >= 5 { out.append("Good source of protein（≥ 每日参考值 10%）") }
-        if n.fiber >= 5.6 { out.append("High fiber（≥ 每日参考值 20%）") } else if n.fiber >= 2.8 { out.append("Good source of fiber（≥ 每日参考值 10%）") }
-        return out
+    // MARK: 欧盟（交通灯每 100 g / mL，参考摄入量按每份）
+
+    /// Reg. (EU) 1169/2011 附录 XIII B 部分参考摄入量（RI）
+    private var euRows: [(String, Double, Double, String)] {
+        typealias R = HealthReference
+        var rows: [(String, Double, Double, String)] = [("能量", perServing(per100.kcal), R.riKcal, "kcal"),
+                                                        ("脂肪", perServing(per100.fat), R.riFat, "g")]
+        if extras.saturatedFat >= 0 { rows.append(("饱和脂肪", perServing(extras.saturatedFat), R.riSatFat, "g")) }
+        rows.append(("碳水化合物", perServing(per100.carbs), R.riCarbs, "g"))
+        if extras.sugar >= 0 { rows.append(("糖", perServing(extras.sugar), R.riSugar, "g")) }
+        rows.append(("蛋白质", perServing(per100.protein), R.riProtein, "g"))
+        if extras.sodiumMg >= 0 { rows.append(("盐", perServing(extras.sodiumMg) * 2.5 / 1000, R.riSalt, "g")) }
+        return rows
     }
 
-    private var usCautions: [String] {
-        let n = us
-        var out: [String] = []
-        if n.sodiumMg / 2300 >= 0.2 { out.append("High sodium：一份 ≥ 每日参考值 20%（每日上限 2300 mg）") }
-        if n.saturatedFat >= 0 && n.saturatedFat / 20 >= 0.2 { out.append("High saturated fat：一份 ≥ 每日参考值 20%") }
-        if n.addedSugar >= 0 && n.addedSugar / 50 >= 0.2 { out.append("High added sugars：一份 ≥ 每日参考值 20%（美国膳食指南：添加糖 <10% 总热量）") }
-        if extras.transFat > 0 { out.append("含反式脂肪，应尽量避免") }
-        return out
+    private var euSection: some View {
+        let n = nutrition
+        let lights = ProductHealth.fsaLights(n)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("欧盟（每 \(unitWord)）").font(.subheadline.bold())
+            HStack(spacing: 8) {
+                light("热量", .secondary, "\(Int((n.kcal ?? 0).rounded()))千卡")
+                ForEach(lights) { l in light(l.nutrient, color(l.level), String(format: "%.1fg", l.value)) }
+            }
+            Text("绿色=低、黄色=中、红色=高（英国食品标准局交通灯）").font(.caption2).foregroundStyle(.secondary)
+            Text("每份 \(servingText) 占参考摄入量").font(.footnote.bold()).padding(.top, 2)
+            ForEach(euRows, id: \.0) { name, v, ri, u in
+                percentRow(name, value: v, unit: u, pct: v / ri, goodWhenHigh: name == "蛋白质")
+            }
+            claimsAndCautions(n)
+        }
     }
 
     // MARK: 对照个人目标
@@ -610,7 +641,7 @@ struct LabelAnalysisView: View {
     private func personalSection(_ p: UserProfile) -> some View {
         let t = CalorieCalculator.targets(for: p)
         let n = per100.nutrition(grams: serving)
-        let sodiumLimit: Double = standard == .china ? 2000 : 2300
+        let sodiumLimit = standard.sodiumLimitMg
         return VStack(alignment: .leading, spacing: 2) {
             Text("\(isLiquid ? "喝" : "吃") 1 \(unit)（\(servingText)）约 \(Int(n.calories)) 千卡，占你每日目标 \(Comparator.pct(n.calories / max(t.calories, 1)))")
             Text("蛋白质 \(Comparator.pct(n.protein / max(t.protein, 1))) · 脂肪 \(Comparator.pct(n.fat / max(t.fat, 1))) · 碳水 \(Comparator.pct(n.carbs / max(t.carbs, 1)))")

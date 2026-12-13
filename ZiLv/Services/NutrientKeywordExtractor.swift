@@ -5,10 +5,12 @@ import Foundation
 /// - 表格式（一行一个营养素：钠 400毫克 20%）
 /// - 文字式（营养成分：能量1500kJ，蛋白质10g，脂肪5g，钠300mg）
 /// - OCR 按列读出的表格（先读完一列名称，再读完一列数值）：按顺序配对
-/// - 中国 GB 28050 和美国 FDA Nutrition Facts 的中英文关键词
+/// - 中国 GB 28050、美国 FDA Nutrition Facts 和欧盟营养声明（Energy / Fat / of which saturates / Salt）的中英文关键词
 enum NutrientKeywordExtractor {
     enum Key: String, CaseIterable {
         case energy, protein, fat, saturatedFat, transFat, cholesterol, carbs, sugar, addedSugar, fiber, sodium
+        /// 盐（欧盟营养声明标盐不标钠，单位 g）：由调用方换算成钠
+        case salt
         /// 维生素、矿物质（都对应 Micro 里的一项）
         case potassium, calcium, iron, magnesium, zinc, vitaminA, vitaminC, vitaminD, vitaminE, vitaminB12, folate
         case thiamin, riboflavin, niacin, vitaminB6, pantothenicAcid, biotin, choline, vitaminK
@@ -77,7 +79,8 @@ enum NutrientKeywordExtractor {
     private static let keywords: [(String, Key)] = [
         ("[单單]不[饱飽]和脂肪酸?", .other), ("多不[饱飽]和脂肪酸?", .other), ("不[饱飽]和脂肪酸?", .other),
         ("monounsaturated\\s*fat", .other), ("polyunsaturated\\s*fat", .other),
-        ("[饱飽]和脂肪酸?", .saturatedFat), ("saturated\\s*fat", .saturatedFat),
+        ("(?:mono|poly)-?unsaturates", .other),
+        ("[饱飽]和脂肪酸?", .saturatedFat), ("saturated\\s*fat", .saturatedFat), ("saturates", .saturatedFat),
         ("反式脂肪酸?", .transFat), ("trans\\s*fat", .transFat),
         ("calories\\s*from\\s*fat", .other),
         ("total\\s*fat", .fat), ("脂肪", .fat), ("\\bfat\\b", .fat),
@@ -88,7 +91,7 @@ enum NutrientKeywordExtractor {
         ("添加糖", .addedSugar), ("added\\s*sugars?", .addedSugar),
         ("膳食[纤纖][维維]", .fiber), ("dietary\\s*fib(?:er|re)", .fiber), ("\\bfib(?:er|re)\\b", .fiber),
         ("糖醇", .other), ("乳糖", .sugar), ("total\\s*sugars?", .sugar), ("sugars?", .sugar), ("糖", .sugar),
-        ("[钠鈉]", .sodium), ("sodium", .sodium),
+        ("[钠鈉]", .sodium), ("sodium", .sodium), ("\\bsalt\\b", .salt),
         // 配料里的盐类（氯化钠、磷酸氢钙、磷脂…）不是营养素
         ("[氯][化]\\s*[钠鈉钾鉀镁鎂钙鈣]", .other), ("磷[脂酸]", .other),
         ("[钙鈣]", .calcium), ("[铁鐵]", .iron), ("[锌鋅]", .zinc), ("[钾鉀]", .potassium), ("[镁鎂]", .magnesium),

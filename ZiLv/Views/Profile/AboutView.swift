@@ -56,8 +56,10 @@ struct AboutView: View {
                 source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息（每家菜单页底部注明来源与获取日期），版权归各餐厅所有。菜品配图为内置的通用开放许可图片，不是餐厅实物照片。")
                 source("条码查询", "Open Food Facts（ODbL 开放数据库许可）：营养成分、配料表和添加剂编号。只在扫条码或查询条码时发送条码号；包装上拍的配料表优先。",
                        link: "https://world.openfoodfacts.org")
-                source("营养成分表与配料表识别", "用 iPhone 本机的文字识别（Apple Vision），照片不上传、不使用 AI。只印了百分比的微量营养素按中国 \(ChinaNRV.fullName)的营养素参考值（NRV）或美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）的每日参考值（Daily Value）推算。")
-                source("成分健康度", "中国标准：\(ChinaNRV.fullName)、GB 2760-2024《食品添加剂使用标准》、GB 7718-2025《预包装食品标签通则》、《中国居民膳食指南（2022）》。美国：美国食品药品监督管理局（FDA）每日参考值与营养声称规定、食品添加剂和色素添加剂许可状态。欧盟：英国食品标准局包装正面营养标识指南（FSA Front-of-Pack Nutrition Labelling Guidance）、营养评分（Nutri-Score，2023 更新算法）、欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）、欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）。另参考 NOVA 加工分类、WHO 游离糖与非糖甜味剂指南、国际癌症研究机构（IARC）分类、JECFA 与欧洲食品安全局（EFSA）评估。全部在本机按规则计算。")
+                source("营养成分表与配料表识别", "用 iPhone 本机的文字识别（Apple Vision），照片不上传、不使用 AI。只印了百分比的微量营养素按标签本身的格式换算：中国 \(ChinaNRV.fullName)的营养素参考值（NRV）、美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）的每日参考值（Daily Value）、欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）附录 XIII 的参考摄入量（Reference Intakes）。")
+                source("营养标准", "全 App 统一按设置里选的一种标准。\(HealthStandard.allCases.map(\.fullTitle).joined(separator: "。"))。")
+                source("每日营养素参考摄入量", "中国：《中国居民膳食营养素参考摄入量（2023 版）》。美国：膳食营养素参考摄入量（Dietary Reference Intakes, DRI）。欧盟：欧洲食品安全局膳食参考值（EFSA Dietary Reference Values）。")
+                source("成分健康度", "按上面的营养标准判断。另参考 NOVA 加工分类、WHO 游离糖与非糖甜味剂指南、国际癌症研究机构（IARC）分类、JECFA 与欧洲食品安全局（EFSA）评估。全部在本机按规则计算。")
                 source("天气与海拔", "Open-Meteo（CC BY 4.0）。只在户外模式查询时发送大致位置。",
                        link: "https://open-meteo.com")
                 source("离线地形图", "OpenTopoMap（CC BY-SA），地图数据 © OpenStreetMap 贡献者。",

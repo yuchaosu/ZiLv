@@ -44,6 +44,7 @@ struct FoodAmountView: View {
                     GlycemicRows(ingredients: [ingredient])
                     MicroNutrientRows(micros: ingredient.micros, only: Micro.highlights)
                 }
+                FoodNutritionAnalysisSection(input: FoodAnalysisInput.of(ingredient))
             }
             .navigationTitle(ingredient.name)
             .keyboardDoneButton()

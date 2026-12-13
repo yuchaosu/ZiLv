@@ -155,22 +155,3 @@ enum ExerciseCategory: String, Codable, CaseIterable, Identifiable {
         }
     }
 }
-
-/// 饮食分析采用的标准
-enum NutritionStandard: String, CaseIterable, Identifiable {
-    case both, china, us
-    var id: String { rawValue }
-    static let storageKey = "nutrition_standard"
-    var title: String {
-        switch self {
-        case .both: return "中国 + 美国"
-        case .china: return "中国"
-        case .us: return "美国"
-        }
-    }
-    var includesChina: Bool { self != .us }
-    var includesUS: Bool { self != .china }
-    static var current: NutritionStandard {
-        NutritionStandard(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .both
-    }
-}

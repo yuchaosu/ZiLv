@@ -137,7 +137,7 @@ final class CalculationTests: XCTestCase {
         // 脂肪供能 45%：中美标准都偏高；蛋白质 25%：中国偏高（>20%），美国正常（10–35%）
         let avg = Nutrition(calories: 2000, protein: 125, carbs: 75, fat: 100)
         let china = DietAnalyzer.macroShareFindings(avg, standard: .china).map(\.title)
-        let us = DietAnalyzer.macroShareFindings(avg, standard: .us).map(\.title)
+        let us = DietAnalyzer.macroShareFindings(avg, standard: .fda).map(\.title)
         XCTAssertTrue(china.contains { $0.contains("脂肪") && $0.contains("偏高") })
         XCTAssertTrue(china.contains { $0.contains("蛋白质") && $0.contains("偏高") })
         XCTAssertTrue(us.contains { $0.contains("脂肪") && $0.contains("偏高") })

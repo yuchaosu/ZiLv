@@ -310,10 +310,10 @@ enum DietAnalyzer {
                                detail: "日均 \(Int(v)) / 目标 \(Int(t)) \(unit)（\(Comparator.pct(r))）", level: level))
         }
 
-        out += macroShareFindings(avg, standard: NutritionStandard.current)
+        out += macroShareFindings(avg, standard: HealthStandard.current)
 
         let total = s.mealCalories.values.reduce(0, +)
-        if total > 0, NutritionStandard.current.includesChina {
+        if total > 0, HealthStandard.current == .china {
             for meal in MealType.allCases {
                 let share = (s.mealCalories[meal] ?? 0) / total
                 guard let range = mealRange[meal], !range.contains(share) else { continue }
@@ -326,11 +326,13 @@ enum DietAnalyzer {
         return out
     }
 
-    /// 三大营养素供能比：中国居民膳食营养素参考摄入量（AMDR）与美国膳食指南（DGA 2020–2025）
+    /// 三大营养素供能比：中国居民膳食营养素参考摄入量（AMDR）、美国膳食指南（DGA 2020–2025）、
+    /// 欧盟 EFSA 参考摄入范围（脂肪 20–35%、碳水 45–60%，2010；EFSA 没有蛋白质供能比范围，只有 0.83 g/kg 的 PRI）
     static let chinaAMDR: [(String, ClosedRange<Double>)] = [("蛋白质", 0.10...0.20), ("脂肪", 0.20...0.30), ("碳水", 0.50...0.65)]
     static let usAMDR: [(String, ClosedRange<Double>)] = [("蛋白质", 0.10...0.35), ("脂肪", 0.20...0.35), ("碳水", 0.45...0.65)]
+    static let euRI: [(String, ClosedRange<Double>)] = [("脂肪", 0.20...0.35), ("碳水", 0.45...0.60)]
 
-    static func macroShareFindings(_ avg: Nutrition, standard: NutritionStandard) -> [Finding] {
+    static func macroShareFindings(_ avg: Nutrition, standard: HealthStandard) -> [Finding] {
         let energy = avg.protein * 4 + avg.carbs * 4 + avg.fat * 9
         guard energy > 0 else { return [] }
         let shares = ["蛋白质": avg.protein * 4 / energy, "脂肪": avg.fat * 9 / energy, "碳水": avg.carbs * 4 / energy]
@@ -345,8 +347,11 @@ enum DietAnalyzer {
                                    level: high ? .over : .under))
             }
         }
-        if standard.includesChina { check("中国", chinaAMDR) }
-        if standard.includesUS { check("美国", usAMDR) }
+        switch standard {
+        case .china: check("中国", chinaAMDR)
+        case .fda: check("美国", usAMDR)
+        case .eu: check("欧盟", euRI)
+        }
         return out
     }
 
@@ -399,8 +404,11 @@ enum DietAnalyzer {
             if snack > 0.12 { out.append("加餐/零食占 \(Comparator.pct(snack))，换成水果、无糖酸奶或一小把坚果。") }
         }
         let energy = avg.protein * 4 + avg.carbs * 4 + avg.fat * 9
-        if energy > 0, NutritionStandard.current.includesUS, avg.fat * 9 / energy > 0.35 {
-            out.append("按美国膳食指南（DGA），脂肪供能应在 20–35%，目前 \(Comparator.pct(avg.fat * 9 / energy))；饱和脂肪控制在总热量 10% 以内，少吃油炸和加工肉。")
+        let std = HealthStandard.current
+        if energy > 0, std != .china, avg.fat * 9 / energy > 0.35 {
+            let who = std == .fda ? "美国膳食指南（DGA）" : "欧洲食品安全局（EFSA）的参考范围"
+            let sat = std == .fda ? "饱和脂肪控制在总热量 10% 以内" : "饱和脂肪越少越好"
+            out.append("按\(who)，脂肪供能应在 20–35%，目前 \(Comparator.pct(avg.fat * 9 / energy))；\(sat)，少吃油炸和加工肉。")
         }
         if kind != .day && s.logRate < 0.7 {
             out.append("只有 \(Comparator.pct(s.logRate)) 的天数有饮食记录，\(kind.next)尽量每天记录，结论会更准。")

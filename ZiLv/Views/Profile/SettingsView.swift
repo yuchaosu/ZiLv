@@ -170,8 +170,7 @@ struct UnitsSettingsView: View {
     @State private var stepTick = 0
     @Environment(\.modelContext) private var context
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
-    @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
-    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
+    @AppStorage(HealthStandard.storageKey) private var standardRaw = HealthStandard.china.rawValue
     @Query private var profiles: [UserProfile]
     @State private var picking = false
 
@@ -257,17 +256,13 @@ struct UnitsSettingsView: View {
                 Text("某台器械的配重片是磅等情况：训练时点动作表头的单位（或「⋯」菜单），或在计划 / 动作组的重量行切换 kg / lb，都会按动作记住并列在这里。优先级：动作 → 器械 → 训练单位。左滑恢复默认。")
             }
             Section {
-                Picker("饮食分析标准", selection: $standardRaw) {
-                    ForEach(NutritionStandard.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Picker("成分健康度标准", selection: $healthStdRaw) {
-                    Text("跟随饮食分析标准（\(HealthStandard.following(NutritionStandard(rawValue: standardRaw) ?? .both).title)）").tag("")
+                Picker("营养标准", selection: $standardRaw) {
                     ForEach(HealthStandard.allCases) { Text($0.title).tag($0.rawValue) }
                 }
-                .accessibilityIdentifier("settings.healthStandard")
+                .accessibilityIdentifier("settings.standard")
                 NavigationLink { NutritionStandardsInfoView() } label: { Text("标准说明") }
             } footer: {
-                Text("饮食分析标准影响成品营养分析、微量营养素参考摄入量和日历中的饮食建议。成分健康度标准决定配料表分析的营养高低、评级和添加剂监管说明；在成分健康度卡片上切换也会记住。")
+                Text("全 App 统一按这个标准：每日营养素参考摄入量、成品营养分析（营养声称、高低判断）、成分健康度、日历中的饮食建议。在成分健康度卡片或成品营养分析上切换也会改这里。")
             }
         }
         // 使用指南「数据与设置」：滚到要讲的那一行
@@ -431,29 +426,23 @@ struct NotificationSettingsView: View {
     }
 }
 
-/// 设置 → 单位与营养标准 → 标准说明：各标准的完整名称与方法
+/// 设置 → 单位与营养标准 → 标准说明：三种标准的完整名称与方法
 struct NutritionStandardsInfoView: View {
     var body: some View {
         List {
-            Section {
-                Text("中国：\(ChinaNRV.fullName)（营养标签、营养素参考值 NRV、营养声称条件）、《中国居民膳食指南（2022）》、《中国居民膳食营养素参考摄入量（2023 版）》。")
-                Text("美国：美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）营养成分表每日参考值（Daily Value，%DV）与营养声称规定；美国膳食指南（Dietary Guidelines for Americans）与膳食营养素参考摄入量（Dietary Reference Intakes, DRI）。")
-            } header: {
-                Text("饮食分析标准")
-            } footer: {
-                Text("成品营养分析、微量营养素参考摄入量、日历中的饮食建议按这里的设置。")
-            }
             ForEach(HealthStandard.allCases) { s in
                 Section {
                     Text(s.fullTitle)
+                    Text(Self.scope(s)).font(.footnote).foregroundStyle(.secondary)
                     Text(s.method).font(.footnote).foregroundStyle(.secondary)
                     if s == .china { Text(ChinaLabelRules.settingsNote).font(.footnote).foregroundStyle(.secondary) }
                     Text(Self.additiveSource(s)).font(.footnote).foregroundStyle(.secondary)
                 } header: {
-                    Text("成分健康度 · \(s.title)")
+                    Text(s.title)
                 }
             }
             Section {
+                Text("拍营养成分表时，只印了百分比的维生素、矿物质按标签本身的格式换算含量（中国营养素参考值 NRV、美国每日参考值 DV、欧盟参考摄入量 RI），与这里选的标准无关；换算后的分析按这里选的标准。")
                 Text("超加工估计参考 NOVA 分类（Monteiro 等，2019）；添加糖参考 WHO 2015 游离糖指南；非糖甜味剂参考 WHO 2023 指南；致癌性分类参考国际癌症研究机构（IARC）专著。")
             } header: {
                 Text("通用参考")
@@ -461,6 +450,15 @@ struct NutritionStandardsInfoView: View {
         }
         .navigationTitle("标准说明")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 每日参考摄入量、标签参考值、声称的出处（完整名称）
+    static func scope(_ s: HealthStandard) -> String {
+        switch s {
+        case .china: return "每日参考摄入量：《中国居民膳食营养素参考摄入量（2023 版）》；标签参考值：\(ChinaNRV.fullName)营养素参考值（NRV）；营养声称：同一标准附录 C；供能比、餐次分配：《中国居民膳食指南（2022）》。"
+        case .fda: return "每日参考摄入量：美国国家科学院膳食营养素参考摄入量（Dietary Reference Intakes, DRI）；标签参考值：每日参考值（Daily Value，21 CFR 101.9）；营养声称：21 CFR 101.54–101.62；供能比：美国膳食指南（Dietary Guidelines for Americans）。"
+        case .eu: return "每日参考摄入量：欧洲食品安全局膳食参考值（EFSA Dietary Reference Values）；标签参考值：欧盟食品信息法规（Regulation (EU) No 1169/2011）附录 XIII 参考摄入量（Reference Intakes）；营养声称：欧盟食品营养与健康声称法规（Regulation (EC) No 1924/2006 on nutrition and health claims made on foods）附录；供能比：欧洲食品安全局膳食参考值。"
+        }
     }
 
     static func additiveSource(_ s: HealthStandard) -> String {
