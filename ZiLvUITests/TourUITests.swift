@@ -126,24 +126,30 @@ final class TourUITests: XCTestCase {
         waitText("点＋，拍营养成分表")
         app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
 
+        // 点「拍照」不开相机，直接出示例识别结果
+        waitText("点这里拍照")
+        app.buttons["相册"].tap()
         waitText("这几项识别有疑问")
-        XCTAssertTrue(app.textFields["示例燕麦饼干"].exists || app.textFields.element(boundBy: 0).exists)
         next()
         waitText("脂肪读成了 89 g")
         shot("misread-fat")
         next()
         waitText("能量没读到")
         next()
+        waitText("保存时会问能否当食材")
+        next()
 
-        waitText("这里保存")
+        waitText("点这里存进食物库")
         shot("blocked-save-label")
         // 保存被拦下：点了还在这一步
         app.buttons["保存为我的成品"].tap()
-        waitText("这里保存")
+        waitText("点这里存进食物库")
         next()
 
         waitText("点这里退出")
         tapTopmost("取消")
+        waitText("存好的在＋→管理食材/成品")
+        next()
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
 

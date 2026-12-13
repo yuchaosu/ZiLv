@@ -38,6 +38,8 @@ struct NutritionLabelScanView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images) { Label("相册", systemImage: "photo") }
                             .buttonStyle(.bordered)
                     }
+                    // 使用指南：点这里不开相机，直接显示示例识别结果
+                    .tourAnchor("label.capture")
                 } footer: {
                     Text("在本机识别文字，不联网、不使用 AI。支持中国「营养成分表」、美国「Nutrition Facts」和台湾「營養標示」，表格式、文字式都可以。正对标签拍摄，避免反光；瓶子、罐子等弯曲的包装让成分表处在画面中间。")
                 }
@@ -87,6 +89,7 @@ struct NutritionLabelScanView: View {
                     Section {
                         EditValueRow(title: "能量", value: $edit.kJ, unit: "kJ", decimals: 0)
                             .id("label.energy")
+                            .tourAnchor("label.energy")
                         EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0,
                                      note: r.energyEstimated ? "按三大营养素推算" : nil)
                             .tourAnchor("label.kcal")
@@ -123,6 +126,11 @@ struct NutritionLabelScanView: View {
                 }
             }
             // 使用指南：滚到要讲的那一行
+            .onTourRequest("label.demoResult") {
+                // 示例识别结果：只显示，保存在引导中被拦下
+                edit = LabelEdit(TourDemo.labelReading); reading = TourDemo.labelReading
+                rawLines = TourDemo.labelRawLines
+            }
             .onTourRequest("label.scroll.fat") { withAnimation { proxy.scrollTo("label.fat", anchor: .center) } }
             .onTourRequest("label.scroll.energy") { withAnimation { proxy.scrollTo("label.energy", anchor: .center) } }
             .onTourRequest("label.scroll.save") { withAnimation { proxy.scrollTo("label.save", anchor: .center) } }

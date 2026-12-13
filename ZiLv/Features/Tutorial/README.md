@@ -26,6 +26,7 @@
 | `.go(event)` | 交给真实控件；页面变成 `event` 后进入下一步 | 跳过这步 | 只换页面的控件：标签栏、进入设置、取消、‹ 返回、关闭 |
 | `.blocked` | 没反应 | 下一步 | 保存 / 记录 / 开始 / 完成 / 下载 / 同意… **后面必须紧跟一步 `.go(.close(...))` 引导退出**（单元测试会检查） |
 | `.info` | 进入下一步 | 下一步 | 说明；`anchor: nil` 时居中显示；找不到控件时自动跳过 |
+| `.explore` | 交给真实控件（可以试着改，不会保存） | 下一步 | 让用户试着改一个识别错的数之类 |
 
 其他参数：`tab`（这一步在哪个标签）、`onEnter`（进入这一步时让页面做的事，如滚到某一行）、`retreat`（页面提前关了退回哪一步，如用户下滑关掉了弹出页）。用户提前做了下一步要的操作（如在说明步骤就点了返回）会自动跟上。
 
@@ -54,7 +55,7 @@
    - `.onTourRequest("action") { ... }`：响应 `.tap(action)` / `onEnter`（打开页面、`proxy.scrollTo`、换成示例数据）
    - 标签栏按钮用 `.tab(i)`、最上层导航栏的返回按钮用 `.navBack`，不用登记。
 4. **保险**：这一章经过的每个保存 / 开始的实际动作开头加 `guard !TutorialCenter.isActive else { return }`。
-5. 示例数据：写在这一章的文件里（`enum TourDemo` 的扩展），名字带「示例」，不出现真实品牌；只通过 `.tap(action)` 交给页面显示，从不 `context.insert`。
+5. 示例数据：写在这一章的文件里（`enum TourDemo` 的扩展），名字带「示例」，不出现真实品牌。注入方式：拍照 / 扫码之类的按钮用 `.tap("xxx.demoResult")` 拦下（不开相机、不联网、不弹权限），页面 `.onTourRequest("xxx.demoResult") { reading = TourDemo.xxx }` 把示例结果填进真实的结果页（参考 `LabelScanViews.swift`）；从不 `context.insert`。
 6. 单元测试 `TutorialStateTests.testChaptersWellFormed` 自动检查新章节；在 `ZiLvUITests/TourUITests` 里走一遍并断言 `tour-data-probe` 的条数不变。
 
 ## 已定义的控件 id
@@ -66,7 +67,8 @@
 | `food.first` | 选择食材页「食物库」第一行 |
 | `foodSearch.cancel` | 选择食材页「取消」 |
 | `foodAmount.amount` / `.save` / `.cancel` | 记录单个食物页：单位数量行 / 保存 / 取消 |
-| `label.warnings` / `.kcal` / `.fat` / `.save` / `.cancel` | 营养成分表识别结果：核对提示 / 热量 / 脂肪 / 保存为我的成品 / 取消 |
+| `label.capture` | 营养成分表页「拍照 / 相册」按钮 |
+| `label.warnings` / `.energy` / `.kcal` / `.fat` / `.save` / `.cancel` | 营养成分表识别结果：核对提示 / 能量 kJ / 热量 / 脂肪 / 保存为我的成品 / 取消 |
 | `training.segment` | 训练页「记录｜计划」切换 |
 | `training.quick` | 训练页「随时练」 |
 | `coach.run` | 我的 → 智能分析按钮 |
@@ -76,7 +78,7 @@
 | `.tab(0…4)` / `.navBack` | 标签栏按钮 / 最上层返回按钮（自动查找） |
 
 页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`。
-请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabel`、`label.demoResult`（换成示例识别结果）、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
 
 ## 调试
 

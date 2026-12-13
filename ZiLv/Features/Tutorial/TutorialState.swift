@@ -96,12 +96,14 @@ struct TourAction: Hashable, ExpressibleByStringLiteral, CustomStringConvertible
 /// - `.go`：只换页面的控件（标签栏、进入设置、取消、返回、关闭）照常生效，页面换过来后进入下一步
 /// - `.blocked`：保存 / 开始之类的按钮：点了没反应，气泡里只有「下一步」，接着引导用户退出
 /// - `.info`：说明，点「下一步」
+/// - `.explore`：说明，但亮洞里的控件可以试着用（如改一个识别错的数，不会保存），点「下一步」
 struct TourStep: Equatable, Identifiable {
     enum Kind: Equatable {
         case tap(TourAction?)
         case go(TourEvent)
         case blocked
         case info
+        case explore
     }
 
     let id: String
@@ -124,9 +126,14 @@ struct TourStep: Equatable, Identifiable {
     }
 
     /// 点亮洞时交给真实控件
-    var passesThrough: Bool { if case .go = kind { true } else { false } }
+    var passesThrough: Bool {
+        switch kind {
+        case .go, .explore: true
+        case .tap, .blocked, .info: false
+        }
+    }
     /// 气泡显示「下一步」（否则显示「跳过这步」，等用户去点）
-    var showsNext: Bool { kind == .info || kind == .blocked }
+    var showsNext: Bool { kind == .info || kind == .blocked || kind == .explore }
 }
 
 /// 使用指南的一章
@@ -193,7 +200,7 @@ struct TourProgress: Equatable {
         switch s.kind {
         case .tap(let a): index += 1; return (true, a)
         case .info: index += 1; return (true, nil)
-        case .blocked, .go: return (false, nil)   // 保存 / 开始：点了没反应
+        case .blocked, .go, .explore: return (false, nil)   // 保存 / 开始：点了没反应
         }
     }
 
@@ -218,7 +225,7 @@ struct TourProgress: Equatable {
     /// 一直找不到要指向的控件：说明步骤跳过；其他步骤保留（显示不挡操作的小气泡）
     @discardableResult
     mutating func anchorMissing() -> Bool {
-        guard let s = current, s.kind == .info, s.anchor != nil else { return false }
+        guard let s = current, s.kind == .info || s.kind == .explore, s.anchor != nil else { return false }
         index += 1
         return true
     }

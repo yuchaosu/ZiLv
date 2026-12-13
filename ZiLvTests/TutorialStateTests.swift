@@ -98,7 +98,9 @@ final class TutorialStateTests: XCTestCase {
         XCTAssertFalse(p.tapTarget(currentTab: 0).advanced)
         let r = p.tapTarget(currentTab: 2)
         XCTAssertTrue(r.advanced)
-        XCTAssertEqual(r.action, "diet.openLabelDemo", "＋ 被拦下，改由引导打开示例识别结果")
+        XCTAssertEqual(r.action, "diet.openLabel", "＋ 被拦下，改由引导打开拍营养成分表")
+        let cap = p.tapTarget(currentTab: 2)
+        XCTAssertEqual(cap.action, "label.demoResult", "点拍照不开相机，直接出示例识别结果")
         for _ in 0..<20 where p.current?.kind != .blocked { p.advance() }
         XCTAssertEqual(p.current?.id, "save")
         XCTAssertFalse(p.tapTarget(currentTab: 2).advanced, "保存被拦下：点了没反应")
@@ -106,7 +108,7 @@ final class TutorialStateTests: XCTestCase {
         p.advance()
         XCTAssertEqual(p.current?.id, "cancel")
         XCTAssertTrue(p.handle(.close("labelScan")))
-        XCTAssertTrue(p.isFinished)
+        XCTAssertEqual(p.current?.id, "where")
     }
 
     func testRetreatWhenSheetClosedEarly() {
@@ -164,10 +166,12 @@ final class TutorialStateTests: XCTestCase {
         XCTAssertEqual(c.progress?.current?.id, "add")
         c.tabChanged(2)
         c.tapTarget()
-        XCTAssertEqual(c.request?.action, "diet.openLabelDemo")
+        XCTAssertEqual(c.request?.action, "diet.openLabel")
         for _ in 0..<20 where c.progress?.current?.kind != .go(.close("labelScan")) { c.next() }
         XCTAssertEqual(c.progress?.current?.id, "cancel")
         c.screen("labelScan", open: false)
+        XCTAssertEqual(c.progress?.current?.id, "where")
+        c.next()
         XCTAssertNil(c.progress)
         XCTAssertTrue(c.state.isDone("labelScan"))
         XCTAssertEqual(c.state.seenVersion, TutorialState.contentVersion)

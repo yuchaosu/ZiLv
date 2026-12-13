@@ -1,23 +1,27 @@
 import Foundation
 
 extension TourChapter {
-    /// 拍营养成分表：用一张示例标签的识别结果（故意读错几项），教怎么核对、改正
+    /// 拍营养成分表：＋ → 拍营养成分表 → 点「拍照」直接出示例识别结果（不开相机）→ 核对、改正 → 保存（拦下）→ 退出 → 存好的在哪
     static func labelScan(_ c: Context) -> TourChapter? {
         let screen = "labelScan"
         let back: [TourEvent: String] = [.close(screen): "add"]
         return TourChapter(id: "labelScan", title: "拍营养成分表", symbol: "doc.text.viewfinder", steps: [
-            TourStep("add", tab: 2, anchor: "diet.add", "点＋，拍营养成分表", "先用一张示例标签",
-                     .tap("diet.openLabelDemo")),
-            TourStep("warnings", anchor: "label.warnings", "这几项识别有疑问", "对照包装逐项核对",
+            TourStep("add", tab: 2, anchor: "diet.add", "点＋，拍营养成分表", nil, .tap("diet.openLabel")),
+            TourStep("capture", anchor: "label.capture", "点这里拍照", "引导里直接用示例结果",
+                     .tap("label.demoResult"), retreat: back),
+            TourStep("warnings", anchor: "label.warnings", "这几项识别有疑问", "照片下面先核对",
                      retreat: back),
-            TourStep("fat", anchor: "label.fat", "脂肪读成了 89 g", "点这里改成包装上的 8.9",
-                     onEnter: "label.scroll.fat", retreat: back),
-            TourStep("energy", anchor: "label.kcal", "能量没读到", "千焦和千卡填一个就行",
-                     onEnter: "label.scroll.energy", retreat: back),
-            TourStep("save", anchor: "label.save", "这里保存", "引导中先不保存", .blocked,
+            TourStep("fat", anchor: "label.fat", "脂肪读成了 89 g", "点这里改成 8.9 试试",
+                     .explore, onEnter: "label.scroll.fat", retreat: back),
+            TourStep("energy", anchor: "label.energy", "能量没读到", "千焦、千卡填一个就行",
+                     .explore, onEnter: "label.scroll.energy", retreat: back),
+            TourStep("usable", anchor: "label.save", "保存时会问能否当食材", "选「能」，做菜谱可用",
                      onEnter: "label.scroll.save", retreat: back),
+            TourStep("save", anchor: "label.save", "点这里存进食物库", "引导中先不保存", .blocked,
+                     retreat: back),
             TourStep("cancel", anchor: "label.cancel", "点这里退出", "改过的数不会留下",
                      .go(.close(screen))),
+            TourStep("where", tab: 2, anchor: "diet.add", "存好的在＋→管理食材/成品", "在那里还能再编辑"),
         ])
     }
 }
@@ -36,4 +40,7 @@ enum TourDemo {
                       "钠的单位不确定（毫克 / 克），请对照包装。"]
         return r
     }
+
+    static let labelRawLines = ["营养成分表（示例）", "项目 每100克 NRV%", "蛋白质 8.0克 13%", "脂肪 8.9克 15%",
+                                "碳水化合物 66.0克 22%", "钠 320毫克 16%"]
 }
