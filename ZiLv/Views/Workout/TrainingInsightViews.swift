@@ -95,11 +95,13 @@ struct DeloadBanner: View {
 
 /// 个人纪录墙
 struct PersonalRecordsView: View {
+    /// 使用指南的示例历史（nil = 自己的训练）
+    var demo: [WorkoutSession]? = nil
     @Query(sort: \WorkoutSession.startedAt) private var sessions: [WorkoutSession]
     @State private var query = ""
 
     var body: some View {
-        let all = PersonalRecords.all(sessions).filter { query.isEmpty || $0.name.contains(query) }
+        let all = PersonalRecords.all(demo ?? sessions).filter { query.isEmpty || $0.name.contains(query) }
         List {
             if all.isEmpty { Text("完成训练后，这里会记录每个动作的最好成绩。").foregroundStyle(.secondary) }
             ForEach(all) { r in
@@ -117,10 +119,12 @@ struct PersonalRecordsView: View {
                     }
                 }
                 .padding(.vertical, 2)
+                .tourAnchor(r.id == all.first?.id ? "prs.first" : nil)
             }
         }
         .searchable(text: $query, prompt: "搜索动作")
         .navigationTitle("个人纪录")
+        .tourScreen("personalRecords")
     }
 
     private func stat(_ t: String, _ v: String, _ d: Date) -> some View {

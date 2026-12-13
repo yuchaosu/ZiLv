@@ -27,6 +27,8 @@ struct SessionView: View {
     @State private var loaded = false
     @State private var finishing = false
     private var live: LiveWorkoutManager { LiveWorkoutManager.shared }
+    /// 使用指南的示例训练（只在内存里）：不连手表、不发通知、不开始实时记录、不保存
+    private var isDemo: Bool { TourDemo.isDemo(session) }
 
     var body: some View {
         NavigationStack {
@@ -37,6 +39,7 @@ struct SessionView: View {
                     if session.isActive { liveCard }
                     ForEach($exercises) { $ex in
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
+                                     tour: isDemo && ex.id == exercises.first?.id,
                                      onSetDone: { setDone(ex.id) },
                                      onDetail: { detailFor = ExerciseLibrary.named(ex.name)?.withVariant(ex.effectiveVariant) },
                                      onDelete: { exercises.removeAll { $0.id == ex.id } },
@@ -70,7 +73,11 @@ struct SessionView: View {
             }
             .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
-            .overlay(alignment: .bottom) { if let restEnd { RestTimerBar(end: $restEnd, total: $restTotal, endDate: restEnd) } }
+            .overlay(alignment: .bottom) {
+                if let restEnd {
+                    RestTimerBar(end: $restEnd, total: $restTotal, endDate: restEnd).tourAnchor(isDemo ? "session.rest" : nil)
+                }
+            }
             .overlay(alignment: .top) {
                 if let prMessage {
                     Text(prMessage).font(.subheadline.bold()).foregroundStyle(.white)
@@ -86,9 +93,11 @@ struct SessionView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(session.isActive ? "收起" : "取消") { dismiss() }
+                        .tourAnchor(isDemo ? "session.close" : nil)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(session.isActive ? "完成" : "保存") { finish() }.bold().disabled(finishing)
+                        .tourAnchor(isDemo ? "session.finish" : nil)
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { hideKeyboard() } }
             }
@@ -118,6 +127,7 @@ struct SessionView: View {
             }
             .confirmationDialog("放弃后这次训练不会保存", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("放弃训练", role: .destructive) {
+                    guard !isDemo else { return dismiss() }
                     if live.isRecording(session.uid) { live.discard() }
                     PhoneSessionBridge.shared.ended(uid: session.uid)
                     LiveActivityManager.end(id: session.uid)
@@ -132,7 +142,7 @@ struct SessionView: View {
                     if session.isActive { prefillFromHistory() }
                 }
                 // 手表上对这场训练的操作直接改这里的数据
-                if session.isActive {
+                if session.isActive, !isDemo {
                     // 自建动作的变体也发给手表（手表上可以换）
                     PhoneSessionBridge.customVariants = Dictionary(customs.map { ($0.name, $0.variants) }, uniquingKeysWith: { a, _ in a })
                     PhoneSessionBridge.shared.handler = { c in applyRemote(c) }
@@ -140,6 +150,7 @@ struct SessionView: View {
                 }
             }
             .onDisappear {
+                guard !isDemo else { return }
                 PhoneSessionBridge.shared.handler = nil
                 PhoneSessionBridge.shared.restEnd = restEnd
                 PhoneSessionBridge.shared.restTotal = restTotal
@@ -150,7 +161,10 @@ struct SessionView: View {
                 session.exercises = new
                 publishToWatch()
             }
-            .onChange(of: restEnd) { _, end in RestNotifier.schedule(at: end); publishToWatch(force: true) }
+            .onChange(of: restEnd) { _, end in
+                guard !isDemo else { return }
+                RestNotifier.schedule(at: end); publishToWatch(force: true)
+            }
             .task(id: session.isActive) {
                 // 训练进行中每 5 秒刷新一次手表（用时、心率）
                 while session.isActive, !Task.isCancelled {
@@ -160,6 +174,30 @@ struct SessionView: View {
             }
             }
         }
+        .tourScreen("session")
+        // 使用指南：在示例训练上演示（只改内存里的示例，不保存）
+        .onTourRequest("session.demo.variant") { demo { ex in
+            let options = ExerciseLibrary.builtinVariants(of: ex.baseName).filter { !UnilateralNames.matches($0) }
+            ex.setVariant(options.first { $0 != ex.effectiveVariant })
+        } }
+        .onTourRequest("session.demo.unilateral") { demo { $0.isUnilateral.toggle() } }
+        .onTourRequest("session.demo.addSet") { demo { ex in
+            var s = ex.sets.last ?? WorkoutSet()
+            s.id = UUID(); s.done = false
+            ex.sets.append(s)
+        } }
+        .onTourRequest("session.demo.setDone") {
+            guard isDemo, let ex = exercises.first, let i = ex.sets.firstIndex(where: { !$0.done }) else { return }
+            exercises[0].sets[i].done = true
+            if exercises[0].isUnilateral { exercises[0].sets[i].fillRightSide() }
+            setDone(ex.id)
+        }
+    }
+
+    /// 改示例训练的第一个动作
+    private func demo(_ change: (inout SessionExercise) -> Void) {
+        guard isDemo, !exercises.isEmpty else { return }
+        withAnimation { change(&exercises[0]) }
     }
 
     private var header: some View {
@@ -222,6 +260,7 @@ struct SessionView: View {
                 }
             } else if LiveWorkoutManager.isSupported {
                 Button {
+                    guard !isDemo else { return }
                     Task {
                         await live.start(uid: session.uid, activity: activity,
                                          location: current.hasLocation ? (session.indoor ? .indoor : .outdoor) : .indoor)
@@ -321,7 +360,7 @@ struct SessionView: View {
     }
 
     private func publishToWatch(force: Bool = false) {
-        guard session.isActive else { return }
+        guard session.isActive, !isDemo else { return }
         LiveActivityManager.update(id: session.uid, title: session.displayTitle,
                                    state: LiveActivityManager.strengthState(exercises, startedAt: session.startedAt, restEnd: restEnd))
         let recording = live.isRecording(session.uid)
@@ -366,6 +405,8 @@ struct SessionView: View {
 
     private func startRest(_ seconds: Int) {
         guard session.isActive, seconds > 0 else { return }
+        // 示例训练：只显示倒计时，不请求通知权限
+        if isDemo { restTotal = Double(seconds); restEnd = .now.addingTimeInterval(Double(seconds)); return }
         restTotal = Double(seconds)
         Task {
             // 第一次开始组间休息时才请求通知权限
@@ -375,6 +416,8 @@ struct SessionView: View {
     }
 
     private func finish() {
+        // 使用指南进行中只演示，不结束、不保存
+        guard !TutorialCenter.isActive, !isDemo else { return }
         hideKeyboard()
         session.exercises = exercises
         PhoneSessionBridge.shared.ended(uid: session.uid)
@@ -423,6 +466,8 @@ struct ExerciseCard: View {
     @Binding var exercise: SessionExercise
     let sessionUID: String
     let sessions: [WorkoutSession]
+    /// 使用指南指向这张卡片上的控件（示例训练的第一个动作）
+    var tour = false
     var onSetDone: () -> Void
     var onDetail: () -> Void
     var onDelete: () -> Void
@@ -526,9 +571,10 @@ struct ExerciseCard: View {
                 } label: {
                     Image(systemName: "ellipsis.circle").font(.title3)
                 }
+                .tourAnchor(tour ? "session.more" : nil)
             }
 
-            if !variantOptions.isEmpty { variantMenu }
+            if !variantOptions.isEmpty { variantMenu.tourAnchor(tour ? "session.variant" : nil) }
             if !adviceDismissed, advice != nil || !coach.isEmpty { adviceBox(advice) }
             if exercise.isUnilateral {
                 HStack(spacing: 6) {
@@ -553,7 +599,7 @@ struct ExerciseCard: View {
                     durationMenu.frame(width: 64)
                     Color.clear.frame(width: 30)
                 case .weightReps:
-                    weightUnitMenu.frame(width: 64)
+                    weightUnitMenu.frame(width: 64).tourAnchor(tour ? "session.unit" : nil)
                     Text("次").frame(width: 64)
                     Color.clear.frame(width: 30)
                 default:
@@ -570,7 +616,8 @@ struct ExerciseCard: View {
                        weightUnit: exercise.weightUnit, exerciseName: exercise.name, unilateral: exercise.isUnilateral,
                        previous: SessionStore.previousSet(exercise.name, variant: exercise.effectiveVariant, index: i,
                                                                  sessions: sessions, excluding: sessionUID),
-                       onDone: onSetDone)
+                       onDone: onSetDone, doneAnchor: tour && i == 0 ? "session.setDone" : nil)
+                    .tourAnchor(tour && i == 0 ? "session.firstSet" : nil)
                     .contextMenu {
                         Button(role: .destructive) { exercise.sets.remove(at: i) } label: { Label("删除这组", systemImage: "trash") }
                     }
@@ -606,7 +653,9 @@ struct ExerciseCard: View {
             }
             .font(.subheadline)
             .buttonStyle(.borderless)
+            .tourAnchor(tour ? "session.addSet" : nil)
         }
+        .tourAnchor(tour ? "session.card" : nil)
         .sheet(isPresented: $bulkEditing) {
             NavigationStack {
                 Form {
@@ -777,6 +826,8 @@ struct SetRow: View {
     var unilateral: Bool = false
     let previous: WorkoutSet?
     var onDone: () -> Void
+    /// 使用指南指向勾选框
+    var doneAnchor: TourAnchor? = nil
     @State private var showTimer = false
 
     private var sided: Bool { unilateral && recordType != .distanceTime }
@@ -836,6 +887,7 @@ struct SetRow: View {
             }
             .buttonStyle(.borderless)
             .frame(width: 34)
+            .tourAnchor(doneAnchor)
         }
         .padding(.vertical, 2)
         .background(set.done ? Color.brand.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))

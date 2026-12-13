@@ -26,7 +26,7 @@ struct BodyPartStatsView: View {
             Section {
                 let current = points.filter { $0.week == thisWeek && $0.sets > 0 }
                 if current.isEmpty {
-                    Text("本周还没有力量训练").foregroundStyle(.secondary)
+                    Text("本周还没有力量训练").foregroundStyle(.secondary).tourAnchor("stats.week")
                 } else {
                     Chart(current) { p in
                         BarMark(x: .value("组数", p.sets), y: .value("部位", p.part.title))
@@ -34,6 +34,7 @@ struct BodyPartStatsView: View {
                             .annotation(position: .trailing) { Text("\(p.sets)").font(.caption2) }
                     }
                     .frame(height: CGFloat(current.count) * 32 + 20)
+                    .tourAnchor("stats.week")
                 }
             } header: { Text("本周各部位组数") } footer: {
                 Text("一般建议每个大肌群每周 10-20 个正式组（热身组不计）。")
@@ -43,6 +44,7 @@ struct BodyPartStatsView: View {
                 Picker("部位", selection: $part) {
                     ForEach(BodyPart.allCases.filter(\.isStrength)) { Text($0.title).tag($0) }
                 }
+                .tourAnchor("stats.trend")
                 let series = points.filter { $0.part == part }
                 Chart(series) { p in
                     BarMark(x: .value("周", p.week, unit: .weekOfYear), y: .value("组数", p.sets))
@@ -68,6 +70,7 @@ struct BodyPartStatsView: View {
             }
         }
         .navigationTitle("部位统计")
+        .tourScreen("bodyPartStats")
     }
 
     private func trains(_ s: WorkoutSession, _ p: BodyPart) -> Bool {

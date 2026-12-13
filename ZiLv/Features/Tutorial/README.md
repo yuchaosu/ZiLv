@@ -27,6 +27,7 @@
 | `.blocked` | 没反应 | 下一步 | 保存 / 记录 / 开始 / 完成 / 下载 / 同意… **后面必须紧跟一步 `.go(.close(...))` 引导退出**（单元测试会检查） |
 | `.info` | 进入下一步 | 下一步 | 说明；`anchor: nil` 时居中显示；找不到控件时自动跳过 |
 | `.explore` | 交给真实控件（可以试着改，不会保存） | 下一步 | 让用户试着改一个识别错的数之类 |
+| `.explore` | 交给真实控件 | 下一步 | 试一试：只改界面、不产生数据、不弹菜单的控件（步进器、变体胶囊、休息倒计时 ±15）；找不到控件时自动跳过 |
 
 其他参数：`tab`（这一步在哪个标签）、`onEnter`（进入这一步时让页面做的事，如滚到某一行）、`retreat`（页面提前关了退回哪一步，如用户下滑关掉了弹出页）。用户提前做了下一步要的操作（如在说明步骤就点了返回）会自动跟上。
 
@@ -75,6 +76,18 @@
 | `profile.settings` | 我的 → 设置 |
 | `settings.guide` | 设置 → 使用指南 |
 | `demo.close` | 引导自带示例弹出页的「关闭」 |
+| `training.start` / `.library` / `.prs` / `.weekly` / `.addCardio` / `.demoRecord` | 训练页：开始训练（或继续训练）/ 动作库 / 个人纪录 / 本周训练量卡片 / 右上角 ＋ / 示例记录行（只在「训练记录与统计」里显示） |
+| `session.variant` / `.more` / `.unit` / `.addSet` / `.firstSet` / `.setDone` / `.card` / `.rest` / `.finish` / `.close` | 训练界面（只在示例训练上登记）：变体 / ⋯ 菜单 / kg·lb / 加一组 / 第一组 / 第一组勾选框 / 第一个动作卡片 / 休息倒计时 / 完成·保存 / 收起·取消 |
+| `exercise.first` | 动作库（含选择动作模式）列表里的第一个动作 |
+| `picker.cancel` | 选择动作模式（随时练等）的「取消」 |
+| `library.parts` / `.equipment` / `.new` | 动作库：部位胶囊 / 器械筛选 / 新建动作 |
+| `detail.variants` / `.edit` | 动作详情：变体胶囊 / 编辑 |
+| `exerciseForm.name` / `.save` / `.cancel` | 新建 / 编辑动作表单 |
+| `quickSetup.variant` / `.sets` / `.start` | 随时练设置页 |
+| `stats.week` / `.trend` | 部位统计：本周组数 / 近 8 周部位选择 |
+| `prs.first` | 个人纪录第一行 |
+| `cardio.first` / `cardioPicker.cancel` | 快速记录有氧：第一个运动 / 取消 |
+| `workoutLog.duration` / `.save` | 补记运动：时长 / 保存 |
 | `.tab(0…4)` / `.navBack` | 标签栏按钮 / 最上层返回按钮（自动查找） |
 | `training.barPath` / `training.outdoor` | 训练页「轨迹分析」/「户外」行（`.tourRevealOnRequest("training.scroll.barPath")` 等 滚到可见处） |
 | `barPath.add` / `.implement` / `.angle` / `.video` / `.cancel` | 轨迹分析首页 ＋；新的分析：器械 / 拍摄角度 / 拍摄·相册行 / 取消 |
@@ -88,6 +101,10 @@
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabel`、`label.demoResult`（换成示例识别结果）、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
 页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`barPathHome`、`barPathNew`、`barPathCamera`、`barPathResult`、`outdoorHome`、`routeDetail`、`routeImport`。
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.scroll.barPath|outdoor`、`barPath.openCameraMock|openDemo|demoFront`、`barPath.scroll.horizontal|balance|adjust`、`outdoor.openDemo|openImportDemo`、`route.scroll.elevation|weather|download`。
+页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`session`、`quickStart`、`quickSetup`、`exerciseLibrary`（选择动作模式为 `exercisePicker`）、`exerciseDetail`、`exerciseForm`、`bodyPartStats`、`personalRecords`、`cardioPicker`、`workoutLog`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.showRecords`（切到「记录」）、`training.openDemoSession|openDemoRecord`、`session.demo.variant|unilateral|addSet|setDone`、`library.demo.part|search`。
+
+示例训练（`TourDemo.liftSession()` 等）是没插入数据库的 `WorkoutSession`，uid 以 `tour-demo-` 开头：训练界面据此不连手表、不发通知、不开始实时记录、不保存。注意 kg / lb 会按动作记到 UserDefaults，所以引导里只指不切。
 
 ## 调试
 

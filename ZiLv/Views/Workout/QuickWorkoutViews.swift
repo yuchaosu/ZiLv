@@ -24,6 +24,7 @@ struct QuickStartSheet: View {
                     }
                 }
         }
+        .tourScreen("quickStart")
     }
 }
 
@@ -44,10 +45,12 @@ struct QuickSetupView: View {
                         Text("标准").tag(String?.none)
                         ForEach(exercise.variants, id: \.self) { Text($0).tag(String?.some($0)) }
                     }
+                    .tourAnchor("quickSetup.variant")
                 }
                 Stepper(value: $sets, in: 1...10) {
                     LabeledContent("组数", value: "\(sets) 组")
                 }
+                .tourAnchor("quickSetup.sets")
                 if let last {
                     LabeledContent("上次", value: last)
                 }
@@ -61,11 +64,13 @@ struct QuickSetupView: View {
                     Label("开始", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
                 }
                 .foregroundStyle(.white)
+                .tourAnchor("quickSetup.start")
                 .listRowBackground(Color.brand)
             }
         }
         .navigationTitle(ExerciseRef.display(exercise.name, variant))
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("quickSetup")
         .onAppear {
             if !loaded { loaded = true; variant = exercise.pickedVariant }
         }

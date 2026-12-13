@@ -316,16 +316,17 @@ private struct TourStepOverlay: View {
                 dim(mode)
                 if case .spotlight(let h) = mode, !passes {
                     // 被引导拦下的控件：点了只进入下一步（保存 / 开始之类的点了没反应）
+                    // 无障碍元素放在 .position 之前：否则它的范围是整屏（VoiceOver / 界面测试点到屏幕中间）
                     Color.clear
                         .contentShape(Rectangle())
                         .frame(width: h.width, height: h.height)
-                        .position(x: h.midX, y: h.midY)
                         .onTapGesture { center.tapTarget() }
                         .accessibilityElement()
                         .accessibilityLabel(title)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint(progress.current?.kind == .blocked ? "引导中不可用" : "进入下一步")
                         .accessibilityAction { center.tapTarget() }
+                        .position(x: h.midX, y: h.midY)
                 }
                 switch mode {
                 case .spotlight(let h):

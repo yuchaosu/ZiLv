@@ -14,6 +14,11 @@ extension TourChapter {
         quickStart,
         meal,
         labelScan,
+        // MARK: c2
+        workoutSession,
+        quickWorkout,
+        exerciseLibrary,
+        trainingStats,
         // MARK: c3
         barPath,
         outdoor,

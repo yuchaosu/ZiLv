@@ -13,8 +13,13 @@ struct WorkoutListView: View {
     @State private var openSession: WorkoutSession?
     @State private var showQuick = false
     @State private var pendingQuick: WorkoutSession?
+    /// 使用指南的示例训练（不在数据库里，它的 persistentModelID 不稳定，不能用 fullScreenCover(item:)）
+    @State private var demoSession: WorkoutSession?
 
     private var activeSession: WorkoutSession? { sessions.first { $0.isActive } }
+    /// 使用指南「训练记录与统计」进行中：统计显示示例数据，列表顶上多一条示例记录
+    private var tourStats: Bool { TutorialCenter.shared.progress?.chapter == TourChapter.trainingStatsID }
+    private var statsSessions: [WorkoutSession] { tourStats ? TourDemo.liftHistory : sessions }
 
     private var grouped: [(Date, [WorkoutRecord])] {
         Dictionary(grouping: records) { $0.date.startOfDay }
@@ -28,11 +33,19 @@ struct WorkoutListView: View {
                 if WatchSync.shared.liveFromWatch != nil {
                     Section { WatchLiveBanner() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
+                if tourStats {
+                    Section("示例") {
+                        Button { demoSession = TourDemo.liftRecordSession() } label: { WorkoutRow(record: TourDemo.liftRecord) }
+                            .foregroundStyle(.primary)
+                            .tourAnchor("training.demoRecord")
+                    }
+                }
                 Section { DeloadBanner(sessions: sessions, goal: profile.goal) }
                 Section {
-                    NavigationLink { BodyPartStatsView(sessions: sessions) } label: {
-                        WeeklyVolumeCard(sessions: sessions, goal: profile.goal)
+                    NavigationLink { BodyPartStatsView(sessions: statsSessions) } label: {
+                        WeeklyVolumeCard(sessions: statsSessions, goal: profile.goal)
                     }
+                    .tourAnchor("training.weekly")
                 }
                 Section {
                     if let active = activeSession {
@@ -52,6 +65,7 @@ struct WorkoutListView: View {
                             .foregroundStyle(.white)
                         }
                         .listRowBackground(Color.brand)
+                        .tourAnchor("training.start")
                     } else {
                         Button { startSession() } label: {
                             Label("开始训练", systemImage: "play.fill").font(.headline)
@@ -59,6 +73,7 @@ struct WorkoutListView: View {
                         }
                         .foregroundStyle(.white)
                         .listRowBackground(Color.brand)
+                        .tourAnchor("training.start")
                         Button { showQuick = true } label: {
                             HStack {
                                 Label(QuickTraining.prefix, systemImage: "bolt.fill").font(.headline)
@@ -77,10 +92,12 @@ struct WorkoutListView: View {
                     NavigationLink { ExerciseLibraryView(profile: profile) } label: {
                         Label("动作库", systemImage: "books.vertical")
                     }
-                    NavigationLink { PersonalRecordsView() } label: {
+                    .tourAnchor("training.library")
+                    NavigationLink { PersonalRecordsView(demo: tourStats ? TourDemo.liftHistory : nil) } label: {
                         Label("个人纪录", systemImage: "trophy")
                     }
-                    NavigationLink { BodyPartStatsView(sessions: sessions) } label: {
+                    .tourAnchor("training.prs")
+                    NavigationLink { BodyPartStatsView(sessions: statsSessions) } label: {
                         Label("部位训练统计", systemImage: "chart.bar.xaxis")
                     }
                     NavigationLink { BarPathHomeView() } label: {
@@ -122,6 +139,9 @@ struct WorkoutListView: View {
                                            description: Text("点右上角 + 记录；其他设备的训练会自动从\"健康\"同步"))
                 }
             }
+            .fullScreenCover(isPresented: Binding(get: { demoSession != nil }, set: { if !$0 { demoSession = nil } })) {
+                if let s = demoSession { SessionView(session: s, profile: profile) }
+            }
             // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
             .contentMargins(.top, 4, for: .scrollContent)
             .safeAreaInset(edge: .top) {
@@ -132,6 +152,7 @@ struct WorkoutListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showPicker = true } label: { Label("快速记录有氧/运动", systemImage: "plus") }
+                        .tourAnchor("training.addCardio")
                 }
             }
             .sheet(isPresented: $showPicker) {
@@ -143,10 +164,14 @@ struct WorkoutListView: View {
                 QuickStartSheet(profile: profile) { s in pendingQuick = s; showQuick = false }
             }
             .fullScreenCover(item: $openSession) { s in SessionView(session: s, profile: profile) }
+            // 使用指南：示例训练 / 示例记录只在内存里，不插入数据库
+            .onTourRequest("training.openDemoSession") { demoSession = TourDemo.liftSession() }
+            .onTourRequest("training.openDemoRecord") { demoSession = TourDemo.liftRecordSession() }
         }
     }
 
     private func startSession() {
+        guard !TutorialCenter.isActive else { return }
         let s = WorkoutSession()
         context.insert(s)
         openSession = s
@@ -216,10 +241,14 @@ struct ExercisePickerView: View {
         NavigationStack {
             List {
                 let mine = customs.map(\.asExercise).filter { !$0.isStrength && (query.isEmpty || $0.name.contains(query)) }
+                // 使用指南指向第一行
+                let first = mine.first?.name ?? ExerciseCategory.allCases.filter { $0 != .strength }.lazy
+                    .compactMap { ExerciseLibrary.byCategory($0).first { query.isEmpty || $0.name.contains(query) } }.first?.name
                 if !mine.isEmpty {
                     Section("我的动作") {
                         ForEach(mine) { ex in
                             NavigationLink(ex.name) { WorkoutLogView(exercise: ex, profile: profile) { dismiss() } }
+                                .tourAnchor(ex.name == first ? "cardio.first" : nil)
                         }
                     }
                 }
@@ -237,6 +266,7 @@ struct ExercisePickerView: View {
                                         Text("MET \(ex.met.cleanString)").font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
+                                .tourAnchor(mine.isEmpty && ex.name == first ? "cardio.first" : nil)
                             }
                         }
                     }
@@ -245,8 +275,9 @@ struct ExercisePickerView: View {
             .searchable(text: $query, prompt: "搜索运动")
             .navigationTitle("选择运动")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("cardioPicker.cancel") } }
         }
+        .tourScreen("cardioPicker")
     }
 }
 
@@ -301,6 +332,7 @@ struct WorkoutLogView: View {
                     Stepper(value: $minutes, in: 1...600, step: 5) {
                         LabeledContent("时长", value: "\(Int(minutes)) 分钟")
                     }
+                    .tourAnchor("workoutLog.duration")
                     if exercise.usesDistance {
                         LabeledContent("距离（km）") {
                             TextField("可选", value: $distance.emptyWhenZero, format: .number)
@@ -326,8 +358,11 @@ struct WorkoutLogView: View {
         }
         .navigationTitle(exercise.name)
         .keyboardDoneButton()
+        .tourScreen("workoutLog")
         .toolbar {
             Button("保存") {
+                // 使用指南进行中只演示，不保存
+                guard !TutorialCenter.isActive else { return }
                 let r = WorkoutRecord(date: date, exerciseName: exercise.name, category: exercise.category,
                                       durationMinutes: effectiveMinutes, met: met, calories: calories,
                                       sets: exercise.isStrength ? sets : 0, reps: exercise.isStrength ? reps : 0,
@@ -336,6 +371,7 @@ struct WorkoutLogView: View {
                 RecordStore.addWorkout(r, exercise: exercise, context: context, health: health)
                 onSaved()
             }
+            .tourAnchor("workoutLog.save")
         }
     }
 }
@@ -361,10 +397,14 @@ struct TrainingTabView: View {
     @AppStorage("training_segment") private var segment = 0
 
     var body: some View {
-        if segment == 1 {
-            PlanView(profile: profile, segment: $segment)
-        } else {
-            WorkoutListView(profile: profile, segment: $segment)
+        Group {
+            if segment == 1 {
+                PlanView(profile: profile, segment: $segment)
+            } else {
+                WorkoutListView(profile: profile, segment: $segment)
+            }
         }
+        // 使用指南：训练类章节从「记录」开始
+        .onTourRequest("training.showRecords") { segment = 0 }
     }
 }

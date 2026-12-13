@@ -159,4 +159,173 @@ final class TourUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tour-chapter-labelScan"].images["已学"].exists
                       || app.buttons["tour-chapter-labelScan"].label.contains("已学"))
     }
+    // MARK: c2 训练类章节
+
+    /// 点被引导拦下的亮洞（浮层上与步骤同名的按钮给出位置）
+    private func tapHole(_ title: String) {
+        let hole = app.buttons[title]
+        XCTAssertTrue(hole.waitForExistence(timeout: 5), "没有亮洞：\(title)")
+        // 等亮洞移动的动画和滚动停下，再按坐标点（和手指一样经过浮层窗口的点击判断）；直接点无障碍元素不会触发
+        sleep(1)
+        let f = hole.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
+    private func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    private func nextIfShown(_ title: String) {
+        if app.staticTexts[title].waitForExistence(timeout: 3) { next() }
+    }
+
+    func testWorkoutSessionChapterUsesDemoSession() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "workoutSession", "-startTab", "3"])
+        let before = counts
+        waitText("点「开始训练」")
+        shot("c2-session-start")
+        tapHole("点「开始训练」")
+
+        waitText("点这里换变体")
+        XCTAssertTrue(app.staticTexts["示例训练"].exists || app.textFields["示例训练"].exists)
+        tapHole("点这里换变体")
+        waitText("单侧动作在⋯里打开")
+        tapHole("单侧动作在⋯里打开")
+        waitText("这里换 kg / lb")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '变体：' AND label != '变体：标准'")).firstMatch.exists,
+                      "示例换了变体")
+        XCTAssertTrue(app.staticTexts["单侧：每组分别记录左、右"].exists)
+        next()
+        waitText("点「加一组」")
+        tapHole("点「加一组」")
+        waitText("每组填重量和次数")
+        next()
+        waitText("做完一组点这里打勾")
+        tapHole("做完一组点这里打勾")
+        waitText("自动开始组间休息")
+        XCTAssertTrue(app.staticTexts["组间休息"].exists)
+        shot("c2-session-rest")
+        next()
+        waitText("练完点「完成」")
+        next()
+        waitText("点「收起」退出")
+        tapTopmost("收起")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "示例训练不应保存")
+    }
+
+    func testQuickWorkoutChapterStartsNothing() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "quickWorkout", "-startTab", "3"])
+        let before = counts
+        waitText("点「随时练」")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '随时练'")).firstMatch.tap()
+        waitText("选一个动作")
+        shot("c2-quick-pick")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '查看'")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: -3, dy: 0.5)).tap()
+        nextIfShown("这里可以选变体")
+        waitText("点＋／−改组数")
+        app.steppers.firstMatch.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '3 组' OR value CONTAINS '3 组'"))
+            .firstMatch.waitForExistence(timeout: 3), "步进器可以试")
+        next()
+        waitText("点这里开始")
+        shot("c2-quick-start-blocked")
+        next()
+        waitText("点这里返回")
+        back()
+        waitText("点「取消」关闭")
+        tapTopmost("取消")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+    }
+
+    func testExerciseLibraryChapterSavesNothing() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "exerciseLibrary", "-startTab", "3"])
+        let before = counts
+        waitText("打开「动作库」")
+        app.buttons["动作库"].tap()
+        waitText("按部位筛选")
+        shot("c2-library-filter")
+        app.buttons["胸"].tap()
+        next()
+        waitText("也能按器械筛选")
+        next()
+        waitText("也可以直接搜")
+        next()
+        waitText("点它看详情")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS '划船'")).firstMatch.tap()
+        nextIfShown("点胶囊切换变体")
+        waitText("点「编辑」改这个动作")
+        app.navigationBars.buttons["编辑"].tap()
+        waitText("改完点这里保存")
+        shot("c2-library-edit-blocked")
+        tapTopmost("保存")
+        waitText("改完点这里保存")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+        waitText("点这里返回动作库")
+        back()
+        waitText("点＋新建动作")
+        app.navigationBars.buttons["新建动作"].tap()
+        waitText("填名称、部位、器械")
+        next()
+        waitText("这里保存")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+        waitText("点这里返回")
+        back()
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+        // 没有新建「我的动作」
+        app.buttons["动作库"].tap()
+        XCTAssertFalse(app.staticTexts["我的动作"].waitForExistence(timeout: 2))
+    }
+
+    func testTrainingStatsChapterSavesNothing() {
+        launch(["-debugScreen", "tour", "-debugTourChapter", "trainingStats", "-startTab", "3"])
+        let before = counts
+        waitText("训练记录按天列在这")
+        shot("c2-stats-record")
+        tapHole("训练记录按天列在这")
+        waitText("每个动作做了哪些组")
+        next()
+        waitText("改完点「保存」")
+        next()
+        waitText("点「取消」退出")
+        tapTopmost("取消")
+        waitText("点这里看部位统计")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '本周训练量'")).firstMatch.tap()
+        waitText("本周各部位的组数")
+        shot("c2-stats-week")
+        next()
+        nextIfShown("近 8 周的趋势")
+        waitText("点这里返回")
+        back()
+        waitText("点「个人纪录」")
+        app.buttons["个人纪录"].tap()
+        waitText("最大重量和估算 1RM")
+        shot("c2-stats-pr")
+        next()
+        waitText("1RM 曲线在动作详情")
+        next()
+        waitText("点这里返回")
+        back()
+        waitText("补记有氧点＋")
+        app.navigationBars.buttons["快速记录有氧/运动"].tap()
+        waitText("选一个运动")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'MET'")).firstMatch.tap()
+        waitText("点＋／−改时长")
+        app.steppers.firstMatch.buttons.element(boundBy: 1).tap()
+        next()
+        waitText("这里保存")
+        shot("c2-stats-cardio-blocked")
+        next()
+        waitText("点这里返回")
+        back()
+        waitText("点「取消」关闭")
+        tapTopmost("取消")
+        assertTourGone()
+        XCTAssertEqual(counts, before, "引导不应产生任何数据")
+    }
 }

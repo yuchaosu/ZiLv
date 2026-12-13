@@ -25,6 +25,12 @@ struct ExerciseLibraryView: View {
     @State private var detail: Exercise?
 
     var body: some View {
+        let showPinned = onPick != nil && !pinned.isEmpty && query.isEmpty && part == nil && equipment == nil
+        let mine = customs.map(\.asExercise).compactMap(hit)
+        let overridden = Set(customs.map(\.name))
+        // 使用指南指向列表里的第一个动作：在哪个分区由下面的顺序决定（最近练过 → 我的动作 → 第一个有动作的部位）
+        let firstPart = showPinned || !mine.isEmpty ? nil
+            : BodyPart.allCases.first { p in ExerciseLibrary.byPart(p).contains { !overridden.contains($0.name) && hit($0) != nil } }
         List {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -33,39 +39,49 @@ struct ExerciseLibraryView: View {
                         ForEach(BodyPart.allCases) { p in chip(p.title, selected: part == p) { part = p } }
                     }
                 }
+                .tourAnchor(onPick == nil ? "library.parts" : nil)
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                 Picker("器械", selection: $equipment) {
                     Text("全部器械").tag(Equipment?.none)
                     ForEach(Equipment.allCases) { Text($0.title).tag(Equipment?.some($0)) }
                 }
+                .tourAnchor(onPick == nil ? "library.equipment" : nil)
             }
-            if onPick != nil, !pinned.isEmpty, query.isEmpty, part == nil, equipment == nil {
+            if showPinned {
                 Section(pinnedTitle) {
-                    ForEach(pinned, id: \.self) { row($0.withVariant(nil), variant: $0.pickedVariant) }
+                    ForEach(Array(pinned.enumerated()), id: \.element) { i, e in
+                        row(e.withVariant(nil), variant: e.pickedVariant, first: i == 0)
+                    }
                 }
             }
-            let mine = customs.map(\.asExercise).compactMap(hit)
             if !mine.isEmpty {
                 Section("我的动作") {
-                    ForEach(mine, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
-                        .onDelete { idx in for i in idx { if let c = mine[i].exercise.custom { context.delete(c) } } }
+                    ForEach(Array(mine.enumerated()), id: \.element.exercise.id) { i, h in
+                        row(h.exercise, variant: h.variant, first: !showPinned && i == 0)
+                    }
+                    .onDelete { idx in for i in idx { if let c = mine[i].exercise.custom { context.delete(c) } } }
                 }
             }
-            let overridden = Set(customs.map(\.name))
             ForEach(BodyPart.allCases) { p in
                 // 自己修改过的内置动作只在「我的动作」里显示修改版
                 let items = ExerciseLibrary.byPart(p).filter { !overridden.contains($0.name) }.compactMap(hit)
                 if !items.isEmpty {
                     if part == p && query.isEmpty && items.count > 12 {
                         // 选中某个部位时按主要肌群再分组，动作多也好找
-                        ForEach(Self.groups(items), id: \.title) { g in
+                        let groups = Self.groups(items)
+                        ForEach(groups, id: \.title) { g in
                             Section("\(p.title) · \(g.title)（\(g.items.count)）") {
-                                ForEach(g.items, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
+                                ForEach(g.items, id: \.exercise.id) { h in
+                                    row(h.exercise, variant: h.variant,
+                                        first: p == firstPart && g.title == groups.first?.title && h.exercise.id == g.items.first?.exercise.id)
+                                }
                             }
                         }
                     } else {
                         Section("\(p.title)（\(items.count)）") {
-                            ForEach(items, id: \.exercise.id) { row($0.exercise, variant: $0.variant) }
+                            ForEach(items, id: \.exercise.id) { h in
+                                row(h.exercise, variant: h.variant, first: p == firstPart && h.exercise.id == items.first?.exercise.id)
+                            }
                         }
                     }
                 }
@@ -80,12 +96,17 @@ struct ExerciseLibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if onPick != nil {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("picker.cancel") }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { showNew = true } label: { Label("新建动作", systemImage: "plus") }
+                    .tourAnchor(onPick == nil ? "library.new" : nil)
             }
         }
+        .tourScreen(onPick == nil ? "exerciseLibrary" : "exercisePicker")
+        // 使用指南：替用户选好筛选 / 搜索词（只改界面）
+        .onTourRequest("library.demo.part") { query = ""; equipment = nil; part = .back }
+        .onTourRequest("library.demo.search") { part = nil; equipment = nil; query = "划船" }
         .sheet(isPresented: $showNew) { CustomExerciseFormView(existing: nil) }
         .navigationDestination(item: $detail) { e in ExerciseDetailView(exercise: e, profile: profile) }
     }
@@ -111,7 +132,12 @@ struct ExerciseLibraryView: View {
     }
 
     @ViewBuilder
-    private func row(_ e: Exercise, variant: String? = nil) -> some View {
+    private func row(_ e: Exercise, variant: String? = nil, first: Bool = false) -> some View {
+        rowContent(e, variant: variant).tourAnchor(first ? "exercise.first" : nil)
+    }
+
+    @ViewBuilder
+    private func rowContent(_ e: Exercise, variant: String? = nil) -> some View {
         let picked = e.withVariant(variant)
         if let onPick {
             // 选择模式：点整行 = 添加；右侧 ⓘ 单独查看详情（同一行里放两个可点控件时必须用 borderless，否则一次点按会触发全部）
@@ -193,7 +219,7 @@ struct ExerciseDetailView: View {
             }
             if !exercise.variants.isEmpty {
                 Section {
-                    VariantChips(variants: exercise.variants, selected: $variant)
+                    VariantChips(variants: exercise.variants, selected: $variant).tourAnchor("detail.variants")
                     if let v = variant, let tip = ExerciseLibrary.variantGuide(base: exercise.name, variant: v) {
                         Text(tip.summary).font(.subheadline)
                         ForEach(tip.keyPoints, id: \.self) { Label($0, systemImage: "arrow.triangle.branch").font(.subheadline) }
@@ -238,7 +264,8 @@ struct ExerciseDetailView: View {
             if let v = variant { historyFilter = .only(v) }
         }
         .onChange(of: variant) { _, v in historyFilter = v.map { .only($0) } ?? .all }
-        .toolbar { Button("编辑") { editing = true } }
+        .toolbar { Button("编辑") { editing = true }.tourAnchor("detail.edit") }
+        .tourScreen("exerciseDetail")
         .sheet(isPresented: $editing) {
             // 内置动作：以内置内容为底稿，保存后作为「我的动作」替换内置版本
             CustomExerciseFormView(existing: exercise.custom, prefill: exercise.custom == nil ? exercise : nil)
@@ -358,7 +385,7 @@ struct CustomExerciseFormView: View {
                     Text("先填动作名称。分析结果会填进下面的表单，检查后再保存。")
                 }
                 Section {
-                    TextField("动作名称", text: $name)
+                    TextField("动作名称", text: $name).tourAnchor("exerciseForm.name")
                     Picker("部位", selection: $part) {
                         ForEach(BodyPart.allCases) { Text($0.title).tag($0) }
                     }
@@ -419,6 +446,7 @@ struct CustomExerciseFormView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { if hasChanges { confirmDiscard = true } else { dismiss() } }
+                        .tourAnchor("exerciseForm.cancel")
                         .confirmationDialog("放弃修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
                             Button("放弃修改", role: .destructive) { dismiss() }
                             Button("继续编辑", role: .cancel) {}
@@ -426,6 +454,7 @@ struct CustomExerciseFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .tourAnchor("exerciseForm.save")
                 }
             }
             .interactiveDismissDisabled(hasChanges)
@@ -451,9 +480,11 @@ struct CustomExerciseFormView: View {
                 }
             }
         }
+        .tourScreen("exerciseForm")
     }
 
     private func analyze() async {
+        guard !TutorialCenter.isActive else { return }
         guard await consent.ensure(.exerciseText, provider: AIProvider.current) else { return }
         analyzing = true
         aiMessage = nil
@@ -483,6 +514,8 @@ struct CustomExerciseFormView: View {
     }
 
     private func save() {
+        // 使用指南进行中只演示，不保存
+        guard !TutorialCenter.isActive else { return }
         let n = name.trimmingCharacters(in: .whitespaces)
         let category: ExerciseCategory = part.isStrength ? .strength
             : ([.cardio: .cardio, .sports: .ball, .flexibility: .flexibility, .daily: .daily] as [BodyPart: ExerciseCategory])[part] ?? .cardio
