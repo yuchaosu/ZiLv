@@ -39,7 +39,10 @@ struct IngredientsCaptureSection: View {
         Section {
             HStack(spacing: 8) {
                 if cameraAvailable {
-                    Button { showCamera = true } label: { Label("拍配料表", systemImage: "camera.viewfinder") }
+                    Button { showCamera = true } label: {
+                        // 显式白色：Label 的图标在 borderedProminent 里会跟着 tint 变成同色看不见
+                        HStack(spacing: 6) { Image(systemName: "camera.fill"); Text("拍配料表") }.foregroundStyle(.white)
+                    }
                         .buttonStyle(.borderedProminent)
                     PhotosPicker(selection: $pickerItem, matching: .images) { Label("相册", systemImage: "photo") }
                         .buttonStyle(.bordered)
