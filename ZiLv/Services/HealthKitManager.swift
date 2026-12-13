@@ -339,9 +339,12 @@ final class HealthKitManager {
         return samples.map(\.uuid)
     }
 
-    func saveWeight(_ kg: Double, date: Date) async throws -> UUID? {
+    /// entry：输入的原值；按磅输入的按磅写入「健康」（不经换算）
+    func saveWeight(_ kg: Double, entry: WeightAmount? = nil, date: Date) async throws -> UUID? {
         guard isAvailable else { return nil }
-        let sample = HKQuantitySample(type: bodyMass, quantity: HKQuantity(unit: .gramUnit(with: .kilo), doubleValue: kg),
+        let q = entry.flatMap { $0.unit == .lb && $0.matches(kg) ? HKQuantity(unit: .pound(), doubleValue: $0.value) : nil }
+            ?? HKQuantity(unit: .gramUnit(with: .kilo), doubleValue: kg)
+        let sample = HKQuantitySample(type: bodyMass, quantity: q,
                                       start: date, end: date)
         try await store.save(sample)
         return sample.uuid

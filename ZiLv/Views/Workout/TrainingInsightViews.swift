@@ -110,7 +110,7 @@ struct PersonalRecordsView: View {
                     Text(r.name).font(.headline)
                     if r.maxWeight > 0 {
                         HStack(spacing: 12) {
-                            stat("最大重量", unit.text(r.maxWeight), r.maxWeightDate)
+                            stat("最大重量", unit.text(r.maxWeight, entry: r.maxWeightEntry), r.maxWeightDate)
                             stat("估算 1RM", unit.text(r.best1RM), r.best1RMDate)
                             stat("单次容量", "\(Int(unit.fromKg(r.bestVolume))) \(unit.symbol)", r.bestVolumeDate)
                         }

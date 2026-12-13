@@ -109,15 +109,19 @@ enum BackupService {
 
     @MainActor
     static func workoutsCSV(_ sessions: [WorkoutSession], records: [WorkoutRecord]) -> String {
-        var rows = [["日期", "训练", "动作", "组类型", "重量(kg)", "次数", "秒", "距离(km)", "余力", "右侧重量(kg)", "右侧次数", "右侧秒"]]
+        var rows = [["日期", "训练", "动作", "组类型", "重量(kg)", "次数", "秒", "距离(km)", "余力", "右侧重量(kg)", "右侧次数", "右侧秒", "输入重量", "输入单位", "右侧输入重量"]]
         let f = ISO8601DateFormatter()
         for s in sessions.sorted(by: { $0.startedAt < $1.startedAt }) where !s.isActive {
             for e in s.exercises {
                 for x in e.sets where x.done {
-                    rows.append([f.string(from: s.startedAt), s.displayTitle, e.name, x.kind.rawValue, x.weight.cleanString, "\(x.reps)",
+                    // 公斤取到 0.001；另附输入的原值和单位（旧数据没有 = 空）
+                    let entry = x.weightEntry(.left), right = x.isUnilateral ? x.weightEntry(.right) : nil
+                    rows.append([f.string(from: s.startedAt), s.displayTitle, e.name, x.kind.rawValue, WeightUnit.trimmed(x.weight), "\(x.reps)",
                                  x.seconds.cleanString, x.distanceKm.cleanString, x.rir.map(String.init) ?? "",
-                                 x.isUnilateral ? x.weight(.right).cleanString : "", x.rightReps.map(String.init) ?? "",
-                                 x.rightSeconds.map(\.cleanString) ?? ""])
+                                 x.isUnilateral ? WeightUnit.trimmed(x.weight(.right)) : "", x.rightReps.map(String.init) ?? "",
+                                 x.rightSeconds.map(\.cleanString) ?? "",
+                                 entry.map { WeightUnit.trimmed($0.value) } ?? "", (entry ?? right)?.unit.rawValue ?? "",
+                                 right.map { WeightUnit.trimmed($0.value) } ?? ""])
                 }
             }
         }

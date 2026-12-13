@@ -39,6 +39,9 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var rightWeight: Double? = nil
     var rightReps: Int? = nil
     var rightSeconds: Double? = nil
+    /// 用户输入的原值（数值 + 单位）；weight / rightWeight 是精确换算的公斤（计算、排序用）。旧数据没有 = nil，按公斤换算显示
+    var weightEntry: WeightAmount? = nil
+    var rightWeightEntry: WeightAmount? = nil
 
     /// 容量（重量 × 次数），热身组不计；单侧组两侧相加
     var volume: Double { sidedVolume }
@@ -56,10 +59,10 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     /// 简短描述；unit 为这个动作的重量单位
     func summary(_ type: RecordType, unit: WeightUnit) -> String {
         if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
-                                weightText: { unit.text($0, space: false) },
+                                weightText: { weightText($0, in: unit, space: false) },
                                 durationText: { (($0 >= 120 ? DurationUnit.minute : .second)).text($0) }) { return s }
         switch type {
-        case .weightReps: return "\(unit.text(weight, space: false))×\(reps)"
+        case .weightReps: return "\(weightText(in: unit, space: false))×\(reps)"
         case .reps: return "\(reps)次"
         case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime: return "\(distanceKm.cleanString)km/\(Int(seconds / 60))分"

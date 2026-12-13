@@ -92,7 +92,7 @@ struct ProfileView: View {
                             .id("profile.weightChart")
                     }
                     if let last = weights.last {
-                        LabeledContent("最近一次", value: last.weightKg.bodyWeightText
+                        LabeledContent("最近一次", value: last.text
                                        + (last.bodyFatPercent > 0 ? String(format: " · 体脂 %.1f%%", last.bodyFatPercent) : ""))
                     }
                     NavigationLink { WeightDataView(profile: profile) } label: {
@@ -139,9 +139,9 @@ struct ProfileView: View {
             .keyboardDoneButton()
             .sheet(isPresented: $showEdit) { ProfileEditView(profile: profile) }
             .sheet(isPresented: $showWeight) {
-                WeightEntryView(initial: profile.weightKg) { kg, date in
+                WeightEntryView(initial: profile.weightKg) { a, date in
                     guard !TutorialCenter.isActive else { return }
-                    RecordStore.addWeight(kg, date: date, profile: profile, context: context, health: health)
+                    RecordStore.addWeight(a.kg, entry: a, date: date, profile: profile, context: context, health: health)
                 }
                 .presentationDetents([.medium])
             }
@@ -218,7 +218,8 @@ struct ProfileEditView: View {
 struct WeightEntryView: View {
     /// 上一次的体重（公斤），只作为输入框的提示，不预填
     var initial: Double
-    var onSave: (Double, Date) -> Void
+    /// 输入的数值 + 单位（原样保存，公斤精确换算）
+    var onSave: (WeightAmount, Date) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var date = Date.now
     /// 按当前单位输入的新体重；空 = 还没填
@@ -267,8 +268,8 @@ struct WeightEntryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
                         guard !TutorialCenter.isActive else { return }
-                        guard let kg, valid else { return }
-                        onSave(kg, date); dismiss()
+                        guard let value, valid else { return }
+                        onSave(unit.amount(value), date); dismiss()
                     }
                     .disabled(!valid)
                     .tourAnchor("weightEntry.save")

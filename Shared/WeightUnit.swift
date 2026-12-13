@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// 重量单位：数据一律按公斤保存，只在显示和输入时换算。
+/// 重量单位。用户输入的重量原样保存「数值 + 单位」（WeightAmount），另存一份精确换算的公斤用于计算、排序；
+/// 显示单位与输入单位相同时直接显示输入的数值（不经换算，切换单位再切回来仍是原数），不同时按精确系数换算后取整显示。
 /// 体重和训练重量分开设置；训练重量还可以按器械、按动作单独设置（例如哑铃是磅、杠铃片是公斤）。
 enum WeightUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case kg, lb
@@ -15,7 +16,8 @@ enum WeightUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     static let equipmentKeyPrefix = "weight_unit_equipment_"
     /// 按动作：[动作名: kg / lb]
     static let exerciseKey = "weight_unit_exercises"
-    static let lbPerKg = 2.20462262
+    /// 国际磅定义：1 lb = 0.45359237 kg（精确值）。两个方向都由它推导，不用近似的 2.20462262
+    static let kgPerLb = 0.45359237
 
     // MARK: 设置
 
@@ -83,8 +85,8 @@ enum WeightUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     /// 切换到另一个单位
     var toggled: WeightUnit { self == .kg ? .lb : .kg }
 
-    func fromKg(_ kg: Double) -> Double { self == .kg ? kg : kg * Self.lbPerKg }
-    func toKg(_ v: Double) -> Double { self == .kg ? v : v / Self.lbPerKg }
+    func fromKg(_ kg: Double) -> Double { self == .kg ? kg : kg / Self.kgPerLb }
+    func toKg(_ v: Double) -> Double { self == .kg ? v : v * Self.kgPerLb }
 
     /// 表冠微调步长：0.5 公斤 / 1 磅
     var fineStep: Double { self == .kg ? 0.5 : 1 }
@@ -97,18 +99,62 @@ enum WeightUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     /// 输入范围
     func range(kg: ClosedRange<Double>) -> ClosedRange<Double> { fromKg(kg.lowerBound)...fromKg(kg.upperBound) }
 
-    /// 数值文字（去掉多余小数，磅保留到 0.1）
-    func number(_ kg: Double) -> String {
-        let v = fromKg(kg)
-        let r = (v * 10).rounded() / 10
+    /// 数值文字。entry 为用户输入的原值：单位相同就原样显示（保留输入的精度）；
+    /// 否则（或旧数据没有原值）按精确系数换算，取到 0.1 去掉多余的 0
+    func number(_ kg: Double, entry: WeightAmount? = nil) -> String {
+        if let e = entry, e.unit == self, e.matches(kg) { return Self.trimmed(e.value) }
+        let r = (fromKg(kg) * 10).rounded() / 10
         return r.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(r)) : String(format: "%.1f", r)
     }
 
     /// "60 kg" / "132.3 lb"
-    func text(_ kg: Double, space: Bool = true) -> String { number(kg) + (space ? " " : "") + symbol }
+    func text(_ kg: Double, entry: WeightAmount? = nil, space: Bool = true) -> String {
+        number(kg, entry: entry) + (space ? " " : "") + symbol
+    }
 
-    /// 输入后换回公斤时，消除换算误差（例如 135 lb → 61.235 kg 保留 3 位小数）
-    func kgFromInput(_ v: Double) -> Double { (toKg(v) * 1000).rounded() / 1000 }
+    /// 输入框 / 加减用的数值：单位相同用原值；否则换算后取到 0.01（避免换算误差显示成 40.0002）
+    func value(_ kg: Double, entry: WeightAmount?) -> Double {
+        if let e = entry, e.unit == self, e.matches(kg) { return e.value }
+        return (fromKg(kg) * 100).rounded() / 100
+    }
+
+    /// 按这个单位取整好的重量（如按步长排出来的 102.5 kg / 225 lb）当作原值：换算后保留 6 位小数
+    func snapped(_ kg: Double) -> WeightAmount? {
+        let v = (fromKg(kg) * 1_000_000).rounded() / 1_000_000
+        let a = amount(v)
+        return a.matches(kg) ? a : nil
+    }
+
+    /// 按这个单位输入的数值
+    func amount(_ v: Double) -> WeightAmount { WeightAmount(value: v, unit: self) }
+
+    /// 输入的数值换成公斤：精确换算，不再取整（原值另存在 WeightAmount 里）
+    func kgFromInput(_ v: Double) -> Double { toKg(v) }
+
+    /// 去掉多余的 0，最多 3 位小数："45" / "22.5" / "61.25"
+    static func trimmed(_ v: Double) -> String {
+        let r = (v * 1000).rounded() / 1000
+        if r.truncatingRemainder(dividingBy: 1) == 0 { return String(Int(r)) }
+        var s = String(format: "%.3f", r)
+        while s.hasSuffix("0") { s.removeLast() }
+        return s
+    }
+}
+
+/// 用户输入的重量：数值 + 单位，原样保存。公斤由它精确换算（1 lb = 0.45359237 kg），不取整
+struct WeightAmount: Codable, Hashable, Sendable {
+    var value: Double
+    var unit: WeightUnit
+
+    init(value: Double, unit: WeightUnit) { self.value = value; self.unit = unit }
+
+    var kg: Double { unit.toKg(value) }
+
+    /// 这份原值是否还对应 kg（公斤被别的代码单独改过时原值作废，按公斤换算显示）
+    func matches(_ kg: Double) -> Bool { abs(self.kg - kg) <= 1e-9 * max(1, abs(kg)) }
+
+    /// 只在与 kg 对应时保留原值
+    static func valid(_ e: WeightAmount?, for kg: Double) -> WeightAmount? { e.flatMap { $0.matches(kg) ? $0 : nil } }
 }
 
 /// 按器械设置重量单位的分组（原始值对应 iOS 端 Equipment；史密斯、悍马机归到器械）

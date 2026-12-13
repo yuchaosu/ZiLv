@@ -232,7 +232,7 @@ struct WorkoutRow: View {
         if record.distanceKm > 0 { parts.append(String(format: "%.2f km", record.distanceKm)) }
         if record.ascentM > 0 { parts.append("爬升 \(Int(record.ascentM)) m") }
         if record.sets > 0 {
-            parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.forExercise(record.exerciseName).text(record.weightKg, space: false) : ""))
+            parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.forExercise(record.exerciseName).text(record.weightKg, entry: record.weightEntry, space: false) : ""))
         }
         parts.append(record.date.formatted(date: .omitted, time: .shortened))
         return parts.joined(separator: " · ")
@@ -302,6 +302,7 @@ struct WorkoutLogView: View {
     @State private var sets = 3
     @State private var reps = 12
     @State private var weight: Double = 0
+    @State private var weightEntry: WeightAmount?
     @State private var restSeconds = 60
     @State private var note = ""
 
@@ -332,9 +333,9 @@ struct WorkoutLogView: View {
                     Stepper("组数：\(sets)", value: $sets, in: 1...20)
                     Stepper("每组次数：\(reps)", value: $reps, in: 1...100)
                     let unit = WeightUnit.forExercise(name: exercise.name, equipment: exercise.equipment.rawValue)
-                    Stepper(value: $weight.inWeightUnit(unit), in: unit.range(kg: 0...300),
+                    Stepper(value: $weight.inWeightUnit(unit, entry: $weightEntry), in: unit.range(kg: 0...300),
                             step: unit.coarseStep(group: WeightEquipmentGroup.of(exercise.equipment.rawValue), weightKg: weight)) {
-                        LabeledContent("重量", value: weight > 0 ? unit.text(weight) : "自重")
+                        LabeledContent("重量", value: weight > 0 ? unit.text(weight, entry: weightEntry) : "自重")
                     }
                     Stepper("组间休息：\(restSeconds) 秒", value: $restSeconds, in: 0...300, step: 15)
                 } else {
@@ -376,6 +377,7 @@ struct WorkoutLogView: View {
                                       durationMinutes: effectiveMinutes, met: met, calories: calories,
                                       sets: exercise.isStrength ? sets : 0, reps: exercise.isStrength ? reps : 0,
                                       weightKg: weight, distanceKm: distance, note: note)
+                if exercise.isStrength { r.weightEntry = weightEntry }
                 if let c = exercise.custom { r.musclesRaw = c.musclesRaw }
                 RecordStore.addWorkout(r, exercise: exercise, context: context, health: health)
                 onSaved()

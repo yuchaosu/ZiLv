@@ -412,7 +412,7 @@ struct PlanDayDetailView: View {
     private func addExercise(_ e: Exercise) -> UUID {
         // 计划里的这一天（不含滚动计划附加的项目）
         var d = plan.days.first { $0.id == initialDay.id } ?? initialDay
-        let id = d.appendExercise(e, lastWeightKg: PlanWeightPrefill.lastWeightKg(for: e, sessions: sessions))
+        let id = d.appendExercise(e, lastWeight: PlanWeightPrefill.lastWeight(for: e, sessions: sessions))
         if plan.isRolling, d.kind == .rest { d.kind = .strength }
         plan.update(d, context: context)
         return id

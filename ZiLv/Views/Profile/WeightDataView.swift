@@ -222,7 +222,7 @@ struct WeightDataView: View {
                 ForEach(weights) { w in
                     LabeledContent {
                         VStack(alignment: .trailing, spacing: 1) {
-                            Text(w.weightKg.bodyWeightText)
+                            Text(w.text)
                             Text(w.bodyFatPercent > 0 ? String(format: "体脂 %.1f%%", w.bodyFatPercent) : "无体脂数据")
                                 .font(.caption).foregroundStyle(w.bodyFatPercent > 0 ? Color.orange : Color.secondary)
                         }
@@ -258,9 +258,9 @@ struct WeightDataView: View {
             }
         }
         .sheet(isPresented: $showWeight) {
-            WeightEntryView(initial: profile.weightKg) { kg, date in
+            WeightEntryView(initial: profile.weightKg) { a, date in
                 guard !TutorialCenter.isActive else { return }
-                RecordStore.addWeight(kg, date: date, profile: profile, context: context, health: health)
+                RecordStore.addWeight(a.kg, entry: a, date: date, profile: profile, context: context, health: health)
             }
             .presentationDetents([.medium])
         }

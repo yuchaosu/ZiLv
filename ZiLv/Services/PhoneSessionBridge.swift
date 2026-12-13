@@ -97,12 +97,12 @@ final class PhoneSessionBridge {
             var s = ex[e].sets.last ?? WorkoutSet(); s.id = UUID(); s.done = false
             if s.kind == .warmup { s.kind = .working }
             ex[e].sets.append(s)
-        case .editSet(let e, let i, let w, let r):
+        case .editSet(let e, let i, let w, let r, let entry):
             guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
-            ex[e].sets[i].weight = max(0, w); ex[e].sets[i].reps = max(0, r)
-        case .editRemaining(let e, let w, let r):
+            ex[e].sets[i].setWeight(kg: max(0, w), entry: entry); ex[e].sets[i].reps = max(0, r)
+        case .editRemaining(let e, let w, let r, let entry):
             guard ex.indices.contains(e) else { return }
-            for j in ex[e].sets.indices where !ex[e].sets[j].done { ex[e].sets[j].weight = max(0, w); ex[e].sets[j].reps = max(0, r) }
+            for j in ex[e].sets.indices where !ex[e].sets[j].done { ex[e].sets[j].setWeight(kg: max(0, w), entry: entry); ex[e].sets[j].reps = max(0, r) }
         case .skipRest:
             restEnd = nil
         case .shiftRest(let s):

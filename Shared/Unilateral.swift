@@ -22,6 +22,9 @@ protocol SidedSet {
     var done: Bool { get set }
     var rir: Int? { get }
     var rightWeight: Double? { get set }
+    /// 用户输入的原值（数值 + 单位）；旧数据没有 = nil，按公斤换算显示
+    var weightEntry: WeightAmount? { get set }
+    var rightWeightEntry: WeightAmount? { get set }
     var rightReps: Int? { get set }
     var rightSeconds: Double? { get set }
     var isWarmup: Bool { get }
@@ -36,8 +39,37 @@ extension SidedSet {
     func reps(_ side: BodySide) -> Int { side == .left ? reps : (rightReps ?? reps) }
     func seconds(_ side: BodySide) -> Double { side == .left ? seconds : (rightSeconds ?? seconds) }
 
-    mutating func setWeight(_ v: Double, _ side: BodySide) {
-        if side == .left { weight = v } else { rightWeight = abs(v - weight) < 0.001 ? nil : v }
+    /// 这一侧的输入原值（右侧没单独填 = 与左侧相同）；与公斤对不上（被单独改过）时为 nil
+    func weightEntry(_ side: BodySide) -> WeightAmount? {
+        let e = side == .left || rightWeight == nil ? weightEntry : rightWeightEntry
+        return WeightAmount.valid(e, for: weight(side))
+    }
+    /// 按 unit 显示的数值：输入单位相同用原值，否则精确换算
+    func displayWeight(_ side: BodySide = .left, in unit: WeightUnit) -> Double { unit.value(weight(side), entry: weightEntry(side)) }
+    /// "60 kg" / "45 lb"
+    func weightText(_ side: BodySide = .left, in unit: WeightUnit, space: Bool = true) -> String {
+        unit.text(weight(side), entry: weightEntry(side), space: space)
+    }
+
+    /// 按公斤设置（没有输入原值，如按历史推算的重量）
+    mutating func setWeight(_ v: Double, _ side: BodySide) { setWeight(kg: v, entry: nil, side) }
+    /// 按 unit 输入的数值：原样保存数值 + 单位，公斤精确换算
+    mutating func setWeight(_ v: Double, in unit: WeightUnit, _ side: BodySide = .left) {
+        let a = unit.amount(v)
+        setWeight(kg: a.kg, entry: a, side)
+    }
+    /// 设置公斤和对应的输入原值（复制 / 预填时带上原值）
+    mutating func setWeight(kg: Double, entry: WeightAmount?, _ side: BodySide = .left) {
+        let e = WeightAmount.valid(entry, for: kg)
+        if side == .left { weight = kg; weightEntry = e; return }
+        if abs(kg - weight) < 0.001 { rightWeight = nil; rightWeightEntry = nil } else { rightWeight = kg; rightWeightEntry = e }
+    }
+    /// 从另一组复制左侧（整组）重量，连同输入原值
+    mutating func copyWeight<S: SidedSet>(from p: S) { weight = p.weight; weightEntry = WeightAmount.valid(p.weightEntry, for: p.weight) }
+    /// 从另一组复制右侧重量（nil = 与左侧相同）
+    mutating func copyRightWeight<S: SidedSet>(from p: S) {
+        rightWeight = p.rightWeight
+        rightWeightEntry = p.rightWeight.flatMap { WeightAmount.valid(p.rightWeightEntry, for: $0) }
     }
     mutating func setReps(_ v: Int, _ side: BodySide) {
         if side == .left { reps = v } else { rightReps = v }
@@ -54,7 +86,7 @@ extension SidedSet {
 
     /// 取消单侧模式：清掉右侧数据
     mutating func clearRightSide() {
-        rightReps = nil; rightSeconds = nil; rightWeight = nil
+        rightReps = nil; rightSeconds = nil; rightWeight = nil; rightWeightEntry = nil
     }
 
     /// 每一侧的（重量, 次数）；双侧组只有一项
@@ -77,14 +109,14 @@ extension SidedSet {
     var weakerSideReps: Int { isUnilateral ? min(reps, rightReps ?? reps) : reps }
 
     /// 简短描述：60kg×8；单侧 20kg×左8/右7，两侧重量不同时 左20kg×8 右18kg×8
-    func sidedSummary(weightReps: Bool, timed: Bool, weightText: (Double) -> String,
+    func sidedSummary(weightReps: Bool, timed: Bool, weightText: (BodySide) -> String,
                       durationText: (Double) -> String) -> String? {
         guard isUnilateral else { return nil }
         if timed { return "左\(durationText(seconds)) 右\(durationText(seconds(.right)))" }
         let r = rightReps ?? 0
         guard weightReps else { return "左\(reps)/右\(r)次" }
-        if rightWeight == nil { return "\(weightText(weight))×左\(reps)/右\(r)" }
-        return "左\(weightText(weight))×\(reps) 右\(weightText(weight(.right)))×\(r)"
+        if rightWeight == nil { return "\(weightText(.left))×左\(reps)/右\(r)" }
+        return "左\(weightText(.left))×\(reps) 右\(weightText(.right))×\(r)"
     }
 }
 

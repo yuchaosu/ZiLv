@@ -56,11 +56,11 @@ final class PlanWeightTests: XCTestCase {
         XCTAssertEqual(PlanWeightPrefill.lastWeightKg(for: bench.withVariant("宽距"), sessions: sessions), 70)
 
         var day = PlanDay(weekdayIndex: 0, title: "力量日", focus: "", isRest: false, exercises: [])
-        day.appendExercise(bench, lastWeightKg: PlanWeightPrefill.lastWeightKg(for: bench, sessions: sessions))
+        day.appendExercise(bench, lastWeight: PlanWeightPrefill.lastWeight(for: bench, sessions: sessions))
         XCTAssertEqual(day.exercises[0].weightKg, 62.5)
         XCTAssertEqual(day.exercises[0].plannedWeightKg, 62.5)
 
-        let draft = GroupDraftItem(exercise: bench, lastWeightKg: 62.5)
+        let draft = GroupDraftItem(exercise: bench, lastWeight: PrefillWeight(kg: 62.5))
         XCTAssertEqual(draft.pe.weightKg, 62.5)
         XCTAssertTrue(draft.usesWeight)
     }
@@ -84,10 +84,10 @@ final class PlanWeightTests: XCTestCase {
         for name in ["俯卧撑", "平板支撑", "跑步"] {
             let e = ExerciseLibrary.named(name)!
             XCTAssertNil(PlanWeightPrefill.lastWeightKg(for: e, sessions: [session(1, [done(name, [WorkoutSet(weight: 10, reps: 10, seconds: 60, done: true)])])]), name)
-            day.appendExercise(e, lastWeightKg: 10)
+            day.appendExercise(e, lastWeight: PrefillWeight(kg: 10))
             XCTAssertNil(day.exercises.last!.weightKg, name)
             XCTAssertFalse(day.exercises.last!.usesWeight, name)
-            XCTAssertNil(GroupDraftItem(exercise: e, lastWeightKg: 10).pe.weightKg, name)
+            XCTAssertNil(GroupDraftItem(exercise: e, lastWeight: PrefillWeight(kg: 10)).pe.weightKg, name)
         }
     }
 
@@ -209,15 +209,23 @@ final class PlanWeightTests: XCTestCase {
         XCTAssertNil(PlanWeightRow.display(0, .lb))
         XCTAssertEqual(PlanWeightRow.display(60, .kg), 60)
         XCTAssertEqual(PlanWeightRow.display(61.235, .lb), 135)
-        XCTAssertEqual(PlanWeightRow.kg(fromDisplay: 135, .lb), 61.235)
+        XCTAssertEqual(PlanWeightRow.kg(fromDisplay: 135, .lb), 135 * 0.45359237, "精确换算，不再取整到 0.001 kg")
         XCTAssertNil(PlanWeightRow.kg(fromDisplay: 0, .kg))
         XCTAssertNil(PlanWeightRow.kg(fromDisplay: nil, .kg))
         // ＋/−：按器械的动态步长；从空开始加一档，减到 0 = 没填
-        XCTAssertEqual(PlanWeightRow.stepped(nil, by: 1, unit: .kg, group: .barbell), 2.5)
-        XCTAssertEqual(PlanWeightRow.stepped(60, by: 1, unit: .kg, group: .barbell), 62.5)
-        XCTAssertEqual(PlanWeightRow.stepped(20, by: 1, unit: .kg, group: .dumbbell), 22.5)
+        XCTAssertEqual(PlanWeightRow.stepped(nil, by: 1, unit: .kg, group: .barbell), WeightAmount(value: 2.5, unit: .kg))
+        XCTAssertEqual(PlanWeightRow.stepped(60, by: 1, unit: .kg, group: .barbell), WeightAmount(value: 62.5, unit: .kg))
+        XCTAssertEqual(PlanWeightRow.stepped(20, by: 1, unit: .kg, group: .dumbbell), WeightAmount(value: 22.5, unit: .kg))
         XCTAssertNil(PlanWeightRow.stepped(2.5, by: -1, unit: .kg, group: .barbell))
-        XCTAssertEqual(PlanWeightRow.stepped(61.235, by: 1, unit: .lb, group: .barbell), PlanWeightRow.kg(fromDisplay: 140, .lb))
+        // 按显示单位加减，记下数值 + 单位（140 lb），公斤精确换算
+        let up = PlanWeightRow.stepped(61.235, by: 1, unit: .lb, group: .barbell)
+        XCTAssertEqual(up, WeightAmount(value: 140, unit: .lb))
+        XCTAssertEqual(up?.kg, PlanWeightRow.kg(fromDisplay: 140, .lb))
+        // 有原值：同单位从原值加减（45 lb → 50 lb），不受换算影响
+        let e45 = WeightAmount(value: 45, unit: .lb)
+        XCTAssertEqual(PlanWeightRow.display(e45.kg, .lb, entry: e45), 45)
+        XCTAssertEqual(PlanWeightRow.stepped(e45.kg, entry: e45, by: 1, unit: .lb, group: .barbell), WeightAmount(value: 50, unit: .lb))
+        XCTAssertEqual(PlanWeightRow.display(e45.kg, .kg, entry: e45), 20.41, "另一单位换算后取到 0.01")
 
         WeightUnit.setTraining(.lb)
         let pe = item("卧推", kg: 61.235)

@@ -66,6 +66,7 @@ struct WatchLiveSessionView: View {
     /// set 为 nil 时表示一键修改该动作所有未完成的组
     @State private var editing: (exercise: Int, set: Int?)?
     @State private var weight: Double = 0
+    @State private var weightEntry: WeightAmount?
     @State private var reps = 0
     private var sync: WatchSync { WatchSync.shared }
 
@@ -87,7 +88,7 @@ struct WatchLiveSessionView: View {
                                 ForEach(Array(e.sets.enumerated()), id: \.offset) { si, set in
                                     setRow(set, unit: unit(e), index: si, isCurrent: ei == s.current && si == s.currentSet,
                                            toggle: { sync.sendLiveCommand(.toggleSet(exercise: ei, set: si)) },
-                                           edit: { editing = (ei, si); weight = set.weight; reps = set.reps })
+                                           edit: { editing = (ei, si); weight = set.weight; weightEntry = set.weightEntry(.left); reps = set.reps })
                                         .swipeActions {
                                             if e.sets.count > 1 {
                                                 Button(role: .destructive) { sync.sendLiveCommand(.removeSet(exercise: ei, set: si)) } label: {
@@ -102,7 +103,7 @@ struct WatchLiveSessionView: View {
                                     if e.recordType == .weightReps, e.sets.contains(where: { !$0.done }) {
                                         Button {
                                             let ref = e.sets.first { !$0.done } ?? e.sets[0]
-                                            editing = (ei, nil); weight = ref.weight; reps = ref.reps
+                                            editing = (ei, nil); weight = ref.weight; weightEntry = ref.weightEntry(.left); reps = ref.reps
                                         } label: { Label("一键修改", systemImage: "square.on.square") }
                                     }
                                 }
@@ -165,7 +166,7 @@ struct WatchLiveSessionView: View {
             NavigationStack {
                 Form {
                     let u = editingUnit
-                    NumberField(title: "重量", value: $weight.inWeightUnit(u), unit: u.symbol, fractionDigits: 1,
+                    NumberField(title: "重量", value: $weight.inWeightUnit(u, entry: $weightEntry), unit: u.symbol, fractionDigits: 1,
                                 range: u.range(kg: 0...500))
                     NumberField("次数", value: $reps, unit: "次", range: 0...200)
                 }
@@ -177,9 +178,9 @@ struct WatchLiveSessionView: View {
                         Button("保存") {
                             if let e = editing {
                                 if let i = e.set {
-                                    sync.sendLiveCommand(.editSet(exercise: e.exercise, set: i, weight: weight, reps: reps))
+                                    sync.sendLiveCommand(.editSet(exercise: e.exercise, set: i, weight: weight, reps: reps, entry: weightEntry))
                                 } else {
-                                    sync.sendLiveCommand(.editRemaining(exercise: e.exercise, weight: weight, reps: reps))
+                                    sync.sendLiveCommand(.editRemaining(exercise: e.exercise, weight: weight, reps: reps, entry: weightEntry))
                                 }
                             }
                             editing = nil
@@ -295,7 +296,7 @@ struct WatchLiveSessionView: View {
             if set.kind != .working { Text(set.kind.title).font(.caption).foregroundStyle(.secondary) }
             Spacer()
             Button(action: edit) {
-                Text((set.weight > 0 ? unit.text(set.weight) + " × " : "") + "\(set.reps) 次").monospacedDigit()
+                Text((set.weight > 0 ? set.weightText(in: unit) + " × " : "") + "\(set.reps) 次").monospacedDigit()
             }
             .buttonStyle(.borderless)
         }

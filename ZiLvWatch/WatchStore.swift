@@ -250,7 +250,8 @@ final class WatchStore {
                     if s.kind == .working { kept += 1; if kept > keep { return nil } }
                     if s.kind != .warmup && s.weight > 0 {
                         let step = unit.coarseStep(group: pe?.weightGroup ?? .barbell, weightKg: s.weight * 0.9, custom: pe?.stepCustom)
-                        s.weight = unit.kgFromInput((unit.fromKg(s.weight * 0.9) / step).rounded() * step)
+                        let v = (unit.fromKg(s.weight * 0.9) / step).rounded() * step
+                        s.setWeight(kg: unit.toKg(v), entry: unit.amount(v))
                     }
                     return s
                 }
@@ -423,7 +424,7 @@ final class WatchStore {
             let s = t.exercises[e].sets[i]
             if s.weight == 0 && s.reps == 0 && s.seconds == 0, let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
                 let p = prev[min(i, prev.count - 1)]
-                t.exercises[e].sets[i].weight = p.weight
+                t.exercises[e].sets[i].copyWeight(from: p)
                 t.exercises[e].sets[i].reps = p.reps
                 t.exercises[e].sets[i].seconds = p.seconds
                 t.exercises[e].sets[i].distanceKm = p.distanceKm
@@ -431,9 +432,9 @@ final class WatchStore {
             t.exercises[e].sets[i].done = true
             t.exercises[e].finalizeSides(set: i, plan: t.plan.indices.contains(e) ? t.plan[e] : nil)  // 单侧：补上右侧
             // 后面还没填重量的组沿用这组的重量
-            let w = t.exercises[e].sets[i].weight
+            let src = t.exercises[e].sets[i]
             for j in t.exercises[e].sets.indices where j > i && !t.exercises[e].sets[j].done && t.exercises[e].sets[j].weight == 0 {
-                t.exercises[e].sets[j].weight = w
+                t.exercises[e].sets[j].copyWeight(from: src)
             }
             // 超级组：接着做下一个动作的同一轮（不休息）；做完下一个动作再回到超级组的第一个动作
             if t.exercises[e].scheme == .superset, e + 1 < t.exercises.count,
@@ -470,7 +471,7 @@ final class WatchStore {
             guard t.exercises.indices.contains(e), t.exercises[e].sets.indices.contains(i) else { return }
             let src = t.exercises[e].sets[i]
             for j in t.exercises[e].sets.indices where j != i && !t.exercises[e].sets[j].done {
-                t.exercises[e].sets[j].weight = src.weight
+                t.exercises[e].sets[j].copyWeight(from: src)
                 t.exercises[e].sets[j].reps = src.reps
                 t.exercises[e].sets[j].seconds = src.seconds
                 t.exercises[e].sets[j].distanceKm = src.distanceKm
@@ -495,7 +496,7 @@ final class WatchStore {
         let rm = s.weight * (1 + Double(s.reps + (s.rir ?? 0)) / 30)
         var msg: String?
         let unit = t.exercises[e].unit
-        if let w = t.plan[e].recordWeight, s.weight > w + 0.01 { msg = "新纪录 " + unit.text(s.weight) }
+        if let w = t.plan[e].recordWeight, s.weight > w + 0.01 { msg = "新纪录 " + s.weightText(in: unit) }
         else if let r = t.plan[e].record1RM, rm > r + 0.5 { msg = "1RM 新纪录 " + unit.text(rm) }
         guard let msg else { return }
         recordMessage = "🏆 " + msg
@@ -525,7 +526,7 @@ final class WatchStore {
         let e = t.current
         update { t in
             for i in t.exercises[e].sets.indices where !t.exercises[e].sets[i].done && t.exercises[e].sets[i].kind == .working {
-                if let w = pe.adviceWeight { t.exercises[e].sets[i].weight = w }
+                if let w = pe.adviceWeight { t.exercises[e].sets[i].setWeight(kg: w, entry: pe.unit.snapped(w)) }
                 if let r = pe.adviceReps { t.exercises[e].sets[i].reps = r }
             }
             for _ in 0..<(pe.adviceExtraSets ?? 0) {
@@ -648,10 +649,10 @@ final class WatchStore {
             t.exercises[e].sets[i].reps = ev.count
             // 没填重量：沿用这个动作上一组（或上次同一组）的重量
             if t.exercises[e].sets[i].weight == 0 {
-                if let w = t.exercises[e].sets[..<i].last(where: { $0.done && $0.weight > 0 })?.weight {
-                    t.exercises[e].sets[i].weight = w
+                if let src = t.exercises[e].sets[..<i].last(where: { $0.done && $0.weight > 0 }) {
+                    t.exercises[e].sets[i].copyWeight(from: src)
                 } else if let prev = t.previousSets[name], !prev.isEmpty {
-                    t.exercises[e].sets[i].weight = prev[min(i, prev.count - 1)].weight
+                    t.exercises[e].sets[i].copyWeight(from: prev[min(i, prev.count - 1)])
                 }
             }
         }
@@ -819,17 +820,17 @@ final class WatchStore {
         case .addSet(let e):
             select(exercise: e)
             addSet()
-        case .editSet(let e, let i, let w, let r):
+        case .editSet(let e, let i, let w, let r, let entry):
             update { t in
                 guard t.exercises.indices.contains(e), t.exercises[e].sets.indices.contains(i) else { return }
-                t.exercises[e].sets[i].weight = max(0, w)
+                t.exercises[e].sets[i].setWeight(kg: max(0, w), entry: entry)
                 t.exercises[e].sets[i].reps = max(0, r)
             }
-        case .editRemaining(let e, let w, let r):
+        case .editRemaining(let e, let w, let r, let entry):
             update { t in
                 guard t.exercises.indices.contains(e) else { return }
                 for j in t.exercises[e].sets.indices where !t.exercises[e].sets[j].done {
-                    t.exercises[e].sets[j].weight = max(0, w)
+                    t.exercises[e].sets[j].setWeight(kg: max(0, w), entry: entry)
                     t.exercises[e].sets[j].reps = max(0, r)
                 }
             }

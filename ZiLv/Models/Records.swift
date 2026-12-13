@@ -217,6 +217,14 @@ final class WorkoutRecord {
     var descentM: Double = 0
     /// 户外：按哪条路线走的
     var routeName: String? = nil
+    /// 重量的输入原值（数值 + 单位）；weightKg 为它的精确公斤。旧数据没有 = nil，按公斤换算显示
+    var weightEntryValue: Double? = nil
+    var weightEntryUnitRaw: String? = nil
+
+    var weightEntry: WeightAmount? {
+        get { WeightEntryStorage.get(weightEntryValue, weightEntryUnitRaw, kg: weightKg) }
+        set { (weightEntryValue, weightEntryUnitRaw) = WeightEntryStorage.set(newValue) }
+    }
 
     var track: [GeoPoint] {
         get { trackData.flatMap { try? JSONDecoder().decode([GeoPoint].self, from: $0) } ?? [] }
@@ -258,11 +266,28 @@ final class WeightRecord {
     var sourceName: String = ""
     /// 从「健康」导入：删除时不删除「健康」中的原始数据
     var importedFromHealth: Bool = false
+    /// 体重的输入原值（数值 + 单位）；weightKg 为它的精确公斤。旧数据、从「健康」导入的没有 = nil，按公斤换算显示
+    var enteredValue: Double? = nil
+    var enteredUnitRaw: String? = nil
+
+    var entry: WeightAmount? {
+        get { WeightEntryStorage.get(enteredValue, enteredUnitRaw, kg: weightKg) }
+        set { (enteredValue, enteredUnitRaw) = WeightEntryStorage.set(newValue) }
+    }
 
     init(date: Date = .now, weightKg: Double) {
         self.date = date
         self.weightKg = weightKg
     }
+
+    /// 按输入的数值 + 单位记录（公斤精确换算）
+    convenience init(date: Date = .now, entered a: WeightAmount) {
+        self.init(date: date, weightKg: a.kg)
+        entry = a
+    }
+
+    /// 按体重单位显示："72.5 kg" / "160 lb"（单位相同用输入原值）
+    var text: String { WeightUnit.body.text(weightKg, entry: entry) }
 }
 
 @Model
@@ -393,6 +418,8 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var groupName: String? = nil
     /// 计划重量（公斤；nil = 没填）。只对「重量 × 次数」的力量动作有意义；旧数据没有这个键
     var weightKg: Double? = nil
+    /// 计划重量的输入原值（数值 + 单位）；weightKg 为它的精确公斤。旧数据没有 = nil，按公斤换算显示
+    var weightEntry: WeightAmount? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
     /// 实际的变体：选过的；没选过看名字本身是不是变体全名
@@ -416,11 +443,21 @@ struct PlanExercise: Codable, Identifiable, Hashable {
         guard usesWeight, let w = weightKg, w > 0 else { return nil }
         return w
     }
+    /// 实际生效的计划重量的输入原值（与 weightKg 对不上时为 nil）
+    var plannedWeightEntry: WeightAmount? {
+        plannedWeightKg.flatMap { WeightAmount.valid(weightEntry, for: $0) }
+    }
+    /// 设置计划重量（公斤 + 输入原值）；nil / 0 = 没填
+    mutating func setPlannedWeight(kg: Double?, entry: WeightAmount?) {
+        guard let kg, kg > 0 else { weightKg = nil; weightEntry = nil; return }
+        weightKg = kg
+        weightEntry = WeightAmount.valid(entry, for: kg)
+    }
     /// 计划重量的显示单位（按动作 → 器械 → 训练单位）
     var weightUnit: WeightUnit { WeightUnit.forExercise(name) }
     var prescription: String {
         if sets > 0 {
-            let w = plannedWeightKg.map { " · " + weightUnit.text($0) } ?? ""
+            let w = plannedWeightKg.map { " · " + weightUnit.text($0, entry: plannedWeightEntry) } ?? ""
             return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(reps)\(w)  · 休息 \(restSeconds) 秒"
         }
         return "\(Int(durationMinutes)) 分钟 · \(reps)"
@@ -458,4 +495,13 @@ extension Date {
         let t = cal.dateComponents([.hour, .minute], from: .now)
         return cal.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0, second: 0, of: self) ?? self
     }
+}
+
+/// SwiftData 里把输入原值拆成两个可选列存（新增可选列，旧数据库自动迁移）
+enum WeightEntryStorage {
+    static func get(_ v: Double?, _ u: String?, kg: Double) -> WeightAmount? {
+        guard let v, let unit = u.flatMap(WeightUnit.init) else { return nil }
+        return WeightAmount.valid(WeightAmount(value: v, unit: unit), for: kg)
+    }
+    static func set(_ a: WeightAmount?) -> (Double?, String?) { (a?.value, a?.unit.rawValue) }
 }

@@ -217,7 +217,7 @@ struct PlanDayEditView: View {
 
     private func add(_ e: Exercise) {
         // 重量按这个动作（同一变体）上次实际做的预填，没有就空着
-        draft.appendExercise(e, lastWeightKg: PlanWeightPrefill.lastWeightKg(for: e, context: context))
+        draft.appendExercise(e, lastWeight: PlanWeightPrefill.lastWeight(for: e, context: context))
     }
 
     private func isBlockStart(_ e: PlanExercise) -> Bool {
@@ -228,11 +228,11 @@ struct PlanDayEditView: View {
 
 extension PlanDay {
     /// 加一个动作；在休息日里加：按动作类型改成力量日或有氧日。返回新动作的 id（用来滚过去）
-    /// lastWeightKg：这个动作上次实际做的重量（预填为计划重量；nil = 留空）
+    /// lastWeight：这个动作上次实际做的重量连同输入原值（预填为计划重量；nil = 留空）
     @discardableResult
-    mutating func appendExercise(_ e: Exercise, lastWeightKg: Double? = nil) -> UUID {
+    mutating func appendExercise(_ e: Exercise, lastWeight: PrefillWeight? = nil) -> UUID {
         var pe = PlanExercise(from: e)
-        if pe.usesWeight { pe.weightKg = lastWeightKg }
+        if pe.usesWeight { pe.setPlannedWeight(kg: lastWeight?.kg, entry: lastWeight?.entry) }
         exercises.append(pe)
         if kind == .rest {
             let k: DayKind = e.isStrength ? .strength : .cardio
@@ -306,7 +306,7 @@ struct PlanExerciseEditView: View {
                         TextField("8-12", text: $exercise.reps).multilineTextAlignment(.trailing)
                     }
                     if exercise.usesWeight {
-                        PlanWeightRow(weightKg: $exercise.weightKg, name: exercise.name)
+                        PlanWeightRow(weightKg: $exercise.weightKg, entry: $exercise.weightEntry, name: exercise.name)
                     }
                     Stepper("组间休息 \(exercise.restSeconds) 秒", value: Binding(
                         get: { exercise.restSeconds },
@@ -346,12 +346,14 @@ struct PlanExerciseEditView: View {
     }
 }
 
-/// 计划 / 动作组里一个动作的重量：按这个动作的单位显示和输入（存公斤），＋/− 步长和训练中一致；空着 = 没填
+/// 计划 / 动作组里一个动作的重量：按这个动作的单位显示和输入，＋/− 步长和训练中一致；空着 = 没填。
+/// 输入的数值和单位原样记下（weightEntry），公斤精确换算；切换单位只改显示，不改存的数据，切回来仍是原数
 struct PlanWeightRow: View {
     @Binding var weightKg: Double?
+    @Binding var entry: WeightAmount?
     let name: String
 
-    /// 当前显示单位；切换时记成这个动作的单位（和训练中切 kg / lb 是同一个设置），重量本身按公斤存，不变
+    /// 当前显示单位；切换时记成这个动作的单位（和训练中切 kg / lb 是同一个设置）
     @State private var unit: WeightUnit = .kg
     @State private var loaded = false
 
@@ -368,34 +370,40 @@ struct PlanWeightRow: View {
         Stepper {
             LabeledContent("重量（\(unit.symbol)）") {
                 TextField("可不填", value: Binding<Double?>(
-                    get: { Self.display(weightKg, unit) },
-                    set: { weightKg = Self.kg(fromDisplay: $0, unit) }), format: .number)
+                    get: { Self.display(weightKg, unit, entry: entry) },
+                    set: { set(Self.amount(fromDisplay: $0, unit)) }), format: .number)
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
             }
         } onIncrement: {
-            weightKg = Self.stepped(weightKg, by: 1, unit: unit, group: group)
+            set(Self.stepped(weightKg, entry: entry, by: 1, unit: unit, group: group))
         } onDecrement: {
-            weightKg = Self.stepped(weightKg, by: -1, unit: unit, group: group)
+            set(Self.stepped(weightKg, entry: entry, by: -1, unit: unit, group: group))
         }
     }
 
-    /// 公斤 → 显示数值（取到 0.01，避免磅换算误差）；没填 = nil
-    static func display(_ kg: Double?, _ unit: WeightUnit) -> Double? {
+    private func set(_ a: WeightAmount?) { weightKg = a?.kg; entry = a }
+
+    /// 显示数值：单位与输入相同用原值，否则精确换算取到 0.01；没填 = nil
+    static func display(_ kg: Double?, _ unit: WeightUnit, entry: WeightAmount? = nil) -> Double? {
         guard let kg, kg > 0 else { return nil }
-        return (unit.fromKg(kg) * 100).rounded() / 100
+        return unit.value(kg, entry: entry)
     }
 
-    /// 输入的数值 → 公斤；清空或 0 = 没填
-    static func kg(fromDisplay v: Double?, _ unit: WeightUnit) -> Double? {
+    /// 输入的数值 → 数值 + 单位；清空或 0 = 没填
+    static func amount(fromDisplay v: Double?, _ unit: WeightUnit) -> WeightAmount? {
         guard let v, v > 0 else { return nil }
-        return unit.kgFromInput(v)
+        return unit.amount(v)
     }
 
-    /// 加减一档（步长按器械和当前重量，见 WeightStep）；减到 0 = 没填
-    static func stepped(_ kg: Double?, by dir: Int, unit: WeightUnit, group: WeightEquipmentGroup?) -> Double? {
-        let cur = display(kg, unit) ?? 0
+    /// 输入的数值 → 公斤（精确换算）；清空或 0 = 没填
+    static func kg(fromDisplay v: Double?, _ unit: WeightUnit) -> Double? { amount(fromDisplay: v, unit)?.kg }
+
+    /// 加减一档（按显示的数值和单位，步长按器械和当前重量，见 WeightStep）；减到 0 = 没填
+    static func stepped(_ kg: Double?, entry: WeightAmount? = nil, by dir: Int, unit: WeightUnit,
+                        group: WeightEquipmentGroup?) -> WeightAmount? {
+        let cur = display(kg, unit, entry: entry) ?? 0
         let step = unit.coarseStep(group: group, weightKg: kg ?? 0)
-        return Self.kg(fromDisplay: max(0, cur + Double(dir) * step), unit)
+        return amount(fromDisplay: max(0, cur + Double(dir) * step), unit)
     }
 }
 

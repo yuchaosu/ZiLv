@@ -13,12 +13,16 @@ enum SchemePlanner {
     /// 生成各组：base 为 nil 时按历史预测（目标次数下留 1–2 次余力）
     @MainActor
     static func sets(for ex: Exercise, scheme: TrainingScheme, reps: Int, sets n: Int, base: Double? = nil,
-                     sessions: [WorkoutSession], excluding uid: String? = nil) -> [WorkoutSet] {
+                     baseEntry: WeightAmount? = nil, sessions: [WorkoutSession], excluding uid: String? = nil) -> [WorkoutSet] {
         let unit = WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue)
         let round: (Double) -> Double = { ProgressionAdvisor.round($0, group: WeightEquipmentGroup.of(ex.equipment.rawValue), unit: unit) }
         let w = base ?? round(TrainingScheme.predictedWeight(e1RM: recent1RM(ex.name, sessions: sessions, excluding: uid), reps: reps))
+        let wEntry = base == nil ? nil : WeightAmount.valid(baseEntry, for: w)
         return scheme.sets(baseWeight: w, reps: reps, sets: n, round: round).map {
-            WorkoutSet(kind: SetKind(rawValue: $0.kind.rawValue) ?? .working, weight: $0.weight, reps: $0.reps)
+            var s = WorkoutSet(kind: SetKind(rawValue: $0.kind.rawValue) ?? .working, reps: $0.reps)
+            // 带上输入原值：和计划重量一样的组用计划的原值，按步长取整的组按这个动作的单位记
+            s.setWeight(kg: $0.weight, entry: $0.weight == w ? (wEntry ?? unit.snapped(w)) : unit.snapped($0.weight))
+            return s
         }
     }
 }

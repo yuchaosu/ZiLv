@@ -14,6 +14,8 @@ struct ProgressionAdvice: Equatable, Codable {
     var reps: Int?
     /// 采用后加几组
     var extraSets: Int = 0
+    /// 采用后的重量按这个动作的单位取整后的数值（如 135 lb）；旧数据没有 = nil
+    var weightEntry: WeightAmount? = nil
 
     var canApply: Bool { kind != .keep }
 }
@@ -67,7 +69,7 @@ enum ProgressionAdvisor {
     static func round(_ kg: Double, group: WeightEquipmentGroup?, unit: WeightUnit) -> Double {
         let step = unit.coarseStep(group: group, weightKg: kg)
         let v = (unit.fromKg(kg) / step).rounded() * step
-        return unit.kgFromInput(v)
+        return unit.toKg(v)
     }
 
     /// history：这个动作最近几次训练完成的组（最新在前）
@@ -90,7 +92,7 @@ enum ProgressionAdvisor {
             return ProgressionAdvice(kind: .deload, title: "建议减到 \(unit.text(w))，做一周减量",
                                      reason: goal == .loseFat ? "力量连续 3 次下降，减脂期常见，先减量恢复再回到原重量"
                                                               : "力量连续 3 次下降，可能疲劳累积，减量一周有助恢复",
-                                     weight: w, reps: nil)
+                                     weight: w, reps: nil, weightEntry: unit.snapped(w))
         }
 
         // 2. 2-for-2：连续两次同一重量每组都做满次数上限 → 加重
@@ -102,12 +104,12 @@ enum ProgressionAdvisor {
             let step = unit.coarseStep(group: group, weightKg: s0.topWeight)
             let now = unit.fromKg(s0.topWeight)
             let target = max(((now * (1 + pct)) / step).rounded() * step, (now / step).rounded(.down) * step + step)
-            let w = unit.kgFromInput(target)
+            let w = unit.toKg(target)
             let newReps = max(range.lowerBound, range.upperBound - 4)
             let note = goal == .keepFit ? "，维持期也可以保持原重量" : goal == .loseFat ? "，减脂期能加就加，加不动保持即可" : ""
             return ProgressionAdvice(kind: .addWeight, title: "建议加到 \(unit.text(w))，每组 \(newReps) 次起",
                                      reason: "连续 2 次每组都做满 \(range.upperBound) 次" + note,
-                                     weight: w, reps: newReps)
+                                     weight: w, reps: newReps, weightEntry: unit.amount(target))
         }
 
         // 3. 停滞：最近 3 次同一重量、次数没有增加
@@ -165,13 +167,13 @@ enum ProgressionAdvisor {
     /// 采用建议：只改还没做的正式组
     static func apply(_ a: ProgressionAdvice, to sets: inout [WorkoutSet]) {
         for i in sets.indices where !sets[i].done && sets[i].kind == .working {
-            if let w = a.weight { sets[i].weight = w; sets[i].rightWeight = nil }
+            if let w = a.weight { sets[i].setWeight(kg: w, entry: a.weightEntry); sets[i].rightWeight = nil; sets[i].rightWeightEntry = nil }
             if let r = a.reps { sets[i].reps = r; if sets[i].rightReps != nil { sets[i].rightReps = r } }
         }
         if a.extraSets > 0, let last = sets.last(where: { $0.kind == .working }) ?? sets.last {
             for _ in 0..<a.extraSets {
                 var s = last; s.id = UUID(); s.done = false; s.kind = .working
-                if let w = a.weight { s.weight = w }
+                if let w = a.weight { s.setWeight(kg: w, entry: a.weightEntry) }
                 sets.append(s)
             }
         }

@@ -299,12 +299,14 @@ private struct DebugScreen: ViewModifier {
 
     /// 混合单位示例（-debugScreen unitsession）：杠铃卧推按公斤，哑铃（按器械设为磅）按磅
     static func sampleMixedUnitSession() -> WorkoutSession {
-        let lb = { (v: Double) in WeightUnit.lb.kgFromInput(v) }
+        let lb = { (v: Double, reps: Int, done: Bool) -> WorkoutSet in
+            var s = WorkoutSet(reps: reps, done: done); s.setWeight(v, in: .lb); return s
+        }
         let bench = SessionExercise(exercise: ExerciseLibrary.named("卧推")!, sets: [
             WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 62.5, reps: 6),
         ])
         let db = SessionExercise(exercise: ExerciseLibrary.named("哑铃推举")!, sets: [
-            WorkoutSet(weight: lb(40), reps: 10, done: true), WorkoutSet(weight: lb(45), reps: 8), WorkoutSet(weight: lb(45), reps: 8),
+            lb(40, 10, true), lb(45, 8, false), lb(45, 8, false),
         ])
         return WorkoutSession(title: "混合单位", exercises: [db, bench], startedAt: .now.addingTimeInterval(-15 * 60))
     }

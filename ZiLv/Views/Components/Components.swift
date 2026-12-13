@@ -214,6 +214,12 @@ extension Binding where Value == Double {
         Binding(get: { (u.fromKg(wrappedValue) * 100).rounded() / 100 }, set: { wrappedValue = u.kgFromInput($0) })
     }
 
+    /// 带输入原值的重量（公斤）：显示单位与原值单位相同时显示原值；输入时原样记下数值 + 单位，公斤精确换算
+    func inWeightUnit(_ u: WeightUnit, entry: Binding<WeightAmount?>) -> Binding<Double> {
+        Binding(get: { u.value(wrappedValue, entry: entry.wrappedValue) },
+                set: { let a = u.amount($0); wrappedValue = a.kg; entry.wrappedValue = a })
+    }
+
     /// 输入框用：0 显示为空（只显示灰色占位），避免在"0"后面接着输入变成 062；清空即 0
     var emptyWhenZero: Binding<Double?> {
         Binding<Double?>(get: { wrappedValue == 0 ? nil : wrappedValue }, set: { wrappedValue = $0 ?? 0 })

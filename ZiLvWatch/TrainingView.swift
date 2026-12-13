@@ -302,8 +302,9 @@ private struct SetEntryPage: View {
         let planEx = t.plan.indices.contains(e) ? t.plan[e] : nil
         let unit = t.exercises[e].unit
         let sd = side ?? .left
-        let weight = Binding<Double>(get: { unit.fromKg(store.training?.exercises[e].sets[i].weight(sd) ?? 0) },
-                                     set: { v in store.update { $0.exercises[e].sets[i].setWeight(unit.kgFromInput(v), sd) } })
+        // 显示单位与输入单位相同时显示原值；表冠 / 加减都按显示单位改，记下数值 + 单位
+        let weight = Binding<Double>(get: { store.training?.exercises[e].sets[i].displayWeight(sd, in: unit) ?? 0 },
+                                     set: { v in store.update { $0.exercises[e].sets[i].setWeight(v, in: unit, sd) } })
         func bind(_ kp: WritableKeyPath<WatchSetDTO, Double>) -> Binding<Double> {
             Binding(get: { store.training?.exercises[e].sets[i][keyPath: kp] ?? 0 },
                     set: { v in store.update { $0.exercises[e].sets[i][keyPath: kp] = v } })
@@ -337,7 +338,7 @@ private struct SetEntryPage: View {
             return [Value(unit: unit.symbol, step: unit.fineStep, buttonStep: unit.coarseStep(group: planEx?.weightGroup ?? .barbell,
                                                                                  weightKg: store.training?.exercises[e].sets[i].weight(sd) ?? 0,
                                                                                  custom: planEx?.stepCustom),
-                          range: unit.range(kg: 0...500), binding: weight, format: { (($0 * 10).rounded() / 10).watchClean }),
+                          range: unit.range(kg: 0...500), binding: weight, format: { WeightUnit.trimmed(($0 * 100).rounded() / 100) }),
                     Value(unit: "次", step: 1, range: 0...100, binding: reps, format: int)]
         case .reps:
             return [Value(unit: "次", step: 1, range: 0...200, binding: reps, format: int)]

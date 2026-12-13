@@ -346,7 +346,7 @@ struct SessionView: View {
         let n = max(1, exercises[i].sets.filter { $0.kind == .working }.count)
         let base = pending.first.map(\.weight).flatMap { $0 > 0 && scheme == .straight ? $0 : nil }
         let generated = SchemePlanner.sets(for: ex, scheme: scheme, reps: max(reps, 1), sets: n, base: base,
-                                           sessions: sessions, excluding: session.uid)
+                                           baseEntry: pending.first?.weightEntry(.left), sessions: sessions, excluding: session.uid)
         let doneWorking = done.filter { $0.kind == .working }.count
         exercises[i].sets = done + generated.dropFirst(min(doneWorking, generated.count))
     }
@@ -362,7 +362,7 @@ struct SessionView: View {
                 case .weightReps:
                     // 重量还没填（计划只给了次数）：重量和次数都按上次
                     guard s.weight == 0 else { continue }
-                    exercises[e].sets[i].weight = p.weight
+                    exercises[e].sets[i].copyWeight(from: p)
                     if p.reps > 0 { exercises[e].sets[i].reps = p.reps }
                 case .reps:
                     if s.reps == 0 && p.reps > 0 { exercises[e].sets[i].reps = p.reps }
@@ -373,7 +373,7 @@ struct SessionView: View {
                 }
                 // 单侧动作：右侧也按上次
                 if exercises[e].isUnilateral, p.isUnilateral, !s.isUnilateral {
-                    exercises[e].sets[i].rightWeight = p.rightWeight
+                    exercises[e].sets[i].copyRightWeight(from: p)
                     exercises[e].sets[i].rightReps = p.rightReps
                     exercises[e].sets[i].rightSeconds = p.rightSeconds
                 }
@@ -508,6 +508,7 @@ struct ExerciseCard: View {
     @Query private var customs: [CustomExercise]
     @State private var bulkEditing = false
     @State private var bulkWeight: Double = 0
+    @State private var bulkEntry: WeightAmount?
     @State private var bulkReps = 0
     @State private var analyzing = false
     @State private var viewing: BarPathSession?
@@ -567,7 +568,7 @@ struct ExerciseCard: View {
                     if exercise.recordType == .weightReps || exercise.recordType == .reps {
                         Button {
                             let ref = exercise.sets.first { !$0.done } ?? exercise.sets.last ?? WorkoutSet()
-                            bulkWeight = ref.weight; bulkReps = ref.reps; bulkEditing = true
+                            bulkWeight = ref.weight; bulkEntry = ref.weightEntry(.left); bulkReps = ref.reps; bulkEditing = true
                         } label: { Label("一键修改未完成的组", systemImage: "square.on.square") }
                     }
                     if exercise.recordType == .weightReps {
@@ -682,7 +683,7 @@ struct ExerciseCard: View {
             NavigationStack {
                 Form {
                     if exercise.recordType == .weightReps {
-                        NumberField(title: "重量", value: $bulkWeight.inWeightUnit(exercise.weightUnit), unit: exercise.weightUnit.symbol,
+                        NumberField(title: "重量", value: $bulkWeight.inWeightUnit(exercise.weightUnit, entry: $bulkEntry), unit: exercise.weightUnit.symbol,
                                     fractionDigits: 1, range: exercise.weightUnit.range(kg: 0...500))
                     }
                     NumberField("次数", value: $bulkReps, unit: "次", range: 0...200)
@@ -695,7 +696,10 @@ struct ExerciseCard: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("应用") {
                             for i in exercise.sets.indices where !exercise.sets[i].done {
-                                if exercise.recordType == .weightReps { exercise.sets[i].weight = bulkWeight; exercise.sets[i].rightWeight = nil }
+                                if exercise.recordType == .weightReps {
+                                    exercise.sets[i].setWeight(kg: bulkWeight, entry: bulkEntry)
+                                    exercise.sets[i].rightWeight = nil; exercise.sets[i].rightWeightEntry = nil
+                                }
                                 exercise.sets[i].reps = bulkReps
                                 // 单侧：两侧一起改
                                 if exercise.sets[i].rightReps != nil { exercise.sets[i].rightReps = bulkReps }
@@ -920,7 +924,7 @@ struct SetRow: View {
     private var fields: some View {
         switch recordType {
         case .weightReps:
-            field($set.weight.inWeightUnit(weightUnit), placeholder: previous.map { weightUnit.fromKg($0.weight) })
+            field($set.weight.inWeightUnit(weightUnit, entry: $set.weightEntry), placeholder: previous.map { $0.displayWeight(in: weightUnit) })
             intField($set.reps, placeholder: previous?.reps)
         case .reps:
             intField($set.reps, placeholder: previous?.reps)
@@ -937,7 +941,7 @@ struct SetRow: View {
 
     /// 单侧组的一行：左 / 右标签 + 这一侧的重量、次数（或时长）。右侧没单独填时显示与左侧相同
     private func sideRow(_ side: BodySide) -> some View {
-        let weight = Binding<Double>(get: { set.weight(side) }, set: { set.setWeight($0, side) })
+        let weight = Binding<Double>(get: { set.displayWeight(side, in: weightUnit) }, set: { set.setWeight($0, in: weightUnit, side) })
         let reps = Binding<Int>(get: { set.reps(side) }, set: { set.setReps($0, side) })
         let seconds = Binding<Double>(get: { (durationUnit.value(fromSeconds: set.seconds(side)) * 100).rounded() / 100 },
                                       set: { set.setSeconds(durationUnit.toSeconds($0), side) })
@@ -950,7 +954,7 @@ struct SetRow: View {
                 .accessibilityLabel(side == .left ? "左侧" : "右侧")
             switch recordType {
             case .weightReps:
-                field(weight.inWeightUnit(weightUnit), placeholder: previous.map { weightUnit.fromKg($0.weight(side)) })
+                field(weight, placeholder: previous.map { $0.displayWeight(side, in: weightUnit) })
                 intField(reps, placeholder: previous.map { $0.reps(side) })
             case .reps:
                 intField(reps, placeholder: previous.map { $0.reps(side) })
@@ -1007,10 +1011,10 @@ struct SetRow: View {
     }
 
     private func fill(from p: WorkoutSet) {
-        if set.weight == 0 { set.weight = p.weight }
+        if set.weight == 0 { set.copyWeight(from: p) }
         if set.reps == 0 { set.reps = p.reps }
         if sided, p.isUnilateral, !set.isUnilateral {
-            set.rightWeight = p.rightWeight; set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds
+            set.copyRightWeight(from: p); set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds
         }
         if set.seconds == 0 { set.seconds = p.seconds }
         if set.distanceKm == 0 { set.distanceKm = p.distanceKm }

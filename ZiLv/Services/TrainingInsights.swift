@@ -68,6 +68,8 @@ struct PersonalRecord: Identifiable, Equatable {
     /// 自重动作：单组最多次数
     var maxReps: Int
     var maxRepsDate: Date
+    /// 最大重量那一组输入的原值（显示用；旧数据没有 = nil）
+    var maxWeightEntry: WeightAmount? = nil
 }
 
 enum PersonalRecords {
@@ -79,6 +81,8 @@ enum PersonalRecords {
                 guard !working.isEmpty else { continue }
                 // 单侧组按每一侧单独比较（每侧的最佳），容量两侧相加
                 let w = working.map(\.maxSideWeight).max() ?? 0
+                let wEntry = working.lazy.flatMap { s in BodySide.allCases.map { (s.weight($0), s.weightEntry($0)) } }
+                    .first { $0.0 == w }?.1
                 let rm = TrainingScheme.e1RM(working.flatMap { s in s.sidePairs.map { ($0.weight, $0.reps + (s.rir ?? 0)) } })
                 let vol = working.reduce(0) { $0 + $1.sidePairs.reduce(0) { $0 + $1.weight * Double($1.reps) } }
                 let reps = working.flatMap { $0.sidePairs.map(\.reps) }.max() ?? 0
@@ -87,7 +91,7 @@ enum PersonalRecords {
                 var r = map[key] ?? PersonalRecord(name: key, maxWeight: 0, maxWeightDate: s.startedAt, best1RM: 0,
                                                       best1RMDate: s.startedAt, bestVolume: 0, bestVolumeDate: s.startedAt,
                                                       maxReps: 0, maxRepsDate: s.startedAt)
-                if w > r.maxWeight { r.maxWeight = w; r.maxWeightDate = s.startedAt }
+                if w > r.maxWeight { r.maxWeight = w; r.maxWeightDate = s.startedAt; r.maxWeightEntry = wEntry }
                 if rm > r.best1RM { r.best1RM = rm; r.best1RMDate = s.startedAt }
                 if vol > r.bestVolume { r.bestVolume = vol; r.bestVolumeDate = s.startedAt }
                 if reps > r.maxReps { r.maxReps = reps; r.maxRepsDate = s.startedAt }
@@ -100,7 +104,7 @@ enum PersonalRecords {
     /// 这一组是不是新纪录（比以往所有训练的最大重量、估算 1RM 都高）
     static func isRecord(_ set: WorkoutSet, previous: PersonalRecord?, unit: WeightUnit) -> String? {
         guard set.done, set.kind != .warmup, set.maxSideWeight > 0, let p = previous else { return nil }
-        if set.maxSideWeight > p.maxWeight + 0.01 { return "最大重量新纪录 \(unit.text(set.maxSideWeight))" }
+        if set.maxSideWeight > p.maxWeight + 0.01 { return "最大重量新纪录 \(set.weightText((set.rightWeight ?? 0) > set.weight ? .right : .left, in: unit))" }
         let rm = set.sidePairs.map { $0.weight * (1 + Double($0.reps + (set.rir ?? 0)) / 30) }.max() ?? 0
         if rm > p.best1RM + 0.5 { return "估算 1RM 新纪录 \(unit.text(rm))" }
         return nil
@@ -180,7 +184,10 @@ enum DeloadPlanner {
                 if kept > keep { return nil }
             }
             if s.kind == .drop || s.kind == .failure { return nil }
-            if s.weight > 0 && s.kind != .warmup { s.weight = ProgressionAdvisor.round(s.weight * 0.9, group: group, unit: unit) }
+            if s.weight > 0 && s.kind != .warmup {
+                let w = ProgressionAdvisor.round(s.weight * 0.9, group: group, unit: unit)
+                s.setWeight(kg: w, entry: unit.snapped(w))
+            }
             return s
         }
     }

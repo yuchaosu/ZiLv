@@ -52,14 +52,17 @@ enum RecordStore {
         if let id, !imported { Task { await health.deleteWorkout(id: id) } }
     }
 
-    static func addWeight(_ kg: Double, date: Date, profile: UserProfile, context: ModelContext, health: HealthKitManager) {
+    /// entry：输入的原值（数值 + 单位），原样保存；kg 为它的精确换算
+    static func addWeight(_ kg: Double, entry: WeightAmount? = nil, date: Date, profile: UserProfile, context: ModelContext,
+                          health: HealthKitManager) {
         guard !TutorialCenter.isActive else { return }
         let record = WeightRecord(date: date, weightKg: kg)
+        record.entry = entry
         context.insert(record)
         if Calendar.current.isDateInToday(date) { profile.weightKg = kg }
         guard health.autoSync else { return }
         Task {
-            if let id = try? await health.saveWeight(kg, date: date) { record.healthSampleID = id.uuidString }
+            if let id = try? await health.saveWeight(kg, entry: entry, date: date) { record.healthSampleID = id.uuidString }
         }
     }
 

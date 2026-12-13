@@ -42,6 +42,9 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     var rightWeight: Double? = nil
     var rightReps: Int? = nil
     var rightSeconds: Double? = nil
+    /// 输入的原值（数值 + 单位）；weight / rightWeight 仍是精确换算的公斤。旧版本没有这些键 = nil，按公斤换算显示
+    var weightEntry: WeightAmount? = nil
+    var rightWeightEntry: WeightAmount? = nil
 
     /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加
     var volume: Double { sidedVolume }
@@ -49,10 +52,10 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"。unit 为这个动作的重量单位
     func summary(_ type: WatchRecordType, unit: WeightUnit) -> String {
         if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
-                                weightText: { unit.text($0, space: false) },
+                                weightText: { weightText($0, in: unit, space: false) },
                                 durationText: { ($0 >= 120 ? DurationUnit.minute : .second).text($0) }) { return s }
         switch type {
-        case .weightReps: return "\(unit.text(weight, space: false))×\(reps)"
+        case .weightReps: return "\(weightText(in: unit, space: false))×\(reps)"
         case .reps: return "\(reps)次"
         case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime:
@@ -125,6 +128,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var variantOptions: [String]? = nil
     /// 计划重量（公斤；旧版本 / 没填 = nil）。开始训练时正式组 / 力竭组用它，没有再按上次
     var plannedWeight: Double? = nil
+    /// 计划重量的输入原值（数值 + 单位；旧版本没有 = nil，按公斤换算显示）
+    var plannedWeightEntry: WeightAmount? = nil
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
@@ -144,12 +149,15 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
             let unit = self.unit
             let round: (Double) -> Double = { kg in
                 let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
-                return unit.kgFromInput((unit.fromKg(kg) / step).rounded() * step)
+                return unit.toKg((unit.fromKg(kg) / step).rounded() * step)
             }
             // 计划里填了重量：按它排各组；没填按历史预测
             let base = plannedWeight.flatMap { $0 > 0 ? $0 : nil } ?? round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
+            let baseEntry = plannedWeight == base ? WeightAmount.valid(plannedWeightEntry, for: base) : nil
             return scheme.sets(baseWeight: base, reps: max(reps, 1), sets: sets, round: round).map {
-                WatchSetDTO(kind: $0.kind, weight: $0.weight, reps: $0.reps)
+                var s = WatchSetDTO(kind: $0.kind, reps: $0.reps)
+                s.setWeight(kg: $0.weight, entry: $0.weight == base ? baseEntry : unit.snapped($0.weight))
+                return s
             }
         }
         // 每次训练按上次实际做的组数和组类型（热身、递减等）开始；没有记录时按计划
@@ -166,7 +174,7 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                 let p = i < previous.count ? previous[i] : previous[previous.count - 1]
                 switch recordType {
                 case .weightReps:
-                    s.weight = p.weight
+                    s.copyWeight(from: p)
                     if p.reps > 0 { s.reps = p.reps }
                 case .reps:
                     if p.reps > 0 { s.reps = p.reps }
@@ -178,14 +186,15 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                 }
                 // 单侧动作带入上次的右侧成绩
                 if unilateral == true, p.isUnilateral, recordType != .distanceTime {
-                    s.rightWeight = p.rightWeight
+                    s.copyRightWeight(from: p)
                     if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
                 }
             }
             // 计划里填了重量：正式组 / 力竭组按计划（热身、递减组仍按上次）
             if recordType == .weightReps, let w = plannedWeight, w > 0, s.kind == .working || s.kind == .failure {
-                s.weight = w
-                if s.rightWeight != nil { s.rightWeight = w }
+                let e = WeightAmount.valid(plannedWeightEntry, for: w)
+                s.setWeight(kg: w, entry: e)
+                if s.rightWeight != nil { s.rightWeight = w; s.rightWeightEntry = e }
             }
             return s
         }
@@ -424,9 +433,10 @@ enum WatchLiveCommand: Codable, Sendable, Equatable {
     /// 完成 / 取消完成某一组
     case toggleSet(exercise: Int, set: Int)
     case addSet(exercise: Int)
-    case editSet(exercise: Int, set: Int, weight: Double, reps: Int)
+    /// entry：输入的原值（数值 + 单位；旧版本没有 = nil）
+    case editSet(exercise: Int, set: Int, weight: Double, reps: Int, entry: WeightAmount? = nil)
     /// 一键修改：把重量和次数应用到该动作所有未完成的组
-    case editRemaining(exercise: Int, weight: Double, reps: Int)
+    case editRemaining(exercise: Int, weight: Double, reps: Int, entry: WeightAmount? = nil)
     case skipRest
     case shiftRest(Double)
     case togglePause
