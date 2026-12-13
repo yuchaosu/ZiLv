@@ -47,18 +47,19 @@ extension TourChapter {
 
 /// 动作组一章的示例数据：只在引导里显示，从不插入数据库
 extension TourDemo {
-    @MainActor private static func item(_ name: String, _ sets: Int, _ reps: String, rest: Int) -> PlanExercise? {
+    @MainActor private static func item(_ name: String, _ sets: Int, _ reps: String, rest: Int, kg: Double? = nil) -> PlanExercise? {
         guard let e = ExerciseLibrary.named(name) else { return nil }
         var pe = PlanExercise(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: sets,
                               reps: reps, durationMinutes: 0, restSeconds: rest, tip: "")
+        pe.weightKg = kg
         pe.recomputeStrengthMinutes()
         return pe
     }
 
     /// 列表和选择页里的示例动作组
     @MainActor static let exerciseGroups: [ExerciseGroup] = [
-        ExerciseGroup(name: "示例 · 推", items: [item("卧推", 4, "6-8", rest: 120), item("上斜哑铃卧推", 3, "8-10", rest: 90),
-                                                item("绳索夹胸", 3, "12-15", rest: 60)].compactMap { $0 }),
+        ExerciseGroup(name: "示例 · 推", items: [item("卧推", 4, "6-8", rest: 120, kg: 60), item("上斜哑铃卧推", 3, "8-10", rest: 90, kg: 20),
+                                                item("绳索夹胸", 3, "12-15", rest: 60, kg: 15)].compactMap { $0 }),
         ExerciseGroup(name: "示例 · 核心", items: [item("平板支撑", 3, "45 秒", rest: 45), item("卷腹", 3, "15", rest: 45)].compactMap { $0 }),
     ]
 
@@ -66,13 +67,13 @@ extension TourDemo {
     @MainActor static var newGroupItems: [PlanExercise] {
         var rdl = item("罗马尼亚硬拉", 3, "", rest: 0)
         rdl?.sets = 0
-        return [item("深蹲", 4, "5", rest: 150), rdl].compactMap { $0 }
+        return [item("深蹲", 4, "5", rest: 150, kg: 80), rdl].compactMap { $0 }
     }
 
     /// 力量日示例（计划没插入数据库，编辑页不保存）
     @MainActor static var groupPlanDay: (WorkoutPlan, PlanDay) {
         let day = PlanDay(weekdayIndex: 0, title: "示例 · 力量日", focus: "", isRest: false,
-                          exercises: [item("硬拉", 3, "5", rest: 150)].compactMap { $0 }, kindRaw: DayKind.strength.rawValue)
+                          exercises: [item("硬拉", 3, "5", rest: 150, kg: 100)].compactMap { $0 }, kindRaw: DayKind.strength.rawValue)
         return (WorkoutPlan(goal: .gainMuscle, title: "示例计划", summary: "", days: [day]), day)
     }
 }

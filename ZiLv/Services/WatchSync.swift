@@ -42,6 +42,7 @@ enum WatchPayloadMapper {
             unilateral: (pe.unilateralRaw ?? ex.isUnilateral(variant: pe.effectiveVariant)) ? true : nil,
             variant: pe.effectiveVariant,
             variantOptions: ex.variants.isEmpty ? nil : ex.variants)
+        w.plannedWeight = pe.plannedWeightKg
         // 手表自动记组：按动作库的部位 / 器械判断手腕会不会动
         w.autoSetMotion = AutoSetMotion.classify(name: ex.name, recordType: w.recordType,
                                                  bodyPart: ex.bodyPart.rawValue, equipment: ex.equipment.rawValue)
@@ -121,6 +122,7 @@ enum WatchPayloadMapper {
             w.seconds = 0
             w.scheme = nil
             w.prescription = ""
+            w.plannedWeight = nil
             w.adviceTitle = nil; w.adviceReason = nil; w.adviceWeight = nil; w.adviceReps = nil; w.adviceExtraSets = nil
             out.append(w)
         }

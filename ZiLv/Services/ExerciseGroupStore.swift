@@ -226,8 +226,10 @@ enum PlanSessionBuilder {
         if pe.sets > 0 {
             let reps = Int(pe.reps.prefix { $0.isNumber }) ?? 0
             if pe.scheme != .straight, ex.recordType == .weightReps {
+                // 计划里填了重量：按它排各组；没填按历史预测
                 var se = SessionExercise(exercise: ex, sets: SchemePlanner.sets(for: ex, scheme: pe.scheme, reps: max(reps, 1),
-                                                                                 sets: pe.sets, sessions: sessions))
+                                                                                 sets: pe.sets, base: pe.plannedWeightKg,
+                                                                                 sessions: sessions))
                 se.restSeconds = pe.restSeconds
                 se.scheme = pe.scheme
                 return se
@@ -239,10 +241,13 @@ enum PlanSessionBuilder {
                     WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
                                rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds)
                 })
+                // 计划里填了重量：正式组 / 力竭组用计划重量（热身、递减组仍按上次）
+                if let w = pe.plannedWeightKg { applyPlannedWeight(w, to: &se) }
                 se.restSeconds = pe.restSeconds
                 return se
             }
-            var se = SessionExercise(exercise: ex, sets: (0..<pe.sets).map { _ in WorkoutSet(reps: reps) })
+            // 没有上次记录：重量用计划重量，没填就空着
+            var se = SessionExercise(exercise: ex, sets: (0..<pe.sets).map { _ in WorkoutSet(weight: pe.plannedWeightKg ?? 0, reps: reps) })
             se.restSeconds = pe.restSeconds
             if ex.recordType == .time {
                 se.sets = se.sets.map { var s = $0; s.reps = 0; s.seconds = Double(reps); return s }
@@ -255,5 +260,36 @@ enum PlanSessionBuilder {
             return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: last?.seconds ?? 0, distanceKm: last?.distanceKm ?? 0)])
         }
         return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)])
+    }
+
+    /// 计划重量覆盖正式组 / 力竭组（单侧组两侧都用计划重量）
+    static func applyPlannedWeight(_ kg: Double, to se: inout SessionExercise) {
+        for i in se.sets.indices where se.sets[i].kind == .working || se.sets[i].kind == .failure {
+            se.sets[i].weight = kg
+            if se.sets[i].rightWeight != nil { se.sets[i].rightWeight = kg }
+        }
+    }
+}
+
+/// 计划 / 动作组里加动作时预填的重量：同一动作、同一变体最近一次实际做的重量（正式组里最重的）；没有就留空
+@MainActor
+enum PlanWeightPrefill {
+    static func lastWeightKg(name: String, variant: String?, sessions: [WorkoutSession]) -> Double? {
+        guard PlanExercise.weightApplies(name),
+              let last = SessionStore.history(of: name, in: sessions, variant: .only(variant)).first else { return nil }
+        let sets = last.exercise.doneSets.filter { !$0.isWarmup }
+        let w = (sets.isEmpty ? last.exercise.doneSets : sets).map(\.maxSideWeight).max() ?? 0
+        return w > 0 ? w : nil
+    }
+
+    static func lastWeightKg(for e: Exercise, sessions: [WorkoutSession]) -> Double? {
+        lastWeightKg(name: e.name, variant: e.pickedVariant, sessions: sessions)
+    }
+
+    /// 编辑页里没有 @Query 时按需取（只取已结束的训练）
+    static func lastWeightKg(for e: Exercise, context: ModelContext) -> Double? {
+        guard PlanExercise.weightApplies(e.name) else { return nil }
+        let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
+        return lastWeightKg(for: e, sessions: sessions)
     }
 }

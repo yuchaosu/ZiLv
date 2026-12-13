@@ -128,11 +128,12 @@ struct GroupDraftItem: Identifiable, Hashable {
         bySets = pe.sets > 0 || (pe.durationMinutes <= 0 && pe.category == .strength)
     }
 
-    /// 从动作库加入：数字都空着，由自己填
-    init(exercise e: Exercise) {
+    /// 从动作库加入：数字都空着，由自己填；重量按这个动作上次实际做的（lastWeightKg），没有就空着
+    init(exercise e: Exercise, lastWeightKg: Double? = nil) {
         var pe = PlanExercise(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: 0,
                               reps: "", durationMinutes: 0, restSeconds: 0, tip: "")
         pe.variant = e.pickedVariant
+        if e.isStrength, PlanExercise.weightApplies(e.name) { pe.weightKg = lastWeightKg }
         self.pe = pe
         bySets = e.isStrength
     }
@@ -141,9 +142,13 @@ struct GroupDraftItem: Identifiable, Hashable {
         bySets ? pe.sets > 0 && !pe.reps.trimmingCharacters(in: .whitespaces).isEmpty : pe.durationMinutes > 0
     }
 
-    /// 保存用：按时长的清掉组数和休息；按组的估算时长（热量用）
+    /// 这个动作填不填重量：按组的「重量 × 次数」动作
+    var usesWeight: Bool { bySets && PlanExercise.weightApplies(pe.name) }
+
+    /// 保存用：按时长的清掉组数、休息和重量；按组的估算时长（热量用）
     var finalized: PlanExercise {
         var e = pe
+        if (e.weightKg ?? 0) <= 0 || !usesWeight { e.weightKg = nil }
         if bySets {
             e.recomputeStrengthMinutes()
         } else {
@@ -256,7 +261,7 @@ struct ExerciseGroupEditorView: View {
             .sheet(isPresented: $showPicker) {
                 NavigationStack {
                     ExerciseLibraryView(profile: profile, onPick: { e in
-                        items.append(GroupDraftItem(exercise: e))
+                        items.append(GroupDraftItem(exercise: e, lastWeightKg: PlanWeightPrefill.lastWeightKg(for: e, context: context)))
                         showPicker = false
                         proxy.scrollAfterAppend(to: AppendAnchor.add)
                     })
@@ -382,12 +387,15 @@ struct GroupItemEditView: View {
                     LabeledContent("每组") {
                         TextField("次数（如 8-12）或时间（如 30 秒）", text: $item.pe.reps).multilineTextAlignment(.trailing)
                     }
+                    if item.usesWeight {
+                        PlanWeightRow(weightKg: $item.pe.weightKg, name: item.pe.name)
+                    }
                     LabeledContent("组间休息（秒）") {
                         TextField("可不填", text: intText($item.pe.restSeconds)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                     Toggle("单侧模式（左右分开记录）", isOn: Binding(get: { item.pe.isUnilateral }, set: { item.pe.unilateralRaw = $0 }))
                 } footer: {
-                    Text("组数和每组必填。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
+                    Text("组数和每组必填，重量可不填。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
                 }
             } else {
                 Section {

@@ -123,6 +123,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var variant: String? = nil
     /// 这个动作可选的变体（手表上换变体用；旧版本没有 = 不能换）
     var variantOptions: [String]? = nil
+    /// 计划重量（公斤；旧版本 / 没填 = nil）。开始训练时正式组 / 力竭组用它，没有再按上次
+    var plannedWeight: Double? = nil
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
@@ -144,7 +146,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                 let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
                 return unit.kgFromInput((unit.fromKg(kg) / step).rounded() * step)
             }
-            let base = round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
+            // 计划里填了重量：按它排各组；没填按历史预测
+            let base = plannedWeight.flatMap { $0 > 0 ? $0 : nil } ?? round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
             return scheme.sets(baseWeight: base, reps: max(reps, 1), sets: sets, round: round).map {
                 WatchSetDTO(kind: $0.kind, weight: $0.weight, reps: $0.reps)
             }
@@ -178,6 +181,11 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                     s.rightWeight = p.rightWeight
                     if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
                 }
+            }
+            // 计划里填了重量：正式组 / 力竭组按计划（热身、递减组仍按上次）
+            if recordType == .weightReps, let w = plannedWeight, w > 0, s.kind == .working || s.kind == .failure {
+                s.weight = w
+                if s.rightWeight != nil { s.rightWeight = w }
             }
             return s
         }

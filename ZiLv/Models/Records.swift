@@ -385,6 +385,8 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var groupID: UUID? = nil
     var groupBlock: UUID? = nil
     var groupName: String? = nil
+    /// 计划重量（公斤；nil = 没填）。只对「重量 × 次数」的力量动作有意义；旧数据没有这个键
+    var weightKg: Double? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
     /// 实际的变体：选过的；没选过看名字本身是不是变体全名
@@ -400,9 +402,20 @@ struct PlanExercise: Codable, Identifiable, Hashable {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }
     }
+    /// 这个动作用不用重量：按组的「重量 × 次数」动作（自重、计时、有氧不用）
+    var usesWeight: Bool { sets > 0 && Self.weightApplies(name) }
+    static func weightApplies(_ name: String) -> Bool { ExerciseLibrary.named(name)?.recordType == .weightReps }
+    /// 实际生效的计划重量（不用重量的动作、没填或 0 都是 nil）
+    var plannedWeightKg: Double? {
+        guard usesWeight, let w = weightKg, w > 0 else { return nil }
+        return w
+    }
+    /// 计划重量的显示单位（按动作 → 器械 → 训练单位）
+    var weightUnit: WeightUnit { WeightUnit.forExercise(name) }
     var prescription: String {
         if sets > 0 {
-            return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(reps)  · 休息 \(restSeconds) 秒"
+            let w = plannedWeightKg.map { " · " + weightUnit.text($0) } ?? ""
+            return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(reps)\(w)  · 休息 \(restSeconds) 秒"
         }
         return "\(Int(durationMinutes)) 分钟 · \(reps)"
     }

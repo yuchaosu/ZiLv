@@ -216,7 +216,8 @@ struct PlanDayEditView: View {
     }
 
     private func add(_ e: Exercise) {
-        draft.appendExercise(e)
+        // 重量按这个动作（同一变体）上次实际做的预填，没有就空着
+        draft.appendExercise(e, lastWeightKg: PlanWeightPrefill.lastWeightKg(for: e, context: context))
     }
 
     private func isBlockStart(_ e: PlanExercise) -> Bool {
@@ -227,9 +228,11 @@ struct PlanDayEditView: View {
 
 extension PlanDay {
     /// 加一个动作；在休息日里加：按动作类型改成力量日或有氧日。返回新动作的 id（用来滚过去）
+    /// lastWeightKg：这个动作上次实际做的重量（预填为计划重量；nil = 留空）
     @discardableResult
-    mutating func appendExercise(_ e: Exercise) -> UUID {
-        let pe = PlanExercise(from: e)
+    mutating func appendExercise(_ e: Exercise, lastWeightKg: Double? = nil) -> UUID {
+        var pe = PlanExercise(from: e)
+        if pe.usesWeight { pe.weightKg = lastWeightKg }
         exercises.append(pe)
         if kind == .rest {
             let k: DayKind = e.isStrength ? .strength : .cardio
@@ -302,6 +305,9 @@ struct PlanExerciseEditView: View {
                     LabeledContent("每组") {
                         TextField("8-12", text: $exercise.reps).multilineTextAlignment(.trailing)
                     }
+                    if exercise.usesWeight {
+                        PlanWeightRow(weightKg: $exercise.weightKg, name: exercise.name)
+                    }
                     Stepper("组间休息 \(exercise.restSeconds) 秒", value: Binding(
                         get: { exercise.restSeconds },
                         set: { exercise.restSeconds = $0; exercise.recomputeStrengthMinutes() }), in: 15...300, step: 15)
@@ -309,7 +315,7 @@ struct PlanExerciseEditView: View {
                         get: { exercise.isUnilateral },
                         set: { exercise.unilateralRaw = $0 }))
                 } footer: {
-                    Text("每组可写次数（8-12）或时间（30-60 秒）。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
+                    Text("每组可写次数（8-12）或时间（30-60 秒）。重量可不填，开始训练时按上次的。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
                 }
             } else {
                 Section {
@@ -327,6 +333,7 @@ struct PlanExerciseEditView: View {
         }
         .navigationTitle(exercise.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .keyboardDoneButton()
     }
 
     @Query private var customs: [CustomExercise]
@@ -336,6 +343,48 @@ struct PlanExerciseEditView: View {
         var list = customs.first(where: { $0.name == base })?.variants ?? ExerciseLibrary.builtinVariants(of: base)
         if let v = exercise.effectiveVariant, !list.contains(v) { list.insert(v, at: 0) }
         return list
+    }
+}
+
+/// 计划 / 动作组里一个动作的重量：按这个动作的单位显示和输入（存公斤），＋/− 步长和训练中一致；空着 = 没填
+struct PlanWeightRow: View {
+    @Binding var weightKg: Double?
+    let name: String
+
+    var body: some View {
+        let unit = WeightUnit.forExercise(name)
+        let group = WeightEquipmentGroup.of(ExerciseLibrary.named(name)?.equipment.rawValue)
+        Stepper {
+            LabeledContent("重量（\(unit.symbol)）") {
+                TextField("可不填", value: Binding<Double?>(
+                    get: { Self.display(weightKg, unit) },
+                    set: { weightKg = Self.kg(fromDisplay: $0, unit) }), format: .number)
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+            }
+        } onIncrement: {
+            weightKg = Self.stepped(weightKg, by: 1, unit: unit, group: group)
+        } onDecrement: {
+            weightKg = Self.stepped(weightKg, by: -1, unit: unit, group: group)
+        }
+    }
+
+    /// 公斤 → 显示数值（取到 0.01，避免磅换算误差）；没填 = nil
+    static func display(_ kg: Double?, _ unit: WeightUnit) -> Double? {
+        guard let kg, kg > 0 else { return nil }
+        return (unit.fromKg(kg) * 100).rounded() / 100
+    }
+
+    /// 输入的数值 → 公斤；清空或 0 = 没填
+    static func kg(fromDisplay v: Double?, _ unit: WeightUnit) -> Double? {
+        guard let v, v > 0 else { return nil }
+        return unit.kgFromInput(v)
+    }
+
+    /// 加减一档（步长按器械和当前重量，见 WeightStep）；减到 0 = 没填
+    static func stepped(_ kg: Double?, by dir: Int, unit: WeightUnit, group: WeightEquipmentGroup?) -> Double? {
+        let cur = display(kg, unit) ?? 0
+        let step = unit.coarseStep(group: group, weightKg: kg ?? 0)
+        return Self.kg(fromDisplay: max(0, cur + Double(dir) * step), unit)
     }
 }
 
