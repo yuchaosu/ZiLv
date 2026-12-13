@@ -14,8 +14,7 @@ struct AboutView: View {
     static var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        return "\(short)（\(build)）"
+        return short
     }
 
     var body: some View {
@@ -36,6 +35,8 @@ struct AboutView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
+                // 分隔线画满整行（内容居中时系统默认从文字左缘开始画）
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 LabeledContent("版本", value: Self.version)
                 NavigationLink { CopyrightView() } label: {
                     LabeledContent("版权", value: CopyrightView.line)
