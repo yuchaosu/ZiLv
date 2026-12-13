@@ -105,6 +105,8 @@ enum WatchPayloadMapper {
             se.variant = fe.variant ?? ExerciseLibrary.impliedVariant(fe.name)
             // 旧版手表没有单侧信息：按组里实际记录的左右数据判断，不按动作库默认（避免旧数据被当成单侧）
             se.unilateralRaw = fe.unilateral ?? fe.sets.contains(where: \.isUnilateral)
+            // 旧版手表发来的动作库旧写法
+            _ = ExerciseRenames.apply(&se)
             return se
         }
         let s = WorkoutSession(title: f.title, exercises: exercises, startedAt: f.startedAt)

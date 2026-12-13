@@ -19,6 +19,13 @@ extension ExerciseLibrary {
         make("颈部拉伸", .flexibility, .bodyweight, 2.0, [.traps], .time),
         make("下犬式", .flexibility, .bodyweight, 2.5, [.hamstrings, .calves, .shoulders], .time),
         make("最伟大拉伸", .flexibility, .bodyweight, 3.0, [.quads, .hamstrings, .glutes], .time),
+        make("三头肌拉伸", .flexibility, .bodyweight, 2.3, [.triceps, .lats]),
+        make("仰卧转体拉伸", .flexibility, .bodyweight, 2.3, [.obliques, .lowerBack, .glutes]),
+        make("坐姿体前屈", .flexibility, .bodyweight, 2.3, [.hamstrings, .lowerBack]),
+        make("婴儿式", .flexibility, .bodyweight, 2.3, [.lats, .lowerBack]),
+        make("悬垂", .flexibility, .other, 2.5, [.lats, .forearms]),
+        make("猫牛式", .flexibility, .bodyweight, 2.3, [.lowerBack, .abs]),
+        make("跪姿后仰", .flexibility, .bodyweight, 2.3, [.quads, .abs]),
     ]
 }
 
@@ -99,5 +106,54 @@ extension ExerciseGuides {
                 "再把该手向上打开转体指向天花板",
                 "最后双手撑地，前腿伸直拉大腿后侧，换另一侧",
             ]),
+        "三头肌拉伸": GuideVariant(base: "肩臂拉伸", summary: "手举过头屈肘，另一只手压住手肘，拉伸肱三头肌",
+            keyPoints: [
+                "一只手举过头，屈肘让手掌落在背后",
+                "另一只手扶住这侧手肘，轻轻向后向下压",
+                "保持 20-30 秒，自然呼吸",
+                "换另一侧",
+            ], equipment: "无", replacesSteps: true),
+        "仰卧转体拉伸": GuideVariant(base: "背部拉伸", summary: "仰卧把一条腿跨到身体另一侧，扭转拉伸腰背和臀部",
+            keyPoints: [
+                "仰卧，双臂向两侧打开",
+                "一条腿抬起，跨过身体倒向对侧地面",
+                "双肩尽量贴地，头可以转向另一侧",
+                "保持后换另一侧",
+            ], equipment: "瑜伽垫", replacesSteps: true),
+        "坐姿体前屈": GuideVariant(base: "腘绳肌拉伸", summary: "坐地双腿伸直向前折叠，拉伸大腿后侧和下背",
+            keyPoints: [
+                "坐在地上，双腿并拢伸直",
+                "从髋部向前折叠，双手伸向脚尖",
+                "背部尽量保持延伸，不要用力弓背",
+                "保持 20-30 秒，随呼气慢慢加深",
+            ], equipment: "瑜伽垫", replacesSteps: true),
+        "婴儿式": GuideVariant(base: "背部拉伸", summary: "跪坐后坐、上身前趴、手臂前伸的放松体式，拉伸背部和腰",
+            keyPoints: [
+                "跪坐，臀部坐向脚跟，双膝并拢或分开",
+                "上身向前趴下，额头着地",
+                "双臂向前伸直，感受背部和腰部伸展",
+                "放松呼吸保持",
+            ], equipment: "瑜伽垫", replacesSteps: true),
+        "悬垂": GuideVariant(base: "引体向上", summary: "双手吊在单杠上让身体自然下垂，伸展背阔肌并练握力",
+            keyPoints: [
+                "双手握住单杠，握距略宽于肩",
+                "双脚离地，身体自然下垂",
+                "肩膀放松让背部拉长，或微微下沉肩胛做主动悬垂",
+                "握不住时先踩地休息",
+            ], equipment: "单杠", replacesSteps: true),
+        "猫牛式": GuideVariant(base: "背部拉伸", summary: "四点跪姿跟着呼吸交替拱背和塌腰，活动整条脊柱",
+            keyPoints: [
+                "四点跪姿，手在肩下、膝在髋下",
+                "呼气拱背、低头，把背部向上推圆",
+                "吸气塌腰、抬头挺胸",
+                "跟着呼吸缓慢交替",
+            ], equipment: "瑜伽垫", replacesSteps: true),
+        "跪姿后仰": GuideVariant(base: "髋屈肌拉伸", summary: "双膝跪立、髋部前推、上身后仰，拉伸大腿前侧和腹部",
+            keyPoints: [
+                "双膝跪地，与髋同宽，大腿与地面垂直",
+                "双手扶在腰后或脚跟上",
+                "髋部向前推，上身慢慢后仰，抬头看向上方",
+                "保持后慢慢回正",
+            ], equipment: "瑜伽垫", cautions: ["腰部不适就减小后仰幅度"], replacesSteps: true),
     ]
 }

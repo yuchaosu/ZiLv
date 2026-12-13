@@ -19,6 +19,9 @@ extension ExerciseLibrary {
         make("器械三头伸展", .arms, .machine, 3.5, [.triceps]),
         make("TRX 三头伸展", .arms, .trx, 3.5, [.triceps, .abs], .reps),
         make("平板臂屈伸", .arms, .bodyweight, 4.0, [.triceps, .abs], .reps),
+        make("俯身臂屈伸", .arms, .dumbbell, 3.0, [.triceps]),
+        make("单臂侧向臂屈伸", .arms, .band, 3.0, [.triceps], .reps),
+        make("锤式腕弯举", .arms, .dumbbell, 2.5, [.forearms]),
     ]
 }
 
@@ -147,5 +150,26 @@ extension ExerciseGuides {
                 "只伸肘把把手推开，顶端挤压三头",
                 "控制还原",
             ], replacesSteps: true),
+        "俯身臂屈伸": GuideVariant(base: "三头臂屈伸", summary: "俯身固定上臂，向后伸直手肘，孤立练肱三头肌",
+            keyPoints: [
+                "屈髋俯身，背部挺直，双手持哑铃",
+                "上臂贴近身体并与地面大致平行",
+                "只动前臂，向后伸直手肘",
+                "顶端停顿后慢慢弯回，上臂保持不动",
+            ], equipment: "哑铃", replacesSteps: true),
+        "单臂侧向臂屈伸": GuideVariant(base: "三头臂屈伸", summary: "上臂抬到肩高，对抗弹力带把前臂向外侧伸直，练肱三头肌",
+            keyPoints: [
+                "弹力带固定在身体一侧，与肩同高",
+                "远离锚点的手握住弹力带，上臂抬到肩高横在胸前，屈肘",
+                "上臂保持不动，把前臂向外侧伸直",
+                "慢慢回到屈肘，做完一侧换另一侧",
+            ], equipment: "弹力带", replacesSteps: true),
+        "锤式腕弯举": GuideVariant(base: "腕弯举", summary: "拇指朝上竖握哑铃，手腕向上翘起，练前臂桡侧",
+            keyPoints: [
+                "坐姿，前臂放在大腿上，竖握哑铃，手腕伸出膝盖外",
+                "前臂保持不动，用手腕把哑铃前端向上翘起",
+                "翘到最高后慢慢放低",
+                "用较轻的重量，幅度小、速度慢",
+            ], equipment: "哑铃", replacesSteps: true),
     ]
 }

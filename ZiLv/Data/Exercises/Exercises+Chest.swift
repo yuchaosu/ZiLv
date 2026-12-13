@@ -6,6 +6,7 @@ import Foundation
 extension ExerciseLibrary {
     static let addedChest: [Exercise] = [
         make("前锯肌上推", .chest, .dumbbell, 3.0, [.chest, .shoulders]),
+        make("T字俯卧撑", .chest, .bodyweight, 4.5, [.chest, .triceps, .shoulders, .obliques]),
     ]
 }
 
@@ -27,6 +28,12 @@ extension ExerciseGuides {
     ]
 
     static let variantsChest: [String: GuideVariant] = [
-        :
+        "T字俯卧撑": GuideVariant(base: "俯卧撑", summary: "推起后转体成侧平板、手臂指向上方，俯卧撑加躯干旋转",
+            keyPoints: [
+                "做一次俯卧撑（可以跪姿）",
+                "推起后身体转向一侧，一只手向上伸直，身体成 T 字",
+                "转回撑地，再做下一次",
+                "两侧交替，转体时髋部和肩膀一起转",
+            ], equipment: "无", replacesSteps: true),
     ]
 }

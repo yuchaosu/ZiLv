@@ -12,6 +12,10 @@ extension ExerciseLibrary {
         make("侧卧抬腿", .glutes, .bodyweight, 2.5, [.glutes]),
         make("跪姿侧抬腿", .glutes, .bodyweight, 2.8, [.glutes]),
         make("绳索屈髋前拉", .glutes, .cable, 4.0, [.glutes, .hamstrings]),
+        make("怪兽走", .glutes, .band, 3.5, [.glutes], .reps),
+        make("史密斯青蛙后蹬", .glutes, .smith, 4.0, [.glutes, .hamstrings]),
+        make("深蹲侧踢", .glutes, .bodyweight, 5.0, [.glutes, .quads]),
+        make("单腿臀桥保持", .glutes, .bodyweight, 3.0, [.glutes, .hamstrings], .time),
     ]
 }
 
@@ -87,5 +91,33 @@ extension ExerciseGuides {
                 "屈髋让手臂被拉向后方，背部保持平直",
                 "用臀部发力把髋向前推直，顶端夹臀",
             ], replacesSteps: true),
+        "怪兽走": GuideVariant(base: "弹力带侧向走", summary: "套着弹力带半蹲向斜前方行走，练臀中肌和髋部稳定",
+            keyPoints: [
+                "弹力带套在膝上或脚踝，半蹲，双脚分开让带子保持张力",
+                "向斜前方迈出一步，另一只脚再向另一侧斜前方迈出",
+                "全程保持半蹲，膝盖不内扣",
+                "走完一段距离后可以倒着走回来",
+            ], equipment: "弹力带", replacesSteps: true),
+        "史密斯青蛙后蹬": GuideVariant(base: "器械后踢", summary: "俯卧在凳上，双脚蛙式顶起史密斯杠，双腿同时伸髋练臀",
+            keyPoints: [
+                "平凳放在史密斯机下，俯卧，髋部在凳子边缘",
+                "双脚脚跟并拢、膝盖向外打开，脚掌顶住杠下",
+                "臀部发力把杠向上推起，直到大腿接近与躯干成一直线",
+                "控制着下放，腰不要塌",
+            ], equipment: "史密斯机、平凳", replacesSteps: true),
+        "深蹲侧踢": GuideVariant(base: "自重深蹲", summary: "深蹲站起后接一次侧踢腿，组合髋外展，练臀部和大腿",
+            keyPoints: [
+                "双脚与肩同宽下蹲",
+                "站起时重心移到一条腿，另一条腿向侧面踢出",
+                "收腿后再蹲，下一次换另一侧",
+                "踢腿时上身不要过度侧倒",
+            ], equipment: "无", replacesSteps: true),
+        "单腿臀桥保持": GuideVariant(base: "单腿臀桥", summary: "单腿顶起臀桥后在顶端静止保持，计时练臀部耐力",
+            keyPoints: [
+                "仰卧屈膝，一条腿伸直抬离地面",
+                "支撑脚踩地，把臀部顶起到身体成一直线",
+                "在顶端保持，骨盆保持水平",
+                "到时间后放下，换另一侧",
+            ], equipment: "瑜伽垫", replacesSteps: true),
     ]
 }

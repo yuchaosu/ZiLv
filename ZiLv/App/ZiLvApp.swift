@@ -32,6 +32,8 @@ struct ZiLvApp: App {
                 .task {
                     // 自制菜谱旧数据按份 → 按克（只执行一次）
                     RecipeBatch.migrateToGrams(container.mainContext)
+                    // 动作库归类调整后，旧训练 / 计划里的（动作, 变体）改成新写法（只执行一次）
+                    ExerciseRenames.migrateIfNeeded(container.mainContext)
                     WatchSync.shared.activate(container: container)
                     PhoneSessionBridge.shared.container = container
                     #if DEBUG

@@ -15,6 +15,16 @@ extension ExerciseLibrary {
         make("踝关节环绕", .warmup, .bodyweight, 2.0, [.calves], .time),
         make("膝关节环绕", .warmup, .bodyweight, 2.0, [.quads], .time),
         make("手腕环绕", .warmup, .bodyweight, 2.0, [.forearms], .time),
+        make("站姿抱膝", .warmup, .bodyweight, 2.5, [.glutes, .hamstrings], .reps),
+        make("徒手旋腕侧平举", .warmup, .bodyweight, 2.5, [.shoulders]),
+        make("甩臂", .warmup, .bodyweight, 3.0, [.shoulders, .chest]),
+        make("动态体前屈", .warmup, .bodyweight, 2.5, [.hamstrings, .lowerBack], .reps),
+        make("动态侧弓步", .warmup, .bodyweight, 3.5, [.quads, .glutes], .reps),
+        make("绳索肩胛上回旋", .warmup, .cable, 2.5, [.traps, .shoulders], .reps),
+        make("绳索肩胛下回旋", .warmup, .cable, 2.5, [.traps, .lats], .reps),
+        make("绳索肩胛后缩", .warmup, .cable, 2.5, [.traps], .reps),
+        make("肩关节内外旋", .warmup, .bodyweight, 2.5, [.shoulders]),
+        make("颈部环绕", .warmup, .bodyweight, 2.0, [.traps]),
     ]
 }
 
@@ -153,6 +163,75 @@ extension ExerciseGuides {
     ]
 
     static let variantsWarmup: [String: GuideVariant] = [
-        :
+        "站姿抱膝": GuideVariant(base: "站姿提膝", summary: "站立抱住一侧膝盖拉向胸口，动态拉伸臀部和大腿后侧",
+            keyPoints: [
+                "站直，一侧膝盖向上抬起",
+                "双手抱住小腿把膝盖拉向胸口，支撑腿伸直",
+                "保持 1-2 秒，感受臀部拉伸",
+                "放下换另一侧，也可以边走边做",
+            ], equipment: "无", replacesSteps: true),
+        "徒手旋腕侧平举": GuideVariant(base: "手臂画圈", summary: "手臂侧平举到肩高，手腕连同前臂来回旋转，热身肩和手腕",
+            keyPoints: [
+                "站立，双手握拳，手臂向两侧平举到肩高",
+                "保持手臂高度，前臂和手腕向前、向后来回旋转",
+                "肩膀放松下沉，不耸肩",
+                "按设定时间持续",
+            ], equipment: "无", replacesSteps: true),
+        "甩臂": GuideVariant(base: "手臂画圈", summary: "双臂在身前交叉、向后打开来回甩动，热身肩和胸",
+            keyPoints: [
+                "站立，双臂向两侧打开到肩高",
+                "双臂向身前甩动，在胸前交叉",
+                "再向后打开，感受胸部被拉开",
+                "上下手交替交叉，节奏轻快",
+            ], equipment: "无", replacesSteps: true),
+        "动态体前屈": GuideVariant(base: "腘绳肌拉伸", summary: "站立反复屈髋向下够脚尖，动态热身大腿后侧和下背",
+            keyPoints: [
+                "站立，双脚与髋同宽，膝盖微屈",
+                "屈髋向下，双手伸向脚尖",
+                "起身回到站立",
+                "有节奏地重复，幅度逐渐加大，不要猛弹",
+            ], equipment: "无", replacesSteps: true),
+        "动态侧弓步": GuideVariant(base: "侧弓步", summary: "宽站距左右交替侧弓步，热身髋部、大腿内侧和臀部",
+            keyPoints: [
+                "双脚分开比肩宽很多",
+                "重心移到一侧屈膝下蹲，另一条腿伸直",
+                "蹬地把重心推到另一侧",
+                "左右连续转换，节奏由慢到快",
+            ], equipment: "无", replacesSteps: true),
+        "绳索肩胛上回旋": GuideVariant(base: "肩胛灵活性", summary: "绳索低位单臂斜上举，到顶端让肩胛骨向上转动，练前锯肌和斜方肌",
+            keyPoints: [
+                "绳索调到低位，单手握把手，侧对器械站",
+                "手臂伸直，沿身体前侧向斜上方举起",
+                "举到头顶时让肩胛骨向上向外转动",
+                "慢慢放回，用轻重量",
+            ], equipment: "绳索器械", replacesSteps: true),
+        "绳索肩胛下回旋": GuideVariant(base: "肩胛灵活性", summary: "绳索高位单臂直臂下拉到体侧，肩胛骨向下向内收，练菱形肌等",
+            keyPoints: [
+                "绳索调到高位，单手握把手，手臂伸直向上",
+                "手臂保持伸直，向下向后拉到身体侧面",
+                "拉到底时肩胛骨向下向内收",
+                "慢慢回到起点，用轻重量",
+            ], equipment: "绳索器械", replacesSteps: true),
+        "绳索肩胛后缩": GuideVariant(base: "肩胛灵活性", summary: "直臂拉住绳索，只做肩胛骨向后夹紧，练菱形肌和中斜方",
+            keyPoints: [
+                "绳索调到胸口高度，双手握把手，手臂伸直",
+                "手臂不弯，只把肩胛骨向后夹紧",
+                "停顿 1-2 秒",
+                "放松让肩胛向前回到原位",
+            ], equipment: "绳索器械", replacesSteps: true),
+        "肩关节内外旋": GuideVariant(base: "手臂画圈", summary: "上臂抬到肩高、屈肘 90°，前臂上下转动，活动肩关节旋转",
+            keyPoints: [
+                "站立，上臂向两侧抬到肩高，屈肘 90°，前臂朝上",
+                "上臂保持不动，把前臂向前向下转到与地面平行",
+                "再转回朝上，重复",
+                "动作缓慢，在不痛的范围内活动",
+            ], equipment: "无", replacesSteps: true),
+        "颈部环绕": GuideVariant(base: "颈部拉伸", summary: "头部缓慢画圈，热身颈部关节",
+            keyPoints: [
+                "站或坐直，肩膀放松",
+                "低头，下巴靠近胸口",
+                "头慢慢转向一侧、后方、另一侧画圈",
+                "动作放慢，头晕或疼痛就停止",
+            ], equipment: "无", replacesSteps: true),
     ]
 }

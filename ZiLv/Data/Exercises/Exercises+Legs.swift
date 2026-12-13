@@ -30,6 +30,12 @@ extension ExerciseLibrary {
         make("反向提踵", .legs, .bodyweight, 2.5, [.calves], .reps),
         make("末端伸膝", .legs, .band, 2.5, [.quads]),
         make("靠墙静蹲", .legs, .bodyweight, 3.5, [.quads, .glutes], .time),
+        make("前蹲接提踵", .legs, .kettlebell, 5.5, [.quads, .glutes, .calves]),
+        make("弓步踢腿", .legs, .bodyweight, 5.0, [.quads, .glutes, .hamstrings, .abs]),
+        make("深蹲提膝", .legs, .bodyweight, 5.0, [.quads, .glutes, .abs]),
+        make("站姿前踢腿", .legs, .band, 3.0, [.quads, .abs], .reps),
+        make("站姿腿弯举", .legs, .machine, 3.5, [.hamstrings]),
+        make("跳跃登阶", .legs, .bodyweight, 7.0, [.quads, .glutes, .calves]),
     ]
 }
 
@@ -252,5 +258,47 @@ extension ExerciseGuides {
                 "（单腿）支撑腿微屈，另一腿随身体前倾向后抬起，身体成一条直线",
                 "髋部保持水平，不要向抬腿一侧翻开",
             ]),
+        "前蹲接提踵": GuideVariant(base: "前蹲", summary: "前架持铃深蹲，站起后接一次提踵，在深蹲之外加练小腿",
+            keyPoints: [
+                "把壶铃握在胸前架位，双脚与肩同宽",
+                "下蹲到大腿接近水平，膝盖朝脚尖方向",
+                "站起后顺势踮脚，脚跟抬到最高",
+                "脚跟慢慢落地，再开始下一次",
+            ], equipment: "壶铃", replacesSteps: true),
+        "弓步踢腿": GuideVariant(base: "自重弓步", summary: "弓步蹲起后接一次前踢腿，弓步和屈髋踢腿的组合动作",
+            keyPoints: [
+                "站立，一条腿迈步下蹲成弓步",
+                "蹬地站起，后侧腿顺势向前踢出",
+                "踢腿时上身挺直，核心收紧",
+                "收回腿，换另一侧重复",
+            ], equipment: "无", replacesSteps: true),
+        "深蹲提膝": GuideVariant(base: "自重深蹲", summary: "深蹲站起后接一次提膝，提高心率的组合动作",
+            keyPoints: [
+                "双脚与肩同宽，下蹲到大腿接近水平",
+                "站起时把一侧膝盖提到腰部高度",
+                "放下后再蹲，下一次换另一侧提膝",
+                "保持节奏，上身不后仰",
+            ], equipment: "无", replacesSteps: true),
+        "站姿前踢腿": GuideVariant(base: "站姿提膝", summary: "弹力带从身后提供阻力，站姿向前踢腿，练屈髋和股四头肌",
+            keyPoints: [
+                "弹力带一端固定在身后低处，另一端套在脚踝",
+                "面朝前站稳，可以扶墙保持平衡",
+                "膝盖伸直向前上方踢腿，对抗弹力带",
+                "控制着慢慢收回，做完一侧换腿",
+            ], equipment: "弹力带", replacesSteps: true),
+        "站姿腿弯举": GuideVariant(base: "俯卧腿弯举", summary: "站姿或跪姿在腿弯举器械上单腿屈膝，练腘绳肌",
+            keyPoints: [
+                "站上器械，脚踝后侧贴住滚垫，膝盖对准转轴",
+                "双手扶稳把手，上身保持稳定",
+                "屈膝把脚跟拉向臀部",
+                "控制着慢放，做完一侧换腿",
+            ], equipment: "站姿腿弯举器械", replacesSteps: true),
+        "跳跃登阶": GuideVariant(base: "登阶", summary: "踩台阶的腿爆发蹬起跳离地面，增强型的登阶训练",
+            keyPoints: [
+                "一只脚踩在台阶或跳箱上",
+                "踩台上的腿用力蹬起，身体跳离地面",
+                "落地时轻柔，膝盖微屈缓冲",
+                "一侧做完再换另一侧，或在空中换脚",
+            ], equipment: "台阶或跳箱", cautions: ["跳箱要稳，不打滑"], replacesSteps: true),
     ]
 }
