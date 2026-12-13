@@ -45,6 +45,8 @@ struct ZiLvApp: App {
                     #if DEBUG
                     await KimiSelfTest.runIfRequested()
                     #endif
+                    // 智能建议：开启了「每周自动更新一次」且上次结果超过 7 天时发送一次
+                    await CoachService.runIfDue(container.mainContext)
                 }
         }
         .modelContainer(container)
@@ -234,7 +236,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -509,6 +511,11 @@ private struct DebugScreen: ViewModifier {
                 ProfileView(profile: profile)
             case "aisettings":
                 NavigationStack { AISettingsView() }
+            // 智能建议（假的模型回答，不联网）
+            case "coach":
+                CoachStub.Screen()
+            case "coachmemory":
+                CoachStub.Screen(memory: true)
             case "planday":
                 if let plan = plans.first, let day = plan.days.sorted(by: { $0.weekdayIndex < $1.weekdayIndex }).first(where: { !$0.isRest }) {
                     PlanDayEditView(plan: plan, profile: profile, draft: day)

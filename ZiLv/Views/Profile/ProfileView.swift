@@ -92,6 +92,12 @@ struct ProfileView: View {
                     Text("体重")
                 }
 
+                // 智能建议：配置了大模型服务商时显示
+                if FoodAIAnalyzer.isConfigured {
+                    Section {
+                        NavigationLink { CoachView() } label: { Label("智能建议", systemImage: "wand.and.stars") }
+                    }
+                }
                 Section {
                     NavigationLink { SettingsView(profile: profile) } label: {
                         Label("设置", systemImage: "gearshape")
@@ -345,6 +351,12 @@ struct AISettingsView: View {
                 LabeledContent("输入 tokens", value: m.prompt.formatted())
                 LabeledContent("输出 tokens", value: m.completion.formatted() + (m.reasoning > 0 ? "（思考 \(m.reasoning.formatted())）" : ""))
                 NavigationLink("最近调用") { KimiUsageListView() }
+            }
+            // 智能建议（大模型教练）入口
+            Section {
+                NavigationLink { CoachView() } label: { Label("智能建议", systemImage: "wand.and.stars") }
+            } footer: {
+                Text("把训练、饮食、体重的统计摘要发给所选服务商，给出训练和饮食建议，并在本机记住长期规律。")
             }
             Section {
                 Toggle("用大模型优化建议", isOn: $optimizeSuggestions)
