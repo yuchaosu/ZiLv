@@ -411,4 +411,162 @@ extension RollingSchedulerTests {
         plan.cycleLogData = Data(json.utf8)
         XCTAssertEqual(plan.cycleEvents.map(\.kind), [.rest])
     }
+
+    // MARK: 隔日有氧 · 单独一天：按最近几天实际是哪种日子交替（力量 → 有氧 → 力量…）
+
+    func separateCardio(n: Int = 1, budget: Int = 1) -> RollingSettings {
+        var s = RollingSettings.rollingDefault(restBudget: budget)
+        s.cardio = AddOnRule(kind: .cardio, frequency: .everyNDays, n: n, placement: .separateDay)
+        return s
+    }
+
+    func marks(_ m: [Int: PastDayMark.State], base: [CycleEvent] = []) -> [CycleEvent] {
+        RollingEdits.applying(Dictionary(uniqueKeysWithValues: m.map { (dec($0.key), PastDayMark(state: $0.value)) }), to: base, calendar: cal)
+    }
+
+    func assertCardioToday(_ r: RollingResult, next: TrainingCycleDay, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(r.today.status, .addOnDay(.cardio), "今天是有氧日", file: file, line: line)
+        XCTAssertNil(r.today.dayID, "有氧日不推进循环", file: file, line: line)
+        XCTAssertEqual(r.nextDayID, next.id, file: file, line: line)
+        XCTAssertEqual(r.projection[1].status, .train, "明天练力量", file: file, line: line)
+        XCTAssertEqual(r.projection[1].dayID, next.id, "循环接着走，没被有氧日推进", file: file, line: line)
+        XCTAssertEqual(r.projection[2].status, .addOnDay(.cardio), file: file, line: line)
+    }
+
+    /// 用户的例子：补记昨天是力量日、隔一天有氧 → 今天有氧，明天循环里的下一个力量日
+    func testMarkedStrengthYesterdayMakesTodayCardio() {
+        // 计划早就开始了
+        assertCardioToday(run(ppl, separateCardio(), events: marks([9: .trained(push.id)]), today: 10, start: 1), next: pull)
+        // 刚建好计划，接入现在的进度时补记了昨天
+        let joined = RollingEdits.join(base: [], marks: [dec(9): PastDayMark(state: .trained(push.id))], lastCardio: nil,
+                                       nextDay: nil, today: dec(10), calendar: cal)
+        assertCardioToday(run(ppl, separateCardio(), events: joined, today: 10, start: 10), next: pull)
+        // 接入时也说了上次有氧是前天：照样今天有氧
+        let joined2 = RollingEdits.join(base: [], marks: [dec(9): PastDayMark(state: .trained(push.id))], lastCardio: dec(8),
+                                        nextDay: nil, today: dec(10), calendar: cal)
+        assertCardioToday(run(ppl, separateCardio(), events: joined2, today: 10, start: 10), next: pull)
+        // 有氧、力量交替了几天之后
+        let alt = marks([7: .cardio, 8: .trained(push.id), 9: .cardio])
+        let a = run(ppl, separateCardio(budget: 0), events: alt + [done(pull, 10)], workoutDays: [10], today: 11, start: 7)
+        assertCardioToday(a, next: legs)
+    }
+
+    /// 昨天真练了力量（手机 / 手表完成），同一天还有走路之类的有氧记录（如从「健康」导入）：仍算力量日，今天有氧
+    func testRealStrengthSessionWithIncidentalCardioStillAlternates() {
+        let r = run(ppl, separateCardio(), events: [done(push, 9)], workoutDays: [9], cardio: [9], today: 10, start: 1)
+        assertCardioToday(r, next: pull)
+        // 用户明确补记「也做了有氧」：以标记为准，今天接着练力量
+        var both = PastDayMark(state: .trained(push.id))
+        both.cardio = true
+        let declared = RollingEdits.applying([dec(9): both], to: [], calendar: cal)
+        let b = run(ppl, separateCardio(), events: declared, today: 10, start: 1)
+        XCTAssertEqual(b.today.status, .train)
+        XCTAssertEqual(b.today.dayID, pull.id)
+        // 没标记、只有有氧记录的日子算有氧日
+        let c = run(ppl, separateCardio(), events: [done(push, 8)], workoutDays: [8, 9], cardio: [9], today: 10, start: 1)
+        XCTAssertEqual(c.today.status, .train)
+        XCTAssertEqual(c.today.dayID, pull.id)
+        // 标成休息的那天即使有走路记录也不算有氧日
+        let d = run(ppl, separateCardio(), events: marks([8: .trained(push.id), 9: .rest]), workoutDays: [9], cardio: [9], today: 10, start: 1)
+        assertCardioToday(d, next: pull)
+    }
+
+    /// 休息 / 出行不打断交替：休息完接着该练的那种
+    func testRestAndTravelKeepTheExpectedType() {
+        // 有氧 → 休息 → 力量（以前按日历隔天，会又排有氧）
+        let r1 = run(ppl, separateCardio(), events: marks([8: .cardio, 9: .rest]), today: 10, start: 1)
+        XCTAssertEqual(r1.today.status, .train)
+        XCTAssertEqual(r1.today.dayID, push.id)
+        XCTAssertEqual(r1.projection[1].status, .addOnDay(.cardio))
+        // 力量 → 休息 → 有氧
+        assertCardioToday(run(ppl, separateCardio(), events: marks([8: .trained(push.id), 9: .rest]), today: 10, start: 1), next: pull)
+        // 力量 → 出行 → 有氧
+        let t = run(ppl, separateCardio(), events: marks([8: .trained(push.id), 9: .travel]), today: 10, start: 1)
+        assertCardioToday(t, next: pull)
+        XCTAssertEqual(t.restUsedThisWeek, 1, "出行不占预算（周一没练没标记自动休息）")
+        // 力量 → 没标记（自动休息）→ 有氧
+        assertCardioToday(run(ppl, separateCardio(), events: marks([9: .trained(push.id)]) , today: 11, start: 1), next: pull)
+        // 预测里的默认休息日（周日）也不打断：周六力量 → 周日休息 → 周一有氧
+        let w = run(ppl, separateCardio(), events: marks([10: .trained(push.id), 11: .cardio]), today: 12, start: 10)
+        XCTAssertEqual(w.today.status, .train, "周六力量")
+        XCTAssertEqual(w.projection[1].status, .rest(.planned), "周日休息")
+        XCTAssertEqual(w.projection[2].status, .addOnDay(.cardio), "周一有氧")
+        XCTAssertEqual(w.projection[3].dayID, legs.id)
+    }
+
+    /// 用户没按安排练：连练两天力量 → 今天有氧；该练力量那天做了有氧 → 今天力量
+    func testDeviationsRecomputeAlternation() {
+        let twoStrength = run(ppl, separateCardio(), events: marks([8: .trained(push.id), 9: .trained(pull.id)]), today: 10, start: 1)
+        assertCardioToday(twoStrength, next: legs)
+        let twoCardio = run(ppl, separateCardio(), events: marks([7: .trained(push.id), 8: .cardio, 9: .cardio]), today: 10, start: 1)
+        XCTAssertEqual(twoCardio.today.status, .train)
+        XCTAssertEqual(twoCardio.today.dayID, pull.id)
+        XCTAssertEqual(twoCardio.projection[1].status, .addOnDay(.cardio))
+        // 今天已经练完力量：明天有氧
+        let doneToday = run(ppl, separateCardio(), events: marks([8: .cardio]) + [done(push, 9)], workoutDays: [9], today: 9, start: 1)
+        XCTAssertEqual(doneToday.today.status, .done)
+        XCTAssertEqual(doneToday.projection[1].status, .addOnDay(.cardio))
+        XCTAssertEqual(doneToday.projection[2].dayID, pull.id)
+        // 今天点了「今天只做有氧」：明天力量
+        let cardioToday = run(ppl, separateCardio(), events: [CycleEvent(kind: .cardioOnly, date: dec(9))], workoutDays: [9], today: 9, start: 1)
+        XCTAssertEqual(cardioToday.today.status, .cardioOnly)
+        XCTAssertEqual(cardioToday.projection[1].dayID, push.id)
+        XCTAssertEqual(cardioToday.projection[2].status, .addOnDay(.cardio))
+    }
+
+    /// 改过去的日子后今天马上重算
+    func testEditingPastDayRecomputesToday() {
+        let asCardio = marks([8: .trained(push.id), 9: .cardio])
+        let r1 = run(ppl, separateCardio(), events: asCardio, today: 10, start: 1)
+        XCTAssertEqual(r1.today.dayID, pull.id, "昨天有氧 → 今天力量")
+        let fixed = marks([9: .trained(pull.id)], base: asCardio)
+        XCTAssertEqual(fixed.filter { cal.isDate($0.date, inSameDayAs: dec(9)) }.map(\.kind), [.completed])
+        assertCardioToday(run(ppl, separateCardio(), events: fixed, today: 10, start: 1), next: legs)
+        let unmarked = marks([9: .auto], base: fixed)
+        assertCardioToday(run(ppl, separateCardio(), events: unmarked, today: 10, start: 1), next: pull)
+    }
+
+    /// 隔 2 天：两个力量日之后一个有氧日
+    func testSeparateCardioEveryTwoTrainingDays() {
+        let r = run(ppl, separateCardio(n: 2, budget: 0), events: marks([8: .cardio, 9: .trained(push.id)]), today: 10, start: 1)
+        XCTAssertEqual(r.projection.map(\.status), [.train, .addOnDay(.cardio), .train, .train, .addOnDay(.cardio), .train, .train])
+        XCTAssertEqual(r.projection.compactMap(\.dayID), [pull.id, legs.id, push.id, pull.id, legs.id])
+    }
+
+    /// HIIT 单独一天也按交替；仍不挨着腿日（只有 HIIT 算高强度）
+    func testSeparateHIITAlternatesAndAvoidsLegs() {
+        var s = RollingSettings.rollingDefault(restBudget: 0)
+        s.hiit = AddOnRule(kind: .hiit, frequency: .everyNDays, n: 1, placement: .separateDay)
+        let r = run(ppl, s, events: marks([9: .trained(push.id)]), today: 10, start: 1)
+        XCTAssertEqual(r.today.status, .addOnDay(.hiit))
+        XCTAssertEqual(r.projection[1].dayID, pull.id)
+        // 昨天练腿：HIIT 不挨着腿日，今天练力量
+        let legsYesterday = run(ppl, s, events: marks([9: .trained(legs.id)]), today: 10, start: 1)
+        XCTAssertEqual(legsYesterday.today.status, .train)
+    }
+
+    /// 手表：今天是有氧日时也推送可直接开始的有氧；练完不算完成了哪个循环日
+    @MainActor
+    func testWatchPayloadShowsCardioDay() throws {
+        let container = try ModelContainer(for: WorkoutPlan.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let a = PlanDay(weekdayIndex: 0, title: "A", focus: "", isRest: false, exercises: [])
+        let b = PlanDay(weekdayIndex: 1, title: "B", focus: "", isRest: false, exercises: [])
+        let plan = WorkoutPlan(goal: .gainMuscle, title: "p", summary: "", days: [a, b])
+        plan.rollingSettings = separateCardio()
+        container.mainContext.insert(plan)
+        plan.cycleEvents = marks([9: .trained(a.id)])
+        let r = RollingScheduler.compute(RollingInput(cycle: RollingPlanner.cycleInfos(plan), settings: plan.rollingSettings,
+                                                      events: plan.cycleEvents, start: dec(1), today: dec(10)), calendar: cal)
+        XCTAssertEqual(r.today.status, .addOnDay(.cardio))
+        let p = WatchPayloadMapper.payload(plan: plan, sessions: [], now: dec(10), rolling: r)
+        XCTAssertEqual(p.todayLabel, "有氧日")
+        XCTAssertEqual(p.today?.exercises.map(\.name), [plan.rollingSettings.cardio.effectiveExerciseName])
+        XCTAssertEqual(p.today?.weekdayIndex, -1)
+        XCTAssertNil(p.today?.planDayID)
+        let f = WatchFinishedSession(uid: "c", title: "有氧", planWeekdayIndex: -1, startedAt: dec(10), endedAt: dec(10),
+                                     exercises: [], healthWorkoutUUID: nil, activeEnergyKcal: 0, averageHeartRate: nil)
+        WatchSync.markCompleted(f, plan: plan)
+        XCTAssertEqual(plan.cycleEvents.filter { $0.kind == .completed }.count, 1, "有氧日不算完成循环日")
+        XCTAssertTrue(plan.completedDays.isEmpty || !plan.completedDays.contains(DayKey.string(from: dec(10))))
+    }
 }

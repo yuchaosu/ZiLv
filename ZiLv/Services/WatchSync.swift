@@ -95,6 +95,12 @@ enum WatchPayloadMapper {
                 let settings = plan.rollingSettings
                 d.exercises += r.today.addOns.compactMap { RollingPlanner.addOnExercise($0, settings: settings) }.compactMap(exercise)
                 today = d
+            } else if case .addOnDay(let k) = r.today.status,
+                      let pe = RollingPlanner.addOnExercise(k, settings: plan.rollingSettings), let e = exercise(pe) {
+                // 单独一天的附加项目（如有氧日）：手表上也能直接开始。不对应循环里的日子（序号 -1、没有计划日 id），
+                // 练完不会被当成完成了某个循环日
+                today = WatchPlanDay(weekdayIndex: -1, title: k.title, focus: PlanHints.text(.addOn(k, low: false)),
+                                     isRest: false, exercises: [e], planDayID: nil)
             }
         }
         let quick = quickExercises(sessions: sessions, plan: days)
@@ -485,6 +491,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
     /// 手表完成的计划训练 → 计划里对应的一天
     static func markCompleted(_ f: WatchFinishedSession, plan: WorkoutPlan) {
         guard f.isQuick != true, f.planWeekdayIndex != nil || f.planDayID != nil else { return }
+        // 有氧日等附加项目日（序号 -1、没有计划日 id）：不算完成了哪天
+        if f.planDayID == nil, let i = f.planWeekdayIndex, i < 0 { return }
         var dayID = f.planDayID.flatMap(UUID.init(uuidString:))
         if plan.isRolling, dayID == nil || !plan.cycleDays.contains(where: { $0.id == dayID }), let i = f.planWeekdayIndex {
             dayID = plan.cycleDays.first { $0.weekdayIndex == i }?.id

@@ -96,6 +96,9 @@ struct RollingResult {
 ///   默认休息日在预算还够时才休，预算被浮动休息用掉后，默认休息日变成训练日。
 /// - 出行期间循环暂停，不占预算；出行时练了循环里的日子照常推进。
 /// - 附加项目（有氧 / HIIT / 柔韧）按「每天 / 隔 N 天 / 每周 N 次」，从实际最近一次做的日期算。
+/// - 「隔 N 天 · 单独一天」按最近几天实际（或补记）是哪种日子交替：上次做附加项目之后练够 N 个训练日，就轮到附加项目日。
+///   休息 / 出行 / 顺延 / 练了别的不算，也不打断交替（休息完接着该练的那种）。
+///   用户标记过的日子以标记为准，不看那天的运动记录（例如力量日顺带的走路、热身有氧不算有氧日）。
 /// - 预测时的约束：同一部位间隔 ≥ 48 小时；HIIT 不挨着腿日（前后一天）；高强度（HIIT）最多连续 2 天，否则插恢复日。
 enum RollingScheduler {
 
@@ -105,12 +108,21 @@ enum RollingScheduler {
         var high = false
     }
 
+    /// 一天是哪种日子（用于「隔 N 天 · 单独一天」的交替）
+    private struct DayType {
+        /// 完成的循环日的类型
+        var trained: Set<DayKind> = []
+        /// 做了的附加项目
+        var addOns: Set<AddOnKind> = []
+    }
+
     private struct State {
         var order: [UUID]
         var queue: [UUID]
         var restUsed: [Date: Int] = [:]
         var addOnDates: [AddOnKind: [Date]] = [:]
         var log: [Date: DayLog] = [:]
+        var types: [Date: DayType] = [:]
 
         mutating func consume(_ id: UUID) {
             guard order.contains(id) else { return }
@@ -132,6 +144,12 @@ enum RollingScheduler {
 
         mutating func markAddOn(_ k: AddOnKind, _ d: Date) {
             if !(addOnDates[k] ?? []).contains(d) { addOnDates[k, default: []].append(d) }
+            types[d, default: DayType()].addOns.insert(k)
+        }
+
+        mutating func markTrained(_ info: TrainingCycleDay, _ d: Date) {
+            types[d, default: DayType()].trained.insert(info.kind)
+            if let k = AddOnKind.allCases.first(where: { $0.dayKind == info.kind }) { markAddOn(k, d) }
         }
     }
 
@@ -154,6 +172,12 @@ enum RollingScheduler {
 
         // 实际做过的附加项目
         for (k, dates) in input.addOnDates { st.addOnDates[k] = Array(Set(dates.map { cal.startOfDay(for: $0) })) }
+        // 每天是哪种日子：用户标记过的（完成 / 休息 / 有氧 / 练了别的 / 出行）以标记为准，没标记的看运动记录
+        let declared = Set(input.events.filter { RollingEdits.editableKinds.contains($0.kind) }.map { cal.startOfDay(for: $0.date) })
+        for d in declared { st.types[d] = DayType() }
+        for (k, dates) in st.addOnDates {
+            for d in dates where !declared.contains(d) { st.types[d, default: DayType()].addOns.insert(k) }
+        }
         // 补记的附加项目 / 只做有氧也算实际做过（用于「隔 N 天」）
         for e in input.events {
             let k: AddOnKind? = e.kind == .addOn ? (e.addOn ?? .cardio) : (e.kind == .cardioOnly ? .cardio : nil)
@@ -232,12 +256,28 @@ enum RollingScheduler {
             (st.addOnDates[k] ?? []).filter { $0 < day }.max()
         }
 
+        /// 单独一天、隔 N 天：往前看，上次做这个附加项目之后已经练了几个训练日（休息 / 出行 / 顺延 / 练了别的不算）
+        let earliestType = st.types.keys.min() ?? today
+        func separateDayDue(_ r: AddOnRule, _ day: Date, _ st: State) -> Bool {
+            var trainedDays = 0
+            var d = add(day, -1)
+            while d >= earliestType {
+                if let t = st.types[d] {
+                    if t.addOns.contains(r.kind) { return trainedDays >= max(1, r.n) }
+                    if !t.trained.subtracting([r.kind.dayKind]).isEmpty { trainedDays += 1 }
+                }
+                d = add(d, -1)
+            }
+            return true
+        }
+
         func isDue(_ r: AddOnRule, _ day: Date, _ st: State) -> Bool {
             let last = lastAddOn(r.kind, before: day, in: st)
             switch r.frequency {
             case .off: return false
             case .daily: return true
             case .everyNDays:
+                if r.placement == .separateDay { return separateDayDue(r, day, st) }
                 guard let last else { return true }
                 return daysBetween(last, day) >= max(0, r.n) + 1
             case .perWeek:
@@ -322,7 +362,7 @@ enum RollingScheduler {
             st.consume(id)
             out.dayID = id
             var log = DayLog(muscles: info.muscles, leg: info.isLegDay, high: info.isHighIntensity)
-            if let k = AddOnKind.allCases.first(where: { $0.dayKind == info.kind }) { st.markAddOn(k, day) }
+            st.markTrained(info, day)
             for r in s.addOns where r.isOn && r.placement == .afterStrength && r.kind.dayKind != info.kind && isDue(r, day, st) {
                 if r.kind == .hiit && !hiitAllowed(day, leg: info.isLegDay, st) { continue }
                 out.addOns.append(r.kind)
@@ -406,7 +446,7 @@ enum RollingScheduler {
                 log.leg = log.leg || info.isLegDay
                 log.high = log.high || info.isHighIntensity
                 st.log[day] = log
-                if let k = AddOnKind.allCases.first(where: { $0.dayKind == info.kind }) { st.markAddOn(k, day) }
+                st.markTrained(info, day)
             case .skipped:
                 st.consume(id)
             case .anchor:
