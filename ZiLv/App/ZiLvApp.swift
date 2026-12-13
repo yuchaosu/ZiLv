@@ -138,6 +138,9 @@ struct MainTabView: View {
         } message: { Text(openError ?? "") }
         .onChange(of: WatchSync.shared.liveFromWatch?.uid) { _, uid in
             guard let uid, uid != autoOpenedLiveUID, scenePhase == .active else { return }
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "debugScreen") != nil { return }   // 调试截图时不自动弹出
+            #endif
             autoOpenedLiveUID = uid
             showWatchLive = true
         }
