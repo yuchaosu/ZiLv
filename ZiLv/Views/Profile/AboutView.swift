@@ -37,6 +37,9 @@ struct AboutView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 LabeledContent("版本", value: Self.version)
+                NavigationLink { CopyrightView() } label: {
+                    LabeledContent("版权", value: CopyrightView.line)
+                }
                 LabeledContent("数据存储", value: "只在本机")
             }
 
@@ -196,5 +199,54 @@ struct AboutView: View {
         case .denied: return .denied
         default: return .notAsked
         }
+    }
+}
+
+/// 版权
+struct CopyrightView: View {
+    static let holder = "YUCHAO SU"
+    static let year = "2026"
+    static var line: String { "© \(year) \(holder)" }
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("版权所有 \(Self.line)，保留所有权利。").font(.subheadline.weight(.medium))
+                    Text("紫律 App 及其全部内容，包括源代码、界面设计、图标、动作要点与说明、饮食模式说明，以及作者整理的数据，均受著作权保护。未经版权所有者事先书面许可，任何人不得以任何目的复制、修改、发布、分发、再许可、销售本 App 的全部或部分内容，也不得据此制作衍生作品。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("版权声明")
+            }
+
+            Section {
+                Text("本 App 中的第三方数据和图片仍适用其各自的许可，详见「关于 → 数据与图片来源」；本声明不限制这些许可授予的权利。快餐营养数据和菜品图片版权归各餐厅所有。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text("第三方内容")
+            }
+
+            Section {
+                Text("本 App 提供的热量、营养、训练、饮食模式和生理周期等信息仅供参考，不构成医疗建议。如有疾病、怀孕或特殊健康情况，请先咨询医生或注册营养师。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text("免责声明")
+            }
+
+            Section {
+                Text("""
+                Copyright © \(Self.year) \(Self.holder). All rights reserved.
+
+                This app and its contents (source code, design, icons, exercise and diet guidance, and data compiled by the author) are proprietary. No license or other right is granted to use, copy, modify, publish, distribute, sublicense, sell, or create derivative works from any part of it without the prior written permission of the copyright holder. Third-party materials remain under their own licenses.
+                """)
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text("English")
+            }
+        }
+        .navigationTitle("版权")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

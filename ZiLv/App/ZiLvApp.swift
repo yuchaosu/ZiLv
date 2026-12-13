@@ -459,6 +459,8 @@ private struct DebugScreen: ViewModifier {
                 NavigationStack { SettingsView(profile: profile) }
             case "notifications":
                 NavigationStack { NotificationSettingsView(profile: profile) }
+            case "copyright":
+                NavigationStack { CopyrightView() }
             case "about":
                 NavigationStack { AboutView() }
             case "credits":

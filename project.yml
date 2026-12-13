@@ -68,6 +68,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
         NSHealthShareUsageDescription: 读取步数、活动能量、心率、体重、身高、体能训练（含户外路线）和经期数据，用于计算每日热量收支、实时记录训练和预测生理周期。
         NSHealthUpdateUsageDescription: 将你记录的运动、饮食、体重和经期写入"健康"App。
+        NSHumanReadableCopyright: "© 2026 YUCHAO SU. All rights reserved."
         NSCameraUsageDescription: 拍摄食物、营养成分表、条码，或录制训练视频分析动作轨迹。
         NSPhotoLibraryUsageDescription: 从相册选择食物、营养成分表照片或训练视频。
         NSMicrophoneUsageDescription: 录制训练视频时同时录音（轨迹分析只使用画面）。

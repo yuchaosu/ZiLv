@@ -47,6 +47,8 @@
 	<string>读取步数、活动能量、心率、体重、身高、体能训练（含户外路线）和经期数据，用于计算每日热量收支、实时记录训练和预测生理周期。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>将你记录的运动、饮食、体重和经期写入"健康"App。</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 YUCHAO SU. All rights reserved.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>户外记录时锁屏也能继续记录轨迹和偏离路线提醒。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
