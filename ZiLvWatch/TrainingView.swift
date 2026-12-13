@@ -69,7 +69,7 @@ private struct SetEntryPage: View {
     }
     @State private var showTimer = false
     @State private var showWristPath = false
-    /// 单侧动作当前记录哪一侧（先左后右，右侧做完才算完成本组）
+    /// 分左右的动作当前记录哪一侧（逐边：先左后右，右侧做完才算完成本组；交替 / 双手各一个展开：点切换）
     @State private var side: BodySide = .left
 
     var body: some View {
@@ -86,8 +86,10 @@ private struct SetEntryPage: View {
     private func content(_ t: InProgressTraining) -> some View {
         let ex = t.exercises[t.current]
         let set = ex.sets[t.currentSet]
-        let uni = ex.recordType != .distanceTime && ex.isUnilateral(plan: t.plan.indices.contains(t.current) ? t.plan[t.current] : nil)
-        let values = self.values(t, side: uni ? side : nil)
+        let mode = ex.recordType == .distanceTime ? SideMode.bilateral : ex.sideMode(plan: t.plan.indices.contains(t.current) ? t.plan[t.current] : nil)
+        // 左右各记：交替、逐边；双手各一个展开了左右手不同重量时也可切换
+        let uni = mode.recordsSides || (mode == .dual && set.rightWeight != nil)
+        let values = self.values(t, side: uni ? side : nil, mode: mode)
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Button { store.cycleKind() } label: {
@@ -162,17 +164,17 @@ private struct SetEntryPage: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
-                } else if uni && !set.done && side == .left {
-                    // 单侧：左侧做完先换到右侧，不计休息
-                    Button { side = .right; WKInterfaceDevice.current().play(.click) } label: {
-                        Text("左侧完成 → 右").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
-                            .frame(maxWidth: .infinity)
+                } else if mode == .sideBySide && !set.done && set.leftDone != true {
+                    // 逐边：左侧做完先换边（短倒计时），不开始组间休息
+                    Button { store.completeLeftSide(); side = .right } label: {
+                        Text("左侧完成 → 换边").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity).minimumScaleFactor(0.7)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                 } else {
                     Button { store.toggleCurrentSet() } label: {
-                        Text(set.done ? "取消完成" : "完成本组")
+                        Text(set.done ? "取消完成" : mode == .sideBySide ? "右侧完成" : "完成本组")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(set.done ? Color.primary : Color.black)
                             .frame(maxWidth: .infinity)
@@ -189,8 +191,18 @@ private struct SetEntryPage: View {
         .heartRateToolbar(store.displayHeartRate)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if focus == nil { focus = .primary } }
-        .onChange(of: t.current) { focus = .primary; side = .left }
-        .onChange(of: t.currentSet) { side = .left }
+        .onChange(of: t.current) { focus = .primary; side = startSide(t) }
+        .onChange(of: t.currentSet) { side = startSide(t) }
+        // 逐边：左侧完成（手表或 iPhone 上）自动换到右侧；撤销回到左侧
+        .onChange(of: set.leftDone) { _, v in if mode == .sideBySide { side = v == true ? .right : .left } }
+        .onAppear { if mode == .sideBySide { side = startSide(t) } }
+    }
+
+    /// 一组开始时停在哪一侧：逐边左侧已做完 = 右侧
+    private func startSide(_ t: InProgressTraining) -> BodySide {
+        guard let tr = store.training, tr.exercises.indices.contains(tr.current),
+              tr.exercises[tr.current].sets.indices.contains(tr.currentSet) else { return .left }
+        return tr.exercises[tr.current].sets[tr.currentSet].leftDone == true ? .right : .left
     }
 
     /// 组的进度点：实心 = 已完成，白圈 = 当前；点一下切换到那一组，末尾的 + 加一组
@@ -281,6 +293,12 @@ private struct SetEntryPage: View {
             let n = store.autoSet.liveReps
             return n > 0 ? "自动记组 · 已检测 \(n) 次" : "自动记组 · 开始做就行"
         }
+        // 逐边：标出正在做哪一侧
+        let plan = t.plan.indices.contains(t.current) ? t.plan[t.current] : nil
+        if ex.recordType != .distanceTime, ex.sideMode(plan: plan) == .sideBySide, ex.sets.indices.contains(t.currentSet),
+           !ex.sets[t.currentSet].done {
+            return ex.sets[t.currentSet].leftDone == true ? "逐边 · 现在做右侧" : "逐边 · 先做左侧"
+        }
         if let a = store.currentAdvice?.adviceTitle { return "↑ " + a }
         if let sc = ex.scheme, sc != .straight {
             if sc == .superset, t.current + 1 < t.exercises.count { return "超级组 → 接着做 \(t.exercises[t.current + 1].name)" }
@@ -296,7 +314,7 @@ private struct SetEntryPage: View {
     }
 
     /// side 不为 nil 时（单侧动作）重量、次数、时长绑定到这一侧
-    private func values(_ t: InProgressTraining, side: BodySide? = nil) -> [Value] {
+    private func values(_ t: InProgressTraining, side: BodySide? = nil, mode: SideMode = .bilateral) -> [Value] {
         let e = t.current, i = t.currentSet
         let type = t.exercises[e].recordType
         let planEx = t.plan.indices.contains(e) ? t.plan[e] : nil
@@ -311,6 +329,9 @@ private struct SetEntryPage: View {
         }
         let reps = Binding<Double>(get: { Double(store.training?.exercises[e].sets[i].reps(sd) ?? 0) },
                                    set: { v in store.update { $0.exercises[e].sets[i].setReps(Int(v.rounded()), sd) } })
+        // 双手各一个：次数只有一个（两手一起）
+        let repsShared = Binding<Double>(get: { Double(store.training?.exercises[e].sets[i].reps ?? 0) },
+                                         set: { v in store.update { $0.exercises[e].sets[i].reps = Int(v.rounded()) } })
         let plan = t.plan.indices.contains(e) ? t.plan[e] : nil
         let dur = t.exercises[e].resolvedDuration(plan: plan)
         let dist = t.exercises[e].resolvedDistance(plan: plan)
@@ -335,13 +356,16 @@ private struct SetEntryPage: View {
         }
         switch type {
         case .weightReps:
-            return [Value(unit: unit.symbol, step: unit.fineStep, buttonStep: unit.coarseStep(group: planEx?.weightGroup ?? .barbell,
+            // 双手各一个 / 交替：重量按每手；交替 / 逐边：次数按每边
+            let wUnit = mode.perHand ? unit.symbol + " 每手" : unit.symbol
+            return [Value(unit: side != nil && mode == .dual ? unit.symbol + (side == .right ? " 右手" : " 左手") : wUnit, step: unit.fineStep, buttonStep: unit.coarseStep(group: planEx?.weightGroup ?? .barbell,
                                                                                  weightKg: store.training?.exercises[e].sets[i].weight(sd) ?? 0,
                                                                                  custom: planEx?.stepCustom),
                           range: unit.range(kg: 0...500), binding: weight, format: { WeightUnit.trimmed(($0 * 100).rounded() / 100) }),
-                    Value(unit: "次", step: 1, range: 0...100, binding: reps, format: int)]
+                    Value(unit: mode.perSide ? "次 每边" : "次", step: 1, range: 0...100,
+                          binding: mode == .dual ? repsShared : reps, format: int)]
         case .reps:
-            return [Value(unit: "次", step: 1, range: 0...200, binding: reps, format: int)]
+            return [Value(unit: mode.perSide ? "次 每边" : "次", step: 1, range: 0...200, binding: reps, format: int)]
         case .time:
             return [Value(unit: dur.symbol, step: dur.step, range: 0...dur.maxValue, binding: duration, format: durFormat,
                           cycleUnit: cycleDur)]

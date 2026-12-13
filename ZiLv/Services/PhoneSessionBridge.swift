@@ -16,6 +16,8 @@ final class PhoneSessionBridge {
     /// 训练页的休息倒计时（训练页没打开时为 nil）
     @ObservationIgnored var restEnd: Date?
     @ObservationIgnored var restTotal: Double = 90
+    /// 训练页的倒计时是不是逐边动作的「换边」
+    @ObservationIgnored var restIsSideSwitch = false
     @ObservationIgnored private var lastSent: Date = .distantPast
 
     // MARK: 映射
@@ -25,8 +27,8 @@ final class PhoneSessionBridge {
             WatchFinishedExercise(id: e.id, name: e.name, recordType: WatchRecordType(rawValue: e.recordType.rawValue) ?? .weightReps,
                                   restSeconds: e.restSeconds, sets: e.sets.map(WatchPayloadMapper.dto),
                                   scheme: e.scheme == .straight ? nil : e.scheme,
-                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.isUnilateral ? true : nil,
-                                  variant: e.effectiveVariant, variantOptions: variantOptions(e.name), weightUnit: e.weightUnit)
+                                  durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.sideMode.legacyUnilateral,
+                                  sideMode: e.sideMode, variant: e.effectiveVariant, variantOptions: variantOptions(e.name), weightUnit: e.weightUnit)
         }
     }
 
@@ -56,7 +58,8 @@ final class PhoneSessionBridge {
             if let u = w.durationUnit { base.durationUnitRaw = u.rawValue }
             if let u = w.distanceUnit { base.distanceUnitRaw = u.rawValue }
             base.sets = w.sets.map(WatchPayloadMapper.workoutSet)
-            if let u = w.unilateral { base.unilateralRaw = u }
+            if let m = w.sideMode { base.sideModeRaw = m.rawValue; base.unilateralRaw = m.legacyUnilateral }
+            else if let u = w.unilateral { base.sideModeRaw = SideMode.legacy(u)?.rawValue; base.unilateralRaw = u }
             base.variant = w.variant
             return base
         }
@@ -72,13 +75,14 @@ final class PhoneSessionBridge {
 
     static func state(session: WorkoutSession, exercises: [SessionExercise], restEnd: Date?, restTotal: Double,
                       heartRate: Double, energy: Double, previous: [String: [WatchSetDTO]], now: Date = .now,
-                      watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil) -> WatchLiveState {
+                      watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil, sideSwitch: Bool = false) -> WatchLiveState {
         let (c, cs) = current(exercises)
         var s = WatchLiveState(uid: session.uid, title: session.displayTitle, startedAt: session.startedAt,
                                elapsed: now.timeIntervalSince(session.startedAt), sentAt: now, heartRate: heartRate,
                                activeEnergy: energy, exercises: watchExercises(exercises), current: c, currentSet: cs,
                                restEnd: restEnd.flatMap { $0 > now ? $0 : nil }, restTotal: restTotal, isPaused: false,
                                origin: .phone, previousSets: previous)
+        if sideSwitch, s.restEnd != nil { s.restIsSideSwitch = true }
         s.applyWatchMeasure(watchMeasure)
         return s
     }
@@ -87,6 +91,13 @@ final class PhoneSessionBridge {
 
     /// 执行一条操作（训练页没打开时也可用）
     static func apply(_ c: WatchLiveCommand, to ex: inout [SessionExercise], restEnd: inout Date?, restTotal: inout Double) {
+        var sw = false
+        apply(c, to: &ex, restEnd: &restEnd, restTotal: &restTotal, sideSwitch: &sw)
+    }
+
+    /// sideSwitch：执行后的倒计时是不是「换边」
+    static func apply(_ c: WatchLiveCommand, to ex: inout [SessionExercise], restEnd: inout Date?, restTotal: inout Double,
+                      sideSwitch: inout Bool) {
         switch c {
         case .syncTraining(let list, _, _):
             ex = sessionExercises(list, existing: ex)
@@ -94,7 +105,10 @@ final class PhoneSessionBridge {
             guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
             ex[e].sets[i].done.toggle()
             if ex[e].sets[i].done, ex[e].isUnilateral { ex[e].sets[i].fillRightSide() }
-            if ex[e].sets[i].done, ex[e].restSeconds > 0 { restTotal = Double(ex[e].restSeconds); restEnd = .now.addingTimeInterval(restTotal) }
+            if ex[e].sets[i].done { ex[e].sets[i].leftDone = nil }
+            if ex[e].sets[i].done, ex[e].restSeconds > 0 {
+                restTotal = Double(ex[e].restSeconds); restEnd = .now.addingTimeInterval(restTotal); sideSwitch = false
+            }
         case .addSet(let e):
             guard ex.indices.contains(e) else { return }
             var s = ex[e].sets.last ?? WorkoutSet(); s.id = UUID(); s.done = false
@@ -107,11 +121,12 @@ final class PhoneSessionBridge {
             guard ex.indices.contains(e) else { return }
             for j in ex[e].sets.indices where !ex[e].sets[j].done { ex[e].sets[j].setWeight(kg: max(0, w), entry: entry); ex[e].sets[j].reps = max(0, r) }
         case .skipRest:
-            restEnd = nil
+            restEnd = nil; sideSwitch = false
         case .shiftRest(let s):
             if let end = restEnd { restEnd = max(Date.now.addingTimeInterval(1), end.addingTimeInterval(s)); restTotal = max(1, restTotal + s) }
-        case .startRest(let s):
+        case .startRest(let s, let sw):
             if s > 0 { restTotal = Double(s); restEnd = .now.addingTimeInterval(Double(s)) } else { restEnd = nil }
+            sideSwitch = s > 0 && sw == true
         case .moveExercise(let from, let to):
             var plan: [Int] = []
             _ = TrainingEdits.move(&ex, plan: &plan, from: from, to: to, current: 0)
@@ -154,9 +169,10 @@ final class PhoneSessionBridge {
         var ex = session.exercises
         var end = restEnd
         var total = restTotal
-        Self.apply(c, to: &ex, restEnd: &end, restTotal: &total)
+        var sw = restIsSideSwitch
+        Self.apply(c, to: &ex, restEnd: &end, restTotal: &total, sideSwitch: &sw)
         session.exercises = ex
-        restEnd = end; restTotal = total
+        restEnd = end; restTotal = total; restIsSideSwitch = sw
         try? context.save()
         publish(session: session, exercises: ex, restEnd: end, restTotal: total, force: true)
         return nil
@@ -174,7 +190,8 @@ final class PhoneSessionBridge {
         let prev = WatchPayloadMapper.previousSets(for: Set(exercises.map(\.name)), sessions: sessions.filter { $0.uid != session.uid })
         WatchSync.shared.sendPhoneLive(Self.state(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
                                                   heartRate: heartRate, energy: energy, previous: prev,
-                                                  watchMeasure: WatchWorkoutCoordinator.shared.measureRequest(session.uid)))
+                                                  watchMeasure: WatchWorkoutCoordinator.shared.measureRequest(session.uid),
+                                                  sideSwitch: restIsSideSwitch))
     }
 
     func ended(uid: String) { WatchSync.shared.sendPhoneLiveEnded(uid: uid) }

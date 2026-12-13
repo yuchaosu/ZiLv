@@ -10,7 +10,7 @@ extension TourChapter {
                      .tap("training.openDemoSession"), onEnter: "training.showRecords"),
             TourStep("variant", anchor: "session.variant", "点这里换变体", "握法、角度都算同一动作",
                      .tap("session.demo.variant"), retreat: back),
-            TourStep("unilateral", anchor: "session.more", "单侧动作在⋯里打开", "点一下试试：左右分开记",
+            TourStep("unilateral", anchor: "session.more", "左右记录方式在⋯里选", "点一下试试「逐边」：左右分开记",
                      .tap("session.demo.unilateral"), retreat: back),
             TourStep("unit", anchor: "session.unit", "这里换 kg / lb", "每个动作分别记住", retreat: back),
             TourStep("addSet", anchor: "session.addSet", "点「加一组」", "多了可以「减一组」",
@@ -37,7 +37,8 @@ extension TourDemo {
     private static func exercise(_ name: String, kg: Double, reps: Int, sets n: Int, done: Bool = false) -> SessionExercise {
         let e = ExerciseLibrary.named(name)!
         var ex = SessionExercise(exercise: e, sets: (0..<n).map { _ in WorkoutSet(weight: kg, reps: reps, done: done) })
-        ex.unilateralRaw = false
+        // 动作库默认的左右记录方式（不看用户按动作记住的，示例每次一样）
+        ex.sideMode = e.defaultSideMode(variant: nil)
         return ex
     }
 

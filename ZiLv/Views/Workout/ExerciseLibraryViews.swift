@@ -209,7 +209,7 @@ struct ExerciseDetailView: View {
                 if let guide, exercise.custom == nil { Text(guide.summary) }
                 LabeledContent("部位", value: exercise.bodyPart.title)
                 if exercise.equipment != .none { LabeledContent("器械", value: exercise.equipment.title) }
-                LabeledContent("记录方式", value: exercise.recordType.title + (exercise.isUnilateral ? " · 左右分开" : ""))
+                LabeledContent("记录方式", value: exercise.recordType.title + { let m = exercise.sideMode(variant: nil); return m == .bilateral ? "" : " · " + m.shortTitle }())
                 if !exercise.aliases.isEmpty {
                     LabeledContent("又名", value: exercise.aliases.prefix(6).joined(separator: "、"))
                 }
@@ -344,8 +344,8 @@ struct CustomExerciseFormView: View {
     @State private var consent = AIConsentPrompter()
     @State private var variants: [String] = []
     @State private var aliases: [String] = []
-    /// 默认左右分开记录：nil = 按名字自动判断
-    @State private var unilateral: Bool?
+    /// 默认的左右记录方式：nil = 按名字 / 器械自动判断
+    @State private var sideMode: SideMode?
     /// 打开时（填好底稿后）的内容：改过就不允许下滑关闭，点「取消」先确认
     @State private var baseline: Snapshot?
     @State private var confirmDiscard = false
@@ -354,12 +354,12 @@ struct CustomExerciseFormView: View {
     private struct Snapshot: Equatable {
         var name: String, met: Double, muscles: [Muscle], steps: String, cautions: String
         var part: BodyPart, equipment: Equipment, recordType: RecordType
-        var variants: [String], aliases: [String], unilateral: Bool?
+        var variants: [String], aliases: [String], sideMode: SideMode?
     }
     private var snapshot: Snapshot {
         Snapshot(name: name, met: met, muscles: muscles, steps: steps, cautions: cautions,
                  part: part, equipment: equipment, recordType: recordType,
-                 variants: variants, aliases: aliases, unilateral: unilateral)
+                 variants: variants, aliases: aliases, sideMode: sideMode)
     }
     private var hasChanges: Bool { baseline.map { $0 != snapshot } ?? false }
 
@@ -400,13 +400,12 @@ struct CustomExerciseFormView: View {
                     Text("MET 参考：散步 3、快走 4.3、力量训练 3.5-6、慢跑 7、跑步 10、跳绳 11。")
                 }
                 Section {
-                    Picker("左右分开记录", selection: $unilateral) {
-                        Text("自动（\(UnilateralNames.matches(name) ? "是" : "否")）").tag(Bool?.none)
-                        Text("是").tag(Bool?.some(true))
-                        Text("否").tag(Bool?.some(false))
+                    Picker("左右记录", selection: $sideMode) {
+                        Text("自动（\(SideMode.infer(name: name, equipment: equipment.rawValue).shortTitle)）").tag(SideMode?.none)
+                        ForEach(SideMode.options(for: recordType)) { Text($0.title).tag(SideMode?.some($0)) }
                     }
                 } footer: {
-                    Text("单侧动作（保加利亚分腿蹲、单臂划船等）每组分别记录左、右。自动 = 名字里带「单臂 / 单腿 / 单边…」时按单侧。")
+                    Text("双手各一个（哑铃推肩）重量按每手记；交替（交替弯举）记每边次数；逐边（单臂划船、分腿蹲）先做完左侧再做右侧。自动 = 名字带「交替」→ 交替，带「单臂 / 单腿 / 单边…」→ 逐边，哑铃 → 双手各一个，其余双侧。")
                 }
                 StringListEditor(title: "变体", items: $variants, placeholder: "如：宽握",
                                  suggestions: ["宽握", "窄握", "反手", "对握", "V把", "单臂", "坐姿", "站姿", "上斜", "下斜"],
@@ -466,13 +465,14 @@ struct CustomExerciseFormView: View {
                     name = e.name; met = e.met; muscles = e.muscles
                     steps = e.steps; cautions = e.cautions
                     part = e.bodyPart; equipment = e.equipment; recordType = e.recordType
-                    variants = e.variants; aliases = e.aliases; unilateral = e.unilateralDefault
+                    variants = e.variants; aliases = e.aliases; sideMode = e.sideModeDefault
                 } else if let e = prefill {
                     name = e.name; met = e.met; muscles = e.muscles
                     part = e.bodyPart; equipment = e.equipment; recordType = e.recordType
                     // 内置动作：以内置的变体、别名为底稿；单侧按内置默认明确写下
                     variants = e.variants; aliases = e.aliases
-                    unilateral = e.isUnilateral != UnilateralNames.matches(e.name) ? e.isUnilateral : nil
+                    let m = e.baseSideMode
+                    sideMode = m != SideMode.infer(name: e.name, equipment: e.equipment.rawValue) ? m : nil
                     if let g = ExerciseGuides.guide(for: e.name) {
                         steps = Self.numbered(g.steps)
                         cautions = Self.bulleted(g.cautions, mistakes: g.mistakes)
@@ -526,7 +526,7 @@ struct CustomExerciseFormView: View {
         target.bodyPart = part; target.equipment = equipment; target.recordType = recordType
         target.usesDistance = recordType == .distanceTime
         target.variants = variants; target.aliases = aliases.filter { $0 != n }
-        target.unilateralDefault = unilateral
+        target.sideModeDefault = sideMode
         dismiss()
     }
 }

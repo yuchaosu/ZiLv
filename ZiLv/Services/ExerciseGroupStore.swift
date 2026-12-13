@@ -215,11 +215,15 @@ enum PlanSessionBuilder {
         plan.compactMap { (pe: PlanExercise) -> SessionExercise? in
             // 计划里选了变体：训练里带上（旧计划里的变体全名也解析出来）
             guard let ex = ExerciseLibrary.named(pe.name)?.withVariant(pe.effectiveVariant) else { return nil }
-            var se = build(pe, ex, sessions: sessions)
-            // 计划里单独设置了单侧模式时按计划
-            if let u = pe.unilateralRaw { se.isUnilateral = u }
-            return se
+            // 左右记录方式按计划（计划没单独设 = 按动作记住的 / 动作库默认），上次的组按这个方式带入
+            return build(pe, ex, mode: pe.sideMode, sessions: sessions)
         }
+    }
+
+    private static func build(_ pe: PlanExercise, _ ex: Exercise, mode: SideMode, sessions: [WorkoutSession]) -> SessionExercise {
+        var se = build(pe, ex, sessions: sessions)
+        se.sideMode = mode
+        return se
     }
 
     private static func build(_ pe: PlanExercise, _ ex: Exercise, sessions: [WorkoutSession]) -> SessionExercise {
@@ -237,10 +241,12 @@ enum PlanSessionBuilder {
             // 有上次记录：按上次实际做的组（组数、热身 / 递减等类型、重量、次数），可以直接改
             if let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
                             ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise {
+                // 每侧的重量连同输入原值（数值 + 单位）一起带入；换成新方式用不上的右侧数据由 sideMode 去掉
                 var se = SessionExercise(exercise: ex, sets: last.doneSets.map { p in
                     WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
                                rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds,
-                               weightEntry: p.weightEntry, rightWeightEntry: p.rightWeightEntry)
+                               weightEntry: WeightAmount.valid(p.weightEntry, for: p.weight),
+                               rightWeightEntry: p.rightWeight.flatMap { WeightAmount.valid(p.rightWeightEntry, for: $0) })
                 })
                 // 计划里填了重量：正式组 / 力竭组用计划重量（热身、递减组仍按上次）
                 if let w = pe.plannedWeightKg { applyPlannedWeight(w, entry: pe.plannedWeightEntry, to: &se) }

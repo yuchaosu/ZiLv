@@ -388,14 +388,16 @@ struct GroupItemEditView: View {
                         TextField("次数（如 8-12）或时间（如 30 秒）", text: $item.pe.reps).multilineTextAlignment(.trailing)
                     }
                     if item.usesWeight {
-                        PlanWeightRow(weightKg: $item.pe.weightKg, entry: $item.pe.weightEntry, name: item.pe.name)
+                        PlanWeightRow(weightKg: $item.pe.weightKg, entry: $item.pe.weightEntry, name: item.pe.name,
+                                      perHand: item.pe.sideMode.perHand)
                     }
                     LabeledContent("组间休息（秒）") {
                         TextField("可不填", text: intText($item.pe.restSeconds)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
-                    Toggle("单侧模式（左右分开记录）", isOn: Binding(get: { item.pe.isUnilateral }, set: { item.pe.unilateralRaw = $0 }))
+                    SideModePicker(title: "左右记录", mode: Binding(get: { item.pe.sideMode }, set: { item.pe.changeSideMode($0) }),
+                                   recordType: ExerciseLibrary.named(item.pe.name)?.recordType ?? .weightReps)
                 } footer: {
-                    Text("组数和每组必填，重量可不填。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
+                    Text("组数和每组必填，重量可不填。" + PlanExerciseEditView.sideModeFooter(item.pe.sideMode))
                 }
             } else {
                 Section {

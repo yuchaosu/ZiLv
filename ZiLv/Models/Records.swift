@@ -407,8 +407,10 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var tip: String
     /// 训练方式（旧数据没有 = 常规组）
     var schemeRaw: String? = nil
-    /// 单侧模式覆盖（nil = 按动作库默认）
+    /// 旧版单侧模式覆盖（nil = 按动作库默认）。新数据写 sideModeRaw；true 迁移为「逐边」
     var unilateralRaw: Bool? = nil
+    /// 左右记录方式覆盖（SideMode 原始值；nil = 按旧开关，再按动作库默认 / 按动作记住的）。旧数据没有这个键
+    var sideModeRaw: String? = nil
     /// 变体（nil = 标准；旧数据没有这个键）
     var variant: String? = nil
     /// 从动作组加入的：动作组 id、这一次加入的「块」id（同一天加两次同一个组是两块）、加入时的组名。
@@ -426,11 +428,22 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var effectiveVariant: String? { variant ?? ExerciseLibrary.impliedVariant(name) }
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { ExerciseRef.display(ExerciseLibrary.canonicalName(name), effectiveVariant) }
-    /// 是否左右分开记录
-    var isUnilateral: Bool {
-        unilateralRaw ?? ExerciseLibrary.named(name)?.isUnilateral(variant: effectiveVariant)
-            ?? UnilateralNames.matches(name + (variant ?? ""))
+    /// 左右记录方式：计划里单独设的 → 旧版单侧开关 → 按动作记住的 / 动作库默认
+    var sideMode: SideMode {
+        get {
+            sideModeRaw.flatMap(SideMode.init(rawValue:)) ?? SideMode.legacy(unilateralRaw)
+                ?? ExerciseLibrary.named(name)?.sideMode(variant: effectiveVariant)
+                ?? SideMode.infer(name: name, variant: variant, equipment: nil)
+        }
+        set { sideModeRaw = newValue.rawValue; unilateralRaw = newValue.legacyUnilateral }
     }
+    /// 在计划 / 动作组里改方式：同时按动作记住
+    mutating func changeSideMode(_ m: SideMode) {
+        sideMode = m
+        SideModePrefs.set(m, for: name, variant: effectiveVariant)
+    }
+    /// 是否左右分开记录次数（交替、逐边）
+    var isUnilateral: Bool { sideMode.recordsSides }
     var scheme: TrainingScheme {
         get { schemeRaw.flatMap(TrainingScheme.init) ?? .straight }
         set { schemeRaw = newValue == .straight ? nil : newValue.rawValue }
@@ -455,10 +468,13 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     }
     /// 计划重量的显示单位（按动作 → 器械 → 训练单位）
     var weightUnit: WeightUnit { WeightUnit.forExercise(name) }
+    /// 计划原文：「3 组 × 每边 12 次 · 休息 60 秒」「3 组 × 10 次 · 每手 12.5 kg」
     var prescription: String {
         if sets > 0 {
-            let w = plannedWeightKg.map { " · " + weightUnit.text($0, entry: plannedWeightEntry) } ?? ""
-            return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(reps)\(w)  · 休息 \(restSeconds) 秒"
+            let mode = sideMode
+            let w = plannedWeightKg.map { " · " + (mode.perHand ? "每手 " : "") + weightUnit.text($0, entry: plannedWeightEntry) } ?? ""
+            let r = mode.perSide && !reps.isEmpty ? "每边 " + reps : reps
+            return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(r)\(w)  · 休息 \(restSeconds) 秒"
         }
         return "\(Int(durationMinutes)) 分钟 · \(reps)"
     }

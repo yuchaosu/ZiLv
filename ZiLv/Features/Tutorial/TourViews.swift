@@ -65,8 +65,11 @@ private struct TourAnchorModifier: ViewModifier {
                     .accessibilityHidden(true)
                 }
                 .onDisappear {
-                    TutorialCenter.shared.anchors[anchor] = nil
-                    TutorialCenter.shared.anchorProbes[anchor] = nil
+                    // 同一个锚点换到了另一个视图上（如逐边时勾选框移到左侧一行）：新视图已经登记过，不要清掉
+                    let center = TutorialCenter.shared
+                    if let v = center.anchorProbes[anchor]?.view, v !== probe.view, v.window != nil { return }
+                    center.anchors[anchor] = nil
+                    center.anchorProbes[anchor] = nil
                 }
         } else {
             content

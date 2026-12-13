@@ -73,8 +73,24 @@ enum ProgressionAdvisor {
     }
 
     /// history：这个动作最近几次训练完成的组（最新在前）
+    /// mode：左右记录方式。双手各一个 / 交替的重量是每手的：按哑铃步长加减，建议写「每手」
     static func advise(history: [[WorkoutSet]], goal: FitnessGoal, recordType: RecordType,
-                       group: WeightEquipmentGroup? = .barbell, lowerBody: Bool = false, unit: WeightUnit) -> ProgressionAdvice? {
+                       group: WeightEquipmentGroup? = .barbell, lowerBody: Bool = false, unit: WeightUnit,
+                       mode: SideMode = .bilateral) -> ProgressionAdvice? {
+        var a = advise(history: history, goal: goal, recordType: recordType,
+                       group: mode.perHand ? .dumbbell : group, lowerBody: lowerBody, unit: unit, raw: true)
+        if mode.perHand, var x = a, x.weight != nil {
+            x.title = x.title.replacingOccurrences(of: "加到 ", with: "加到每手 ").replacingOccurrences(of: "减到 ", with: "减到每手 ")
+            a = x
+        } else if mode.perHand, var x = a, x.kind == .keep, x.title.hasPrefix("保持 ") {
+            x.title = "保持每手 " + x.title.dropFirst(3)
+            a = x
+        }
+        return a
+    }
+
+    private static func advise(history: [[WorkoutSet]], goal: FitnessGoal, recordType: RecordType,
+                               group: WeightEquipmentGroup?, lowerBody: Bool, unit: WeightUnit, raw: Bool) -> ProgressionAdvice? {
         let stats = history.compactMap(stat)
         guard stats.count >= 2 else { return nil }
         let range = repRange(goal, recordType: recordType)
@@ -167,7 +183,7 @@ enum ProgressionAdvisor {
     /// 采用建议：只改还没做的正式组
     static func apply(_ a: ProgressionAdvice, to sets: inout [WorkoutSet]) {
         for i in sets.indices where !sets[i].done && sets[i].kind == .working {
-            if let w = a.weight { sets[i].setWeight(kg: w, entry: a.weightEntry); sets[i].rightWeight = nil; sets[i].rightWeightEntry = nil }
+            if let w = a.weight { sets[i].setWeight(kg: w, entry: a.weightEntry); sets[i].rightWeight = nil; sets[i].rightWeightEntry = nil }  // 两侧 / 两手都用建议重量
             if let r = a.reps { sets[i].reps = r; if sets[i].rightReps != nil { sets[i].rightReps = r } }
         }
         if a.extraSets > 0, let last = sets.last(where: { $0.kind == .working }) ?? sets.last {
@@ -183,10 +199,13 @@ enum ProgressionAdvisor {
     @MainActor
     static func advice(for name: String, goal: FitnessGoal, sessions: [WorkoutSession], excluding uid: String? = nil) -> ProgressionAdvice? {
         guard let ex = ExerciseLibrary.named(name) else { return nil }
-        let history = SessionStore.history(of: name, in: sessions, excluding: uid).prefix(5).map(\.exercise.sets)
+        // 只比较同一种左右记录方式的训练（双侧的总重和双手各一个的每手重量不能放在一起比）
+        let all = SessionStore.history(of: name, in: sessions, excluding: uid)
+        guard let mode = all.first?.exercise.sideMode else { return nil }
+        let history = all.filter { $0.exercise.sideMode == mode }.prefix(5).map(\.exercise.sets)
         return advise(history: Array(history), goal: goal, recordType: ex.recordType,
                       group: WeightEquipmentGroup.of(ex.equipment.rawValue),
                       lowerBody: [.legs, .glutes].contains(ex.bodyPart),
-                      unit: WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue))
+                      unit: WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue), mode: mode)
     }
 }

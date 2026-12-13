@@ -84,7 +84,9 @@ enum PersonalRecords {
                 let wEntry = working.lazy.flatMap { s in BodySide.allCases.map { (s.weight($0), s.weightEntry($0)) } }
                     .first { $0.0 == w }?.1
                 let rm = TrainingScheme.e1RM(working.flatMap { s in s.sidePairs.map { ($0.weight, $0.reps + (s.rir ?? 0)) } })
-                let vol = working.reduce(0) { $0 + $1.sidePairs.reduce(0) { $0 + $1.weight * Double($1.reps) } }
+                // 容量按记录方式（双手各一个 = 每手 × 2）；最大重量、1RM 按每手 / 每侧
+                let mode = e.sideMode
+                let vol = working.reduce(0) { $0 + $1.volume(mode) }
                 let reps = working.flatMap { $0.sidePairs.map(\.reps) }.max() ?? 0
                 // 按标准动作归并（别名、变体都算同一个动作，纪录连续）
                 let key = e.baseName

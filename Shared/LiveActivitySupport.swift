@@ -15,6 +15,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var startedAt: Date
         /// 进度（0–1）
         var progress: Double
+        /// 倒计时的标题（「换边」；nil = 组间休息。旧版本没有这个键）
+        var restLabel: String? = nil
     }
     var title: String
 }

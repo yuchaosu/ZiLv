@@ -42,8 +42,10 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     /// 用户输入的原值（数值 + 单位）；weight / rightWeight 是精确换算的公斤（计算、排序用）。旧数据没有 = nil，按公斤换算显示
     var weightEntry: WeightAmount? = nil
     var rightWeightEntry: WeightAmount? = nil
+    /// 逐边：左侧已做完、右侧还没（旧数据没有 = nil）
+    var leftDone: Bool? = nil
 
-    /// 容量（重量 × 次数），热身组不计；单侧组两侧相加
+    /// 容量（重量 × 次数），热身组不计；单侧组两侧相加。双手各一个按动作的方式算，见 SessionExercise.volume
     var volume: Double { sidedVolume }
     /// Epley 公式估算 1RM；单侧组取较好的一侧
     var estimated1RM: Double {
@@ -57,8 +59,8 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var maxSideWeight: Double { max(weight, rightWeight ?? weight) }
 
     /// 简短描述；unit 为这个动作的重量单位
-    func summary(_ type: RecordType, unit: WeightUnit) -> String {
-        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
+    func summary(_ type: RecordType, unit: WeightUnit, mode: SideMode = .bilateral) -> String {
+        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time, mode: mode,
                                 weightText: { weightText($0, in: unit, space: false) },
                                 durationText: { (($0 >= 120 ? DurationUnit.minute : .second)).text($0) }) { return s }
         switch type {
@@ -91,15 +93,31 @@ struct SessionExercise: Codable, Identifiable, Hashable {
     }
     /// 变体（宽握、V把…；nil = 标准 / 没选）。旧数据没有这个键，解码为 nil
     var variant: String? = nil
-    /// 单侧模式（左右分开记录）。旧数据没有 = 看已有的组里有没有单侧组
+    /// 旧版的单侧模式开关（只读迁移用；新数据写 sideModeRaw，同时写这个给旧版本看）
     var unilateralRaw: Bool? = nil
-    var isUnilateral: Bool {
-        get { unilateralRaw ?? sets.contains(where: \.isUnilateral) }
-        set {
-            unilateralRaw = newValue
-            // 关掉单侧：清掉右侧数据（已有的右侧不合并到左侧）；打开：右侧默认与左侧相同，完成时确定
-            if !newValue { for i in sets.indices { sets[i].clearRightSide() } }
+    /// 左右怎么记录（SideMode 原始值）。旧数据没有 = 单侧开关开 / 组里有右侧数据 → 逐边，否则双侧（显示不变）
+    var sideModeRaw: String? = nil
+    var sideMode: SideMode {
+        get {
+            sideModeRaw.flatMap(SideMode.init(rawValue:))
+                ?? SideMode.legacy(unilateralRaw) ?? (sets.contains(where: \.isUnilateral) ? .sideBySide : .bilateral)
         }
+        set {
+            sideModeRaw = newValue.rawValue
+            unilateralRaw = newValue.legacyUnilateral
+            // 换方式：去掉新方式用不上的数据（已有的右侧不合并到左侧）；右侧默认与左侧相同，完成时确定
+            for i in sets.indices { sets[i].conform(to: newValue) }
+        }
+    }
+    /// 在训练里改方式：同时按动作记住（下次、计划、手表都按这个）
+    mutating func changeSideMode(_ m: SideMode) {
+        sideMode = m
+        SideModePrefs.set(m, for: baseName, variant: effectiveVariant)
+    }
+    /// 每组分左右记录次数（交替、逐边）。设置 true = 逐边，false = 双侧（旧接口）
+    var isUnilateral: Bool {
+        get { sideMode.recordsSides }
+        set { sideMode = newValue ? .sideBySide : .bilateral }
     }
 
     init(exercise: Exercise, sets: [WorkoutSet] = [WorkoutSet()]) {
@@ -110,7 +128,9 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         self.sets = sets
         restSeconds = exercise.isStrength ? (exercise.equipment == .bodyweight ? 60 : 90) : 30
         variant = exercise.pickedVariant
-        unilateralRaw = exercise.isUnilateral(variant: exercise.pickedVariant) ? true : nil
+        let m = exercise.sideMode(variant: exercise.pickedVariant)
+        sideModeRaw = m.rawValue
+        unilateralRaw = m.legacyUnilateral
     }
 
     /// 标准动作名（旧数据里的别名 / 变体全名也归到标准动作，历史连续）
@@ -120,22 +140,24 @@ struct SessionExercise: Codable, Identifiable, Hashable {
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { ExerciseRef.display(baseName, effectiveVariant) }
 
-    /// 换变体：变体名带「单臂 / 单腿…」时自动打开单侧模式（还没做过组时；做过的组不动）
+    /// 换变体：变体的默认方式不同时跟着换（「单臂」→ 逐边，「交替」→ 交替，「哑铃」→ 双手各一个；还没做过组时；做过的组不动）
     mutating func setVariant(_ v: String?) {
         let old = effectiveVariant
         variant = v
         name = baseName
         guard !sets.contains(where: \.done) else { return }
         let ex = ExerciseLibrary.named(name)
-        let wasUni = ex?.isUnilateral(variant: old) ?? UnilateralNames.matches(old ?? "")
-        let nowUni = ex?.isUnilateral(variant: v) ?? UnilateralNames.matches(v ?? "")
-        if wasUni != nowUni { isUnilateral = nowUni }
+        let was = ex?.sideMode(variant: old) ?? SideMode.infer(name: name, variant: old, equipment: nil)
+        let now = ex?.sideMode(variant: v) ?? SideMode.infer(name: name, variant: v, equipment: nil)
+        if was != now { sideMode = now }
     }
 
     var doneSets: [WorkoutSet] { sets.filter(\.done) }
-    /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
-    var volume: Double { sets.reduce(0) { $0 + $1.volume * (isUnilateral && !$1.isUnilateral ? 2 : 1) } }
-    /// 左右差距（没有单侧组为 nil）
+    /// 动作名带上左右记录方式（双侧不写），训练记录备注、导出、智能建议用：「哑铃推举（双手各一个）」
+    var nameWithMode: String { sideMode == .bilateral ? name : "\(name)（\(sideMode.shortTitle)）" }
+    /// 容量：按记录方式（双手各一个 = 每手 × 2；交替 / 逐边两侧相加，只记了一行的组 × 2）
+    var volume: Double { let m = sideMode; return sets.reduce(0) { $0 + $1.volume(m) } }
+    /// 左右差距（没有分左右的组为 nil；双手各一个展开了左右手重量也算）
     var sideBalance: SideBalance? { SideBalance.of(sets, timed: recordType == .time) }
 
     /// 计时 / 距离的显示单位（这次训练里选的；没选过按动作名记住的；有氧默认分钟）
@@ -165,7 +187,7 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         case .distanceTime:
             let t = durationUnit.text(s.seconds)
             return s.distanceKm > 0 ? distanceUnit.text(s.distanceKm) + "/" + t : t
-        default: return s.summary(recordType, unit: weightUnit)
+        default: return s.summary(recordType, unit: weightUnit, mode: sideMode)
         }
     }
     var best1RM: Double { doneSets.map(\.estimated1RM).max() ?? 0 }
@@ -177,7 +199,9 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         let n = Double(doneSets.count)
         switch recordType {
         case .time, .distanceTime: return doneSets.reduce(0) { $0 + $1.totalSeconds } / 60 + n * Double(restSeconds) / 60
-        default: return doneSets.reduce(0) { $0 + ($1.isUnilateral ? 90 : 45) + Double(restSeconds) } / 60
+        default:
+            let side = sideMode == .sideBySide
+            return doneSets.reduce(0) { $0 + ($1.isUnilateral || side ? 90 : 45) + Double(restSeconds) } / 60
         }
     }
 }
@@ -234,10 +258,11 @@ struct SideBests: Equatable {
     var right: Double
 
     static func of(_ exercises: [SessionExercise]) -> SideBests? {
-        let sets = exercises.flatMap(\.doneSets).filter { $0.isUnilateral && $0.kind != .warmup }
+        // 交替 / 逐边的分侧组，和双手各一个展开了左右手重量的组（1RM 按每手重量）
+        let sets = exercises.flatMap(\.doneSets).filter { $0.hasSides && $0.kind != .warmup }
         guard !sets.isEmpty else { return nil }
         let rm: (Double, Int) -> Double = { w, r in w > 0 && r > 0 ? (r == 1 ? w : w * (1 + Double(r) / 30)) : 0 }
         return SideBests(left: sets.map { rm($0.weight, $0.reps) }.max() ?? 0,
-                         right: sets.map { rm($0.weight(.right), $0.rightReps ?? 0) }.max() ?? 0)
+                         right: sets.map { rm($0.weight(.right), $0.rightReps ?? ($0.isUnilateral ? 0 : $0.reps)) }.max() ?? 0)
     }
 }

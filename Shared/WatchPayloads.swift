@@ -45,13 +45,15 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     /// 输入的原值（数值 + 单位）；weight / rightWeight 仍是精确换算的公斤。旧版本没有这些键 = nil，按公斤换算显示
     var weightEntry: WeightAmount? = nil
     var rightWeightEntry: WeightAmount? = nil
+    /// 逐边：左侧已做完、右侧还没（旧版本没有 = nil）
+    var leftDone: Bool? = nil
 
-    /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加
+    /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加（双手各一个见 WatchFinishedExercise.volume）
     var volume: Double { sidedVolume }
 
-    /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"。unit 为这个动作的重量单位
-    func summary(_ type: WatchRecordType, unit: WeightUnit) -> String {
-        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
+    /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"；双手各一个 "每手12.5kg×10"。unit 为这个动作的重量单位
+    func summary(_ type: WatchRecordType, unit: WeightUnit, mode: SideMode = .bilateral) -> String {
+        if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time, mode: mode,
                                 weightText: { weightText($0, in: unit, space: false) },
                                 durationText: { ($0 >= 120 ? DurationUnit.minute : .second).text($0) }) { return s }
         switch type {
@@ -65,7 +67,8 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// 按指定单位的简短描述
-    func summary(_ type: WatchRecordType, unit: WeightUnit, duration: DurationUnit, distance: DistanceUnit) -> String {
+    func summary(_ type: WatchRecordType, unit: WeightUnit, duration: DurationUnit, distance: DistanceUnit,
+                 mode: SideMode = .bilateral) -> String {
         switch type {
         case .time:
             if isUnilateral { return "左\(duration.text(seconds)) 右\(duration.text(seconds(.right)))" }
@@ -73,7 +76,7 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
         case .distanceTime:
             let t = duration.text(seconds)
             return distanceKm > 0 ? distance.text(distanceKm) + "/" + t : t
-        default: return summary(type, unit: unit)
+        default: return summary(type, unit: unit, mode: mode)
         }
     }
 }
@@ -120,8 +123,10 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var healthActivityRaw: UInt
     /// 计划原文，如 "3 组 × 8-10 次"
     var prescription: String
-    /// 单侧动作：每组左右分开记录（旧版本没有 = 否）
+    /// 单侧动作：每组左右分开记录（旧版本没有 = 否）。新版本同时写 sideMode，旧版手表只认这个
     var unilateral: Bool? = nil
+    /// 左右记录方式（旧版本没有 = 按 unilateral）
+    var sideMode: SideMode? = nil
     /// 变体（宽握、V把…；旧版本没有 = 标准）
     var variant: String? = nil
     /// 这个动作可选的变体（手表上换变体用；旧版本没有 = 不能换）
@@ -184,10 +189,13 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                     // 有氧按计划时长，只带入上次的距离
                     s.distanceKm = p.distanceKm
                 }
-                // 单侧动作带入上次的右侧成绩
-                if unilateral == true, p.isUnilateral, recordType != .distanceTime {
-                    s.copyRightWeight(from: p)
-                    if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
+                // 分左右的动作带入上次的右侧成绩（连同输入原值）；双手各一个只带右手重量
+                let mode = resolvedSideMode
+                if mode != .bilateral, p.hasSides, recordType != .distanceTime {
+                    if recordType == .weightReps { s.copyRightWeight(from: p) }
+                    if mode.recordsSides {
+                        if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
+                    }
                 }
             }
             // 计划里填了重量：正式组 / 力竭组按计划（热身、递减组仍按上次）
@@ -250,6 +258,8 @@ struct WatchPlanPayload: Codable, Sendable {
     var todayLabel: String? = nil
     /// 「随时练」可选的动作（最近练过的 + 计划里的力量动作；组数 / 次数都为 0，手表上按上次成绩或留空）。旧版本没有
     var quick: [WatchPlanExercise]? = nil
+    /// 逐边动作的换边时间（秒，0 = 不计时；旧版本没有 = 默认 10 秒）
+    var sideSwitchSeconds: Int? = nil
 
     var sortedDays: [WatchPlanDay] { days.sorted { $0.weekdayIndex < $1.weekdayIndex } }
 }
@@ -264,8 +274,10 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var scheme: TrainingScheme? = nil
     var durationUnit: DurationUnit? = nil
     var distanceUnit: DistanceUnit? = nil
-    /// 单侧动作（左右分开记录）；旧版本没有 = 按计划 / 已有的组判断
+    /// 单侧动作（左右分开记录）；旧版本没有 = 按计划 / 已有的组判断。新版本同时写 sideMode
     var unilateral: Bool? = nil
+    /// 左右记录方式（旧版本没有 = 按 unilateral）
+    var sideMode: SideMode? = nil
     /// 变体（旧版本没有 = 标准）
     var variant: String? = nil
     /// 可选的变体（手表上换变体用；旧版本没有 = 不能换）
@@ -279,9 +291,9 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     /// 实际使用的重量单位
     var unit: WeightUnit { weightUnit ?? WeightUnit.training }
     /// 简短描述某一组
-    func summary(_ s: WatchSetDTO) -> String { s.summary(recordType, unit: unit) }
-    /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
-    var volume: Double { sets.reduce(0) { $0 + $1.volume * ((unilateral ?? false) && !$1.isUnilateral ? 2 : 1) } }
+    func summary(_ s: WatchSetDTO) -> String { s.summary(recordType, unit: unit, mode: sideMode(plan: nil)) }
+    /// 容量：按记录方式（双手各一个 = 每手 × 2；交替 / 逐边两侧相加，只记了一行的组 × 2）
+    var volume: Double { let m = sideMode(plan: nil); return sets.reduce(0) { $0 + $1.volume(m) } }
 }
 
 /// 手表 → iPhone：一次结束的训练
@@ -384,6 +396,8 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     var restEnd: Date?
     var restTotal: Double
     var isPaused: Bool
+    /// 这段倒计时是逐边动作的「换边」，不是组间休息（旧版本没有 = 否）
+    var restIsSideSwitch: Bool? = nil
     /// 户外运动时的实时数据（力量训练时为 nil）
     var outdoor: OutdoorLive? = nil
     /// 在哪台设备上开始的（旧数据没有 = 手表）
@@ -456,7 +470,8 @@ enum WatchLiveCommand: Codable, Sendable, Equatable {
     case setRest(exercise: Int, seconds: Int)
     /// 整份训练（手表镜像 iPhone 训练时，任何修改都发送完整状态）
     case syncTraining(exercises: [WatchFinishedExercise], current: Int, currentSet: Int)
-    case startRest(seconds: Int)
+    /// sideSwitch：逐边动作的「换边」倒计时（旧版本没有 = 组间休息）
+    case startRest(seconds: Int, sideSwitch: Bool? = nil)
 }
 
 /// 进行中训练的结构调整（手表、iPhone 共用，便于测试）
@@ -485,7 +500,7 @@ enum TrainingEdits {
         while newSets.count < remaining { var s = newSets.last ?? WatchSetDTO(); s.id = UUID(); s.done = false; newSets.append(s) }
         let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets,
                                         durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit, unilateral: pe.unilateral,
-                                        variant: pe.variant, variantOptions: pe.variantOptions, weightUnit: pe.weightUnit)
+                                        sideMode: pe.sideMode, variant: pe.variant, variantOptions: pe.variantOptions, weightUnit: pe.weightUnit)
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)

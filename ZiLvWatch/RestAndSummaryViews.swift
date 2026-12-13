@@ -23,7 +23,8 @@ struct RestTimerView: View {
                                 .rotationEffect(.degrees(-90))
                                 .animation(.linear(duration: 1), value: left)
                             VStack(spacing: 0) {
-                                Text("组间休息").font(.system(size: 12)).foregroundStyle(.secondary)
+                                Text(store.restIsSideSwitch ? SideSwitch.title : "组间休息").font(.system(size: 12))
+                                    .foregroundStyle(store.restIsSideSwitch ? Color.orange : .secondary)
                                 Text(watchClock(left.rounded(.up)))
                                     .font(.system(size: 38, weight: .semibold, design: .rounded))
                                     .monospacedDigit()
@@ -65,6 +66,7 @@ struct RestTimerView: View {
         guard let t = store.training, t.exercises.indices.contains(t.current),
               t.exercises[t.current].sets.indices.contains(t.currentSet) else { return nil }
         let e = t.exercises[t.current]
+        if store.restIsSideSwitch { return "接着做右侧：\(e.displayName)" }
         return "下一组：\(e.displayName) " + e.summary(e.sets[t.currentSet])
     }
 }

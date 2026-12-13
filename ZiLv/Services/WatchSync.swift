@@ -39,7 +39,8 @@ enum WatchPayloadMapper {
             scheme: pe.scheme == .straight ? nil : pe.scheme,
             healthActivityRaw: ex.healthType.rawValue,
             prescription: pe.prescription,
-            unilateral: (pe.unilateralRaw ?? ex.isUnilateral(variant: pe.effectiveVariant)) ? true : nil,
+            unilateral: pe.sideMode.legacyUnilateral,
+            sideMode: pe.sideMode,
             variant: pe.effectiveVariant,
             variantOptions: ex.variants.isEmpty ? nil : ex.variants)
         w.plannedWeight = pe.plannedWeightKg
@@ -111,7 +112,7 @@ enum WatchPayloadMapper {
                                 weightUnit: WeightUnit.training, bodyWeightUnit: WeightUnit.body,
                                 deload: deload ? true : nil,
                                 cycle: plan.isRolling ? true : nil, today: today, todayLabel: todayLabel,
-                                quick: quick.isEmpty ? nil : quick)
+                                quick: quick.isEmpty ? nil : quick, sideSwitchSeconds: SideSwitchPrefs.seconds)
     }
 
     /// 手表「随时练」可选的动作：最近练过的力量动作在前，再补计划里的，最多 16 个。
@@ -146,14 +147,14 @@ enum WatchPayloadMapper {
         WatchSetDTO(id: s.id, kind: WatchSetKind(rawValue: s.kind.rawValue) ?? .working, weight: s.weight,
                     reps: s.reps, seconds: s.seconds, distanceKm: s.distanceKm, done: s.done, rir: s.rir,
                     rightWeight: s.rightWeight, rightReps: s.rightReps, rightSeconds: s.rightSeconds,
-                    weightEntry: s.weightEntry, rightWeightEntry: s.rightWeightEntry)
+                    weightEntry: s.weightEntry, rightWeightEntry: s.rightWeightEntry, leftDone: s.leftDone)
     }
 
     static func workoutSet(_ d: WatchSetDTO) -> WorkoutSet {
         WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight,
                    reps: d.reps, seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir,
                    rightWeight: d.rightWeight, rightReps: d.rightReps, rightSeconds: d.rightSeconds,
-                   weightEntry: d.weightEntry, rightWeightEntry: d.rightWeightEntry)
+                   weightEntry: d.weightEntry, rightWeightEntry: d.rightWeightEntry, leftDone: d.leftDone)
     }
 
     /// 手表结束的训练 → 本地 WorkoutSession（已结束，uid 与手表一致以便去重）
@@ -163,8 +164,10 @@ enum WatchPayloadMapper {
             var se = SessionExercise(exercise: ex, sets: fe.sets.map(workoutSet))
             se.restSeconds = fe.restSeconds
             se.variant = fe.variant ?? ExerciseLibrary.impliedVariant(fe.name)
-            // 旧版手表没有单侧信息：按组里实际记录的左右数据判断，不按动作库默认（避免旧数据被当成单侧）
-            se.unilateralRaw = fe.unilateral ?? fe.sets.contains(where: \.isUnilateral)
+            // 旧版手表没有方式信息：按单侧开关 / 组里实际记录的左右数据判断，不按动作库默认（避免旧数据被当成单侧）
+            let m = fe.sideMode(plan: nil)
+            se.sideModeRaw = m.rawValue
+            se.unilateralRaw = m.legacyUnilateral
             // 旧版手表发来的动作库旧写法
             _ = ExerciseRenames.apply(&se)
             return se

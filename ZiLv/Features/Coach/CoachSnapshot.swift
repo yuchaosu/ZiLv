@@ -31,6 +31,8 @@ struct CoachSnapshot: Codable, Equatable {
         var trend: [Double]
         /// 距离最近一次估算 1RM 提高过去了几周
         var weeksSinceProgress: Int
+        /// 左右记录方式（最近一次；双侧为 nil）。双手各一个 / 交替的重量和估算 1RM 按每手，交替 / 逐边按每侧
+        var sideMode: String? = nil
     }
 
     struct Cardio: Codable, Equatable {
@@ -335,11 +337,13 @@ enum CoachAggregator {
                     trend[b] = max(trend[b] ?? 0, rm)
                 }
                 let weeksSince = lastProgress.map { (cal.dateComponents([.day], from: $0, to: now).day ?? 0) / 7 } ?? 0
+                let mode = sessions.sorted { $0.date > $1.date }.lazy.flatMap(\.exercises).first { eligible($0) && $0.baseName == name }?.sideMode
                 return CoachSnapshot.Lift(exercise: name, sessions: points.count,
                                           firstE1RM: round05(points.first!.1), lastE1RM: round05(points.last!.1),
                                           bestE1RM: round05(points.map(\.1).max()!),
                                           trend: trend.keys.sorted().map { round05(trend[$0]!) },
-                                          weeksSinceProgress: weeksSince)
+                                          weeksSinceProgress: weeksSince,
+                                          sideMode: mode.flatMap { $0 == .bilateral ? nil : $0.shortTitle + ($0.perHand ? "（重量按每手）" : "（按每侧）") })
             }
     }
 

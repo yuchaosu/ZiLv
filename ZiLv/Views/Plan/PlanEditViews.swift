@@ -306,16 +306,16 @@ struct PlanExerciseEditView: View {
                         TextField("8-12", text: $exercise.reps).multilineTextAlignment(.trailing)
                     }
                     if exercise.usesWeight {
-                        PlanWeightRow(weightKg: $exercise.weightKg, entry: $exercise.weightEntry, name: exercise.name)
+                        PlanWeightRow(weightKg: $exercise.weightKg, entry: $exercise.weightEntry, name: exercise.name,
+                                      perHand: exercise.sideMode.perHand)
                     }
                     Stepper("组间休息 \(exercise.restSeconds) 秒", value: Binding(
                         get: { exercise.restSeconds },
                         set: { exercise.restSeconds = $0; exercise.recomputeStrengthMinutes() }), in: 15...300, step: 15)
-                    Toggle("单侧模式（左右分开记录）", isOn: Binding(
-                        get: { exercise.isUnilateral },
-                        set: { exercise.unilateralRaw = $0 }))
+                    SideModePicker(title: "左右记录", mode: Binding(get: { exercise.sideMode }, set: { exercise.changeSideMode($0) }),
+                                   recordType: ExerciseLibrary.named(exercise.name)?.recordType ?? .weightReps)
                 } footer: {
-                    Text("每组可写次数（8-12）或时间（30-60 秒）。重量可不填，开始训练时按上次的。单侧模式下每组分别记录左、右两侧，组数按「一对」计。")
+                    Text("每组可写次数（8-12）或时间（30-60 秒）。重量可不填，开始训练时按上次的。" + Self.sideModeFooter(exercise.sideMode))
                 }
             } else {
                 Section {
@@ -336,6 +336,16 @@ struct PlanExerciseEditView: View {
         .keyboardDoneButton()
     }
 
+    /// 左右记录方式的说明（计划、动作组共用）
+    static func sideModeFooter(_ m: SideMode) -> String {
+        switch m {
+        case .bilateral: return ""
+        case .dual: return "双手各一个：重量填每手的，容量按两手算。"
+        case .alternating: return "交替：每组记每边次数，次数写每边的；组数按「一对」计。"
+        case .sideBySide: return "逐边：先做完左侧再做右侧，每组分别记录左、右，次数写每边的；组数按「一对」计。"
+        }
+    }
+
     @Query private var customs: [CustomExercise]
     /// 可选的变体：自建动作用自己的，内置用动作库的
     private var variantOptions: [String] {
@@ -352,6 +362,8 @@ struct PlanWeightRow: View {
     @Binding var weightKg: Double?
     @Binding var entry: WeightAmount?
     let name: String
+    /// 双手各一个 / 交替：重量按每手
+    var perHand: Bool = false
 
     /// 当前显示单位；切换时记成这个动作的单位（和训练中切 kg / lb 是同一个设置）
     @State private var unit: WeightUnit = .kg
@@ -368,7 +380,7 @@ struct PlanWeightRow: View {
         .pickerStyle(.segmented)
         .onAppear { if !loaded { unit = WeightUnit.forExercise(name); loaded = true } }
         Stepper {
-            LabeledContent("重量（\(unit.symbol)）") {
+            LabeledContent((perHand ? "每手重量" : "重量") + "（\(unit.symbol)）") {
                 TextField("可不填", value: Binding<Double?>(
                     get: { Self.display(weightKg, unit, entry: entry) },
                     set: { set(Self.amount(fromDisplay: $0, unit)) }), format: .number)

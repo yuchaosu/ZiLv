@@ -20,8 +20,16 @@ final class CustomExercise {
     var variantsRaw: [String] = []
     /// 别名（同一动作的其他叫法，用于搜索）
     var aliasesRaw: [String] = []
-    /// 默认是否左右分开记录（nil = 按名字判断）
+    /// 旧版：默认是否左右分开记录（nil = 按名字判断）。新数据写 sideModeRaw；true 迁移为「逐边」
     var unilateralDefault: Bool? = nil
+    /// 默认的左右记录方式（SideMode 原始值；nil = 按名字 / 器械判断）。新增可选列，旧数据轻量迁移
+    var sideModeRaw: String? = nil
+
+    /// 手动指定的默认方式：新字段优先；旧版「左右分开」开 = 逐边
+    var sideModeDefault: SideMode? {
+        get { sideModeRaw.flatMap(SideMode.init(rawValue:)) ?? (unilateralDefault == true ? .sideBySide : nil) }
+        set { sideModeRaw = newValue?.rawValue; unilateralDefault = newValue.map(\.recordsSides) }
+    }
 
     init(name: String, category: ExerciseCategory, met: Double, muscles: [Muscle],
          steps: String = "", cautions: String = "", usesDistance: Bool = false) {

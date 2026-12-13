@@ -53,6 +53,8 @@ final class WatchStore {
     var summary: WatchFinishedSession?
     private(set) var restEnd: Date?
     private(set) var restTotal: Double = 90
+    /// 这段倒计时是逐边动作的「换边」（不是组间休息）
+    private(set) var restIsSideSwitch = false
     private(set) var isFinishing = false
     /// 还没确认送达 iPhone 的训练数（由 PhoneConnector 维护）
     var pendingSyncCount = 0
@@ -214,7 +216,7 @@ final class WatchStore {
         let ex = WatchFinishedExercise(name: pe.name, recordType: pe.recordType,
                                        restSeconds: pe.restSeconds > 0 ? pe.restSeconds : 60, sets: sets,
                                        durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit,
-                                       unilateral: pe.unilateral, variant: pe.variant, variantOptions: pe.variantOptions,
+                                       unilateral: pe.unilateral, sideMode: pe.sideMode, variant: pe.variant, variantOptions: pe.variantOptions,
                                        weightUnit: pe.weightUnit)
         var t = InProgressTraining(title: QuickTraining.title([pe.displayName]), weekdayIndex: nil,
                                    activityTypeRaw: WatchPlanDay(weekdayIndex: 0, title: "", focus: "", isRest: false, exercises: [pe]).activityTypeRaw,
@@ -236,6 +238,7 @@ final class WatchStore {
             WatchFinishedExercise(name: $0.name, recordType: $0.recordType, restSeconds: $0.restSeconds,
                                   sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
                                   durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit,
+                                  unilateral: $0.resolvedSideMode.legacyUnilateral, sideMode: $0.resolvedSideMode,
                                   variant: $0.variant, variantOptions: $0.variantOptions, weightUnit: $0.weightUnit)
         }
         var list = exercises
@@ -417,6 +420,39 @@ final class WatchStore {
         completeCurrentSet(haptic: .success)
     }
 
+    /// 逐边：当前组的左侧做完 → 换边倒计时（iPhone 设置的时间，0 = 不计时），右侧做完才算完成本组
+    func completeLeftSide() {
+        guard let t = training, t.exercises.indices.contains(t.current),
+              t.exercises[t.current].sets.indices.contains(t.currentSet) else { return }
+        let e = t.current, i = t.currentSet
+        update { t in
+            // 没填的组沿用上次同一组的成绩（与完成整组一致）
+            let s = t.exercises[e].sets[i]
+            if s.weight == 0 && s.reps == 0 && s.seconds == 0, let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
+                let p = prev[min(i, prev.count - 1)]
+                t.exercises[e].sets[i].copyWeight(from: p)
+                t.exercises[e].sets[i].reps = p.reps
+                t.exercises[e].sets[i].seconds = p.seconds
+            }
+            t.exercises[e].sets[i].leftDone = true
+        }
+        WKInterfaceDevice.current().play(.click)
+        let sec = sideSwitchSeconds
+        if sec > 0 { startRest(sec, sideSwitch: true) } else { skipRest() }
+    }
+
+    /// 撤销左侧完成
+    func undoLeftSide() {
+        guard let t = training, t.exercises.indices.contains(t.current),
+              t.exercises[t.current].sets.indices.contains(t.currentSet) else { return }
+        let e = t.current, i = t.currentSet
+        update { $0.exercises[e].sets[i].leftDone = nil }
+        if restIsSideSwitch { skipRest() }
+    }
+
+    /// 换边时间（iPhone 设置 → 训练；旧版 iPhone 没有 = 默认）
+    var sideSwitchSeconds: Int { plan?.sideSwitchSeconds ?? SideSwitch.defaultSeconds }
+
     /// 把当前组标记为完成：补全数据、跳到下一组、开始组间休息
     private func completeCurrentSet(haptic: WKHapticType?) {
         guard let t = training, t.exercises.indices.contains(t.current),
@@ -460,7 +496,7 @@ final class WatchStore {
         if let haptic { WKInterfaceDevice.current().play(haptic) }
         checkRecord(exercise: e, set: i)
         if training?.allDone == true { rest = 0 }
-        if rest > 0 { startRest(rest) }
+        if rest > 0 { startRest(rest) } else if restIsSideSwitch { skipRest() }
     }
 
     /// 调整训练顺序
@@ -732,11 +768,15 @@ final class WatchStore {
 
     // MARK: 组间休息
 
-    func startRest(_ seconds: Int) {
+    func startRest(_ seconds: Int, sideSwitch: Bool = false) {
         restTotal = Double(seconds)
+        restIsSideSwitch = sideSwitch
         restEnd = .now.addingTimeInterval(Double(seconds))
         scheduleRestEnd()
-        if mirroringPhone { if !applyingRemote { PhoneConnector.shared.sendPhoneCommand(.startRest(seconds: seconds)) }; return }
+        if mirroringPhone {
+            if !applyingRemote { PhoneConnector.shared.sendPhoneCommand(.startRest(seconds: seconds, sideSwitch: sideSwitch ? true : nil)) }
+            return
+        }
         publishLive()
     }
 
@@ -753,6 +793,7 @@ final class WatchStore {
         restTask?.cancel()
         let had = restEnd != nil
         restEnd = nil
+        restIsSideSwitch = false
         if mirroringPhone { if !applyingRemote && had { PhoneConnector.shared.sendPhoneCommand(.skipRest) }; return }
         publishLive()
     }
@@ -766,6 +807,7 @@ final class WatchStore {
             guard !Task.isCancelled, let self, self.restEnd == end else { return }
             WKInterfaceDevice.current().play(.notification)
             self.restEnd = nil
+            self.restIsSideSwitch = false
         }
     }
 
@@ -779,7 +821,8 @@ final class WatchStore {
                               elapsed: workout.elapsed(at: now) ?? now.timeIntervalSince(t.startedAt), sentAt: now,
                               heartRate: workout.heartRate, activeEnergy: workout.activeEnergy,
                               exercises: t.exercises, current: t.current, currentSet: t.currentSet,
-                              restEnd: restEnd, restTotal: restTotal, isPaused: workout.isPaused)
+                              restEnd: restEnd, restTotal: restTotal, isPaused: workout.isPaused,
+                              restIsSideSwitch: restIsSideSwitch && restEnd != nil ? true : nil)
     }
 
     func publishLive() {
@@ -861,6 +904,7 @@ final class WatchStore {
                 t.exercises.append(WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds,
                                                          sets: pe.initialSets(previous: prev),
                                                          durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit,
+                                                         unilateral: pe.resolvedSideMode.legacyUnilateral, sideMode: pe.resolvedSideMode,
                                                          weightUnit: pe.weightUnit))
                 if t.plan.count == t.exercises.count - 1 { t.plan.append(pe) }
                 t.previousSets[pe.name] = prev
@@ -920,6 +964,7 @@ final class WatchStore {
         mirroringPhone = true
         autoSet.stop()
         phoneHeartRate = s.heartRate
+        restIsSideSwitch = s.restEnd != nil && s.restIsSideSwitch == true
         if restEnd != s.restEnd {
             restEnd = s.restEnd
             if s.restEnd != nil { restTotal = max(s.restTotal, 1); scheduleRestEnd() } else { restTask?.cancel() }

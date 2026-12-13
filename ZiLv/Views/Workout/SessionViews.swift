@@ -23,6 +23,8 @@ struct SessionView: View {
     @State private var detailFor: Exercise?
     @State private var restEnd: Date?
     @State private var restTotal: Double = 90
+    /// 这段倒计时是逐边动作的「换边」（不是组间休息）
+    @State private var restIsSwitch = false
     @State private var summary: FinishSummary?
     @State private var confirmDiscard = false
     @State private var loaded = false
@@ -46,6 +48,7 @@ struct SessionView: View {
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
                                      tour: isDemo && ex.id == exercises.first?.id,
                                      onSetDone: { setDone(ex.id) },
+                                     onSideDone: { sideDone(ex.id) },
                                      onDetail: { detailFor = ExerciseLibrary.named(ex.name)?.withVariant(ex.effectiveVariant) },
                                      onDelete: { exercises.removeAll { $0.id == ex.id } },
                                      onMove: { delta in
@@ -88,7 +91,8 @@ struct SessionView: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay(alignment: .bottom) {
                 if let restEnd {
-                    RestTimerBar(end: $restEnd, total: $restTotal, endDate: restEnd).tourAnchor(isDemo ? "session.rest" : nil)
+                    RestTimerBar(end: $restEnd, total: $restTotal, endDate: restEnd, title: restIsSwitch ? "换边 · 接着做右侧" : "组间休息")
+                        .tourAnchor(isDemo ? "session.rest" : nil)
                 }
             }
             .overlay(alignment: .top) {
@@ -180,6 +184,7 @@ struct SessionView: View {
                 PhoneSessionBridge.shared.handler = nil
                 PhoneSessionBridge.shared.restEnd = restEnd
                 PhoneSessionBridge.shared.restTotal = restTotal
+                PhoneSessionBridge.shared.restIsSideSwitch = restIsSwitch
             }
             .onChange(of: exercises) { old, new in
                 // 随时练：标题还是自动的就跟着动作变（「随时练 · 平板支撑 + 俯卧撑」）
@@ -188,8 +193,9 @@ struct SessionView: View {
                 publishToWatch()
             }
             .onChange(of: restEnd) { _, end in
+                if end == nil { restIsSwitch = false }
                 guard !isDemo else { return }
-                RestNotifier.schedule(at: end); publishToWatch(force: true)
+                RestNotifier.schedule(at: end, sideSwitch: restIsSwitch); publishToWatch(force: true)
             }
             .task(id: session.isActive) {
                 // 训练进行中每 5 秒刷新一次手表（用时、心率）
@@ -203,10 +209,14 @@ struct SessionView: View {
         .tourScreen("session")
         // 使用指南：在示例训练上演示（只改内存里的示例，不保存）
         .onTourRequest("session.demo.variant") { demo { ex in
-            let options = ExerciseLibrary.builtinVariants(of: ex.baseName).filter { !UnilateralNames.matches($0) }
+            // 示例换一个不改左右记录方式的变体
+            let options = ExerciseLibrary.builtinVariants(of: ex.baseName).filter { !UnilateralNames.matches($0) && !$0.contains("交替") }
             ex.setVariant(options.first { $0 != ex.effectiveVariant })
         } }
-        .onTourRequest("session.demo.unilateral") { demo { $0.isUnilateral.toggle() } }
+        .onTourRequest("session.demo.unilateral") { demo { ex in
+            // 示例训练只在内存里改，不记住到动作
+            ex.sideMode = ex.sideMode == .sideBySide ? (ExerciseLibrary.named(ex.name)?.defaultSideMode(variant: ex.effectiveVariant) ?? .bilateral) : .sideBySide
+        } }
         .onTourRequest("session.demo.addSet") { demo { ex in
             var s = ex.sets.last ?? WorkoutSet()
             s.id = UUID(); s.done = false
@@ -215,6 +225,7 @@ struct SessionView: View {
         .onTourRequest("session.demo.setDone") {
             guard isDemo, let ex = exercises.first, let i = ex.sets.firstIndex(where: { !$0.done }) else { return }
             exercises[0].sets[i].done = true
+            exercises[0].sets[i].leftDone = nil
             if exercises[0].isUnilateral { exercises[0].sets[i].fillRightSide() }
             setDone(ex.id)
         }
@@ -387,6 +398,13 @@ struct SessionView: View {
         startRest(exercises[i].restSeconds)
     }
 
+    /// 逐边：左侧做完 → 换边倒计时（设置 → 训练；0 = 不计时），两侧都做完才组间休息
+    private func sideDone(_ id: UUID) {
+        guard exercises.contains(where: { $0.id == id }) else { return }
+        let s = SideSwitchPrefs.seconds
+        if s > 0 { startRest(s, sideSwitch: true) } else { restEnd = nil }
+    }
+
     /// 改训练方式：没做的组按新方式重新生成（重量按历史预测，之后可以改）
     private func applyScheme(_ id: UUID, _ scheme: TrainingScheme) {
         guard let i = exercises.firstIndex(where: { $0.id == id }), let ex = ExerciseLibrary.named(exercises[i].name) else { return }
@@ -423,11 +441,14 @@ struct SessionView: View {
                 case .distanceTime:
                     if s.distanceKm == 0 { exercises[e].sets[i].distanceKm = p.distanceKm }
                 }
-                // 单侧动作：右侧也按上次
-                if exercises[e].isUnilateral, p.isUnilateral, !s.isUnilateral {
-                    exercises[e].sets[i].copyRightWeight(from: p)
-                    exercises[e].sets[i].rightReps = p.rightReps
-                    exercises[e].sets[i].rightSeconds = p.rightSeconds
+                // 分左右的动作：右侧也按上次（重量连同输入原值）；双手各一个只带右手重量
+                let mode = exercises[e].sideMode
+                if mode != .bilateral, p.hasSides, !s.hasSides {
+                    if exercises[e].recordType == .weightReps { exercises[e].sets[i].copyRightWeight(from: p) }
+                    if mode.recordsSides {
+                        exercises[e].sets[i].rightReps = p.rightReps
+                        exercises[e].sets[i].rightSeconds = p.rightSeconds
+                    }
                 }
             }
         }
@@ -435,8 +456,10 @@ struct SessionView: View {
 
     private func publishToWatch(force: Bool = false) {
         guard session.isActive, !isDemo else { return }
+        PhoneSessionBridge.shared.restIsSideSwitch = restIsSwitch && restEnd != nil
         LiveActivityManager.update(id: session.uid, title: session.displayTitle,
-                                   state: LiveActivityManager.strengthState(exercises, startedAt: session.startedAt, restEnd: restEnd))
+                                   state: LiveActivityManager.strengthState(exercises, startedAt: session.startedAt, restEnd: restEnd,
+                                                                            sideSwitch: restIsSwitch))
         let recording = live.isRecording(session.uid) && !watch.isWatchMeasuring(session.uid)
         PhoneSessionBridge.shared.publish(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
                                           heartRate: recording ? (live.heartRate ?? 0) : 0,
@@ -446,9 +469,10 @@ struct SessionView: View {
     /// 执行手表发来的操作
     private func applyRemote(_ c: WatchLiveCommand) {
         if case .finish = c { finish(); return }
-        var end = restEnd, total = restTotal
-        PhoneSessionBridge.apply(c, to: &exercises, restEnd: &end, restTotal: &total)
+        var end = restEnd, total = restTotal, sw = restIsSwitch
+        PhoneSessionBridge.apply(c, to: &exercises, restEnd: &end, restTotal: &total, sideSwitch: &sw)
         restTotal = total
+        restIsSwitch = sw
         restEnd = end
         publishToWatch(force: true)
     }
@@ -477,8 +501,9 @@ struct SessionView: View {
         }
     }
 
-    private func startRest(_ seconds: Int) {
+    private func startRest(_ seconds: Int, sideSwitch: Bool = false) {
         guard session.isActive, seconds > 0 else { return }
+        restIsSwitch = sideSwitch
         // 示例训练：只显示倒计时，不请求通知权限
         if isDemo { restTotal = Double(seconds); restEnd = .now.addingTimeInterval(Double(seconds)); return }
         restTotal = Double(seconds)
@@ -555,6 +580,8 @@ struct ExerciseCard: View {
     /// 使用指南指向这张卡片上的控件（示例训练的第一个动作）
     var tour = false
     var onSetDone: () -> Void
+    /// 逐边：左侧做完（开始换边倒计时）
+    var onSideDone: () -> Void = {}
     var onDetail: () -> Void
     var onDelete: () -> Void
     /// 调整顺序（-1 上移，+1 下移）
@@ -576,6 +603,11 @@ struct ExerciseCard: View {
     @State private var bulkReps = 0
     @State private var analyzing = false
     @State private var viewing: BarPathSession?
+    /// 双手各一个：展开左右手不同重量
+    @State private var splitHands = false
+    private var showsHandSplit: Bool {
+        exercise.sideMode == .dual && exercise.recordType == .weightReps && (splitHands || exercise.sets.contains { $0.rightWeight != nil })
+    }
 
     /// 杠铃 / 史密斯 / 哑铃 / 壶铃类动作可以分析轨迹
     private var supportsBarPath: Bool {
@@ -642,8 +674,27 @@ struct ExerciseCard: View {
                         }
                     }
                     if exercise.recordType != .distanceTime {
-                        Toggle(isOn: Binding(get: { exercise.isUnilateral }, set: { exercise.isUnilateral = $0 })) {
-                            Label("单侧模式（左右分开记录）", systemImage: "figure.walk")
+                        // 左右记录方式：改了按动作记住（示例训练不记）
+                        Picker(selection: Binding(get: { exercise.sideMode }, set: { m in
+                            if tour || TutorialCenter.isActive { exercise.sideMode = m } else { exercise.changeSideMode(m) }
+                            if m != .dual { splitHands = false }
+                        })) {
+                            ForEach(SideMode.options(for: exercise.recordType)) { m in
+                                Label(m.title, systemImage: m.symbol).tag(m)
+                            }
+                        } label: {
+                            Label("左右记录：\(exercise.sideMode.shortTitle)", systemImage: exercise.sideMode.symbol)
+                        }
+                        .pickerStyle(.menu)
+                        if exercise.sideMode == .dual && exercise.recordType == .weightReps {
+                            Button {
+                                if showsHandSplit {
+                                    splitHands = false
+                                    for i in exercise.sets.indices { exercise.sets[i].rightWeight = nil; exercise.sets[i].rightWeightEntry = nil }
+                                } else { splitHands = true }
+                            } label: {
+                                Label(showsHandSplit ? "左右手同重量" : "左右手不同重量", systemImage: "hand.raised")
+                            }
                         }
                     }
                     if supportsBarPath {
@@ -663,15 +714,16 @@ struct ExerciseCard: View {
 
             if !variantOptions.isEmpty { variantMenu.tourAnchor(tour ? "session.variant" : nil) }
             if !adviceDismissed, advice != nil || !coach.isEmpty { adviceBox(advice) }
-            if exercise.isUnilateral {
+            if exercise.sideMode != .bilateral && exercise.recordType != .distanceTime {
                 HStack(spacing: 6) {
-                    Label("单侧：每组分别记录左、右", systemImage: "arrow.left.arrow.right")
+                    Label(Self.modeHint(exercise.sideMode, split: showsHandSplit), systemImage: exercise.sideMode.symbol)
                     Spacer()
                     if let b = exercise.sideBalance {
                         Text(b.text).foregroundStyle(b.weaker == nil ? Color.secondary : Color.orange)
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("session.sideMode")
             }
 
             HStack {
@@ -686,8 +738,13 @@ struct ExerciseCard: View {
                     durationMenu.frame(width: 64)
                     Color.clear.frame(width: 30)
                 case .weightReps:
-                    weightUnitMenu.frame(width: 64).tourAnchor(tour ? "session.unit" : nil)
-                    Text("次").frame(width: 64)
+                    VStack(spacing: 0) {
+                        weightUnitMenu
+                        // 双手各一个 / 交替：重量是每手的
+                        if exercise.sideMode.perHand && !showsHandSplit { Text("每手").font(.caption2) }
+                    }
+                    .frame(width: 64).tourAnchor(tour ? "session.unit" : nil)
+                    Text(exercise.sideMode.perSide ? "每边次" : "次").frame(width: 64)
                     Color.clear.frame(width: 30)
                 default:
                     ForEach(columns, id: \.self) { Text($0).frame(width: 64) }
@@ -700,10 +757,10 @@ struct ExerciseCard: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { i, _ in
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
                        durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
-                       weightUnit: exercise.weightUnit, exerciseName: exercise.name, unilateral: exercise.isUnilateral,
+                       weightUnit: exercise.weightUnit, exerciseName: exercise.name, mode: exercise.sideMode, splitHands: showsHandSplit,
                        previous: SessionStore.previousSet(exercise.name, variant: exercise.effectiveVariant, index: i,
                                                                  sessions: sessions, excluding: sessionUID),
-                       onDone: onSetDone, doneAnchor: tour && i == 0 ? "session.setDone" : nil)
+                       onDone: onSetDone, onSideDone: onSideDone, doneAnchor: tour && i == 0 ? "session.setDone" : nil)
                     .tourAnchor(tour && i == 0 ? "session.firstSet" : nil)
                     .contextMenu {
                         Button(role: .destructive) { exercise.sets.remove(at: i) } label: { Label("删除这组", systemImage: "trash") }
@@ -783,6 +840,16 @@ struct ExerciseCard: View {
                 BarPathSessionDetailView(session: p)
                     .toolbar { Button("关闭") { viewing = nil } }
             }
+        }
+    }
+
+    /// 卡片上的一行说明
+    static func modeHint(_ m: SideMode, split: Bool) -> String {
+        switch m {
+        case .bilateral: return ""
+        case .dual: return split ? "双手各一个：左右手分别填重量" : "双手各一个：重量填每手的，容量 × 2"
+        case .alternating: return "交替：一组里左右交替，记每边次数"
+        case .sideBySide: return "逐边：先做左侧，勾选后换边，再做右侧"
         }
     }
 
@@ -912,15 +979,22 @@ struct SetRow: View {
     var distanceUnit: DistanceUnit = .km
     var weightUnit: WeightUnit
     var exerciseName: String = ""
-    /// 单侧模式：左右各一行，一个勾选框管一对
-    var unilateral: Bool = false
+    /// 左右记录方式：交替左右各一行、一个勾选框管一对；逐边左右各一行、各有勾选框；双手各一个展开时左右手各一行重量
+    var mode: SideMode = .bilateral
+    /// 双手各一个：展开了左右手不同重量
+    var splitHands = false
     let previous: WorkoutSet?
     var onDone: () -> Void
+    /// 逐边：左侧做完
+    var onSideDone: () -> Void = {}
     /// 使用指南指向勾选框
     var doneAnchor: TourAnchor? = nil
     @State private var showTimer = false
 
-    private var sided: Bool { unilateral && recordType != .distanceTime }
+    /// 左右各一行（交替、逐边，或双手各一个展开了左右手重量）
+    private var sided: Bool { recordType != .distanceTime && (mode.recordsSides || (mode == .dual && splitHands && recordType == .weightReps)) }
+    /// 逐边：左右各有勾选框
+    private var bySide: Bool { mode == .sideBySide && recordType != .distanceTime }
 
     var body: some View {
         HStack {
@@ -943,29 +1017,18 @@ struct SetRow: View {
                 fields
             }
 
-            if recordType == .weightReps || recordType == .reps {
-                // 没完成的组也留出「余力」的位置，完成前后输入框不左右跳（单侧组尤其明显）
-                if !set.done {
-                    Color.clear.frame(width: 30)
-                } else {
-                Menu {
-                    Picker("余力", selection: $set.rir) {
-                        Text("不记").tag(Int?.none)
-                        ForEach(0..<5) { n in Text(n == 4 ? "还能 4 次以上" : "还能 \(n) 次").tag(Int?.some(n)) }
-                    }
-                } label: {
-                    Text(set.rir.map { "余\($0 == 4 ? "4+" : "\($0)")" } ?? "余?").font(.caption2.monospacedDigit())
-                        .foregroundStyle(set.rir == nil ? Color.secondary : Color.brand)
-                        .frame(width: 30)
-                }
-                .accessibilityLabel("余力：这组做完还能做几次")
-                }
+            if (recordType == .weightReps || recordType == .reps) && !bySide {
+                rirColumn
             }
+            if bySide {
+                // 逐边：勾选框在每一侧的行里
+                EmptyView()
+            } else {
             Button {
                 if !set.done, let previous, isEmpty { fill(from: previous) }
                 set.done.toggle()
-                // 单侧：左右都做完才勾选（一个勾选框管一对），右侧没单独改过就与左侧相同
-                if set.done && sided { set.fillRightSide() }
+                // 交替：左右都做完才勾选（一个勾选框管一对），右侧没单独改过就与左侧相同
+                if set.done && mode.recordsSides && recordType != .distanceTime { set.fillRightSide() }
                 if set.done {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     onDone()
@@ -978,6 +1041,7 @@ struct SetRow: View {
             .buttonStyle(.borderless)
             .frame(width: 34)
             .tourAnchor(doneAnchor)
+            }
         }
         .padding(.vertical, 2)
         .background(set.done ? Color.brand.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -1003,6 +1067,60 @@ struct SetRow: View {
         }
     }
 
+    /// 余力（完成后才可选）；没完成的组也留出位置，完成前后输入框不左右跳（单侧组尤其明显）
+    @ViewBuilder
+    private var rirColumn: some View {
+        if !set.done {
+            Color.clear.frame(width: 30)
+        } else {
+            Menu {
+                Picker("余力", selection: $set.rir) {
+                    Text("不记").tag(Int?.none)
+                    ForEach(0..<5) { n in Text(n == 4 ? "还能 4 次以上" : "还能 \(n) 次").tag(Int?.some(n)) }
+                }
+            } label: {
+                Text(set.rir.map { "余\($0 == 4 ? "4+" : "\($0)")" } ?? "余?").font(.caption2.monospacedDigit())
+                    .foregroundStyle(set.rir == nil ? Color.secondary : Color.brand)
+                    .frame(width: 30)
+            }
+            .accessibilityLabel("余力：这组做完还能做几次")
+        }
+    }
+
+    /// 逐边：这一侧的勾选框。左侧勾选 = 左侧做完（开始换边）；右侧勾选 = 整组完成（开始组间休息）
+    private func sideCheck(_ side: BodySide) -> some View {
+        let on = side == .left ? (set.done || set.leftDone == true) : set.done
+        return Button {
+            if side == .left {
+                if set.done { return }   // 整组已完成：先取消右侧
+                if set.leftDone == true { set.leftDone = nil; return }
+                if let previous, isEmpty { fill(from: previous) }
+                set.leftDone = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onSideDone()
+            } else {
+                if !set.done, let previous, isEmpty { fill(from: previous) }
+                set.done.toggle()
+                if set.done {
+                    set.leftDone = nil
+                    set.fillRightSide()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onDone()
+                } else {
+                    set.leftDone = true
+                }
+            }
+        } label: {
+            Image(systemName: on ? "checkmark.square.fill" : "square")
+                .font(.title2)
+                .foregroundStyle(on ? (side == .left && !set.done ? Color.orange : Color.brand) : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .frame(width: 34)
+        .accessibilityLabel(side == .left ? "左侧完成" : "右侧完成")
+        .tourAnchor(side == .left ? doneAnchor : nil)
+    }
+
     /// 单侧组的一行：左 / 右标签 + 这一侧的重量、次数（或时长）。右侧没单独填时显示与左侧相同
     private func sideRow(_ side: BodySide) -> some View {
         let weight = Binding<Double>(get: { set.displayWeight(side, in: weightUnit) }, set: { set.setWeight($0, in: weightUnit, side) })
@@ -1019,7 +1137,12 @@ struct SetRow: View {
             switch recordType {
             case .weightReps:
                 field(weight, placeholder: previous.map { $0.displayWeight(side, in: weightUnit) })
-                intField(reps, placeholder: previous.map { $0.reps(side) })
+                if mode == .dual {
+                    // 双手各一个：次数只有一个（左手一行）
+                    if side == .left { intField($set.reps, placeholder: previous?.reps) } else { Text("同").font(.caption).foregroundStyle(.tertiary).frame(width: 64) }
+                } else {
+                    intField(reps, placeholder: previous.map { $0.reps(side) })
+                }
             case .reps:
                 intField(reps, placeholder: previous.map { $0.reps(side) })
             case .time:
@@ -1028,7 +1151,14 @@ struct SetRow: View {
             case .distanceTime:
                 EmptyView()
             }
+            if bySide {
+                // 余力在右侧一行（整组完成后），与表头的列对齐
+                if side == .right && (recordType == .weightReps || recordType == .reps) { rirColumn }
+                else if recordType == .weightReps || recordType == .reps { Color.clear.frame(width: 30) }
+                sideCheck(side)
+            }
         }
+        .opacity(bySide && side == .right && set.leftDone != true && !set.done ? 0.55 : 1)
     }
 
     private var durationBinding: Binding<Double> {
@@ -1077,8 +1207,10 @@ struct SetRow: View {
     private func fill(from p: WorkoutSet) {
         if set.weight == 0 { set.copyWeight(from: p) }
         if set.reps == 0 { set.reps = p.reps }
-        if sided, p.isUnilateral, !set.isUnilateral {
-            set.copyRightWeight(from: p); set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds
+        // 右侧按上次（重量连同输入原值）；双手各一个只带右手重量
+        if mode != .bilateral, recordType != .distanceTime, p.hasSides, !set.hasSides {
+            if recordType == .weightReps { set.copyRightWeight(from: p) }
+            if mode.recordsSides { set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds }
         }
         if set.seconds == 0 { set.seconds = p.seconds }
         if set.distanceKm == 0 { set.distanceKm = p.distanceKm }
@@ -1112,6 +1244,7 @@ struct RestTimerBar: View {
     @Binding var end: Date?
     @Binding var total: Double
     let endDate: Date
+    var title = "组间休息"
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
@@ -1125,7 +1258,7 @@ struct RestTimerBar: View {
                 }
                 .frame(width: 34, height: 34)
                 VStack(alignment: .leading) {
-                    Text("组间休息").font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.caption).foregroundStyle(.secondary)
                     Text(SessionView.clock(left)).font(.title2.bold().monospacedDigit())
                 }
                 Spacer()
@@ -1310,13 +1443,13 @@ enum RestNotifier {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
-    static func schedule(at end: Date?) {
+    static func schedule(at end: Date?, sideSwitch: Bool = false) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         guard let end, end.timeIntervalSinceNow > 1, NotifyPrefs.isOn(NotifyPrefs.restKey) else { return }
         let content = UNMutableNotificationContent()
-        content.title = "休息结束"
-        content.body = "开始下一组吧 💪"
+        content.title = sideSwitch ? "换边" : "休息结束"
+        content.body = sideSwitch ? "开始做右侧" : "开始下一组吧 💪"
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: end.timeIntervalSinceNow, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))

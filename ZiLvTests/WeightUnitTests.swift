@@ -129,13 +129,14 @@ final class WeightUnitTests: XCTestCase {
                                  sets: [WorkoutSet(weight: WeightUnit.lb.kgFromInput(50), reps: 10, done: true)])
         XCTAssertEqual(bench.weightUnit, .kg)
         XCTAssertEqual(db.weightUnit, .lb)
-        XCTAssertEqual(db.summary(db.sets[0]), "50lb×10", "动作按自己的单位显示")
+        // 哑铃推举默认「双手各一个」：重量按每手
+        XCTAssertEqual(db.summary(db.sets[0]), "每手50lb×10", "动作按自己的单位显示")
         let s = WorkoutSession(title: "t", exercises: [bench, db])
-        // 总容量按公斤保存：500 + 226.8
-        XCTAssertEqual(s.totalVolume, 726.8, accuracy: 0.1)
-        XCTAssertEqual(Int(WeightUnit.training.fromKg(s.totalVolume)), 726, "总容量按训练单位显示")
+        // 总容量按公斤保存：500 + 226.8 × 2（两手）
+        XCTAssertEqual(s.totalVolume, 953.6, accuracy: 0.1)
+        XCTAssertEqual(Int(WeightUnit.training.fromKg(s.totalVolume)), 953, "总容量按训练单位显示")
         WeightUnit.setTraining(.lb)
-        XCTAssertEqual(Int(WeightUnit.training.fromKg(s.totalVolume)), 1602)
+        XCTAssertEqual(Int(WeightUnit.training.fromKg(s.totalVolume)), 2102)
     }
 
     func testWatchPayloadCarriesExerciseUnit() throws {
@@ -159,7 +160,7 @@ final class WeightUnitTests: XCTestCase {
         XCTAssertEqual(list[0].weightUnit, .lb)
         let fe = try XCTUnwrap(WatchCoding.decode(WatchFinishedExercise.self, from: WatchCoding.encode(list[0])))
         XCTAssertEqual(fe.unit, .lb)
-        XCTAssertEqual(fe.summary(WatchSetDTO(weight: WeightUnit.lb.kgFromInput(50), reps: 10)), "50lb×10")
+        XCTAssertEqual(fe.summary(WatchSetDTO(weight: WeightUnit.lb.kgFromInput(50), reps: 10)), "每手50lb×10", "双手各一个")
         // 旧版本没有单位：按训练单位
         let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"卧推","recordType":"weightReps","sets":3,"reps":8,"seconds":0,"restSeconds":90,"met":5,"isStrength":true,"weightStep":2.5,"healthActivityRaw":20,"prescription":""}"#
         let o = try XCTUnwrap(WatchCoding.decode(WatchPlanExercise.self, from: Data(old.utf8)))

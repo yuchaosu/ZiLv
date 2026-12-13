@@ -87,16 +87,33 @@ struct Exercise: Identifiable, Hashable {
 
     var isStrength: Bool { category == .strength }
     var isCustom: Bool { custom != nil }
-    /// 单侧动作：每组左右分开记录（保加利亚分腿蹲、单臂划船等）。自建动作可以手动指定，没指定按名字判断
-    var isUnilateral: Bool {
-        if let u = custom?.unilateralDefault { return u }
-        return ExerciseLibrary.unilateralNames.contains(name) || ExerciseLibrary.unilateralAdded.contains(name)
-            || UnilateralNames.matches(name)
+    /// 动作库默认的左右记录方式（不看用户按动作记住的）：自建动作手动指定的优先，否则按名字 / 器械推断
+    var baseSideMode: SideMode {
+        if let m = custom?.sideModeDefault { return m }
+        let inferred = SideMode.infer(name: name, equipment: equipment.rawValue,
+                                      listedUnilateral: ExerciseLibrary.unilateralNames.contains(name) || ExerciseLibrary.unilateralAdded.contains(name))
+        // 旧版自建动作明确选了「不分左右」：不按名字推成交替 / 逐边
+        if custom?.unilateralDefault == false, inferred.recordsSides { return .bilateral }
+        return inferred
     }
-    /// 选了某个变体时是否左右分开记录（变体名带「单臂 / 单腿…」时按单侧）
-    func isUnilateral(variant: String?) -> Bool {
-        isUnilateral || (variant.map(UnilateralNames.matches) ?? false)
+    /// 选了某个变体时的默认方式（不看用户记住的）：变体名带「交替」→ 交替，「单臂 / 单腿…」→ 逐边，「哑铃」→ 双手各一个
+    func defaultSideMode(variant: String?) -> SideMode {
+        let base = baseSideMode
+        guard let v = variant, !v.isEmpty else { return base }
+        if v.contains("交替") || v.contains("轮换") { return .alternating }
+        if UnilateralNames.matches(v) { return .sideBySide }
+        if SingleImplementNames.matches(v) || ["杠铃", "器械", "绳索", "史密斯", "悍马"].contains(where: { v.contains($0) }) { return base == .dual ? .bilateral : base }
+        if v.contains("哑铃") { return .dual }
+        return base
     }
+    /// 实际用的方式：用户在训练 / 计划 / 动作组里改过（按动作记住）的优先，否则按动作库默认
+    func sideMode(variant: String?) -> SideMode {
+        SideModePrefs.get(name, variant: variant) ?? defaultSideMode(variant: variant)
+    }
+    /// 每组左右分开记录次数（交替、逐边：保加利亚分腿蹲、单臂划船等）
+    var isUnilateral: Bool { sideMode(variant: nil).recordsSides }
+    /// 选了某个变体时是否左右分开记录
+    func isUnilateral(variant: String?) -> Bool { sideMode(variant: variant).recordsSides }
     /// 这个动作可选的变体：自建动作用自己填的；内置动作用内置变体
     var variants: [String] {
         if let custom { return custom.variants }

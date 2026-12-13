@@ -23,6 +23,9 @@ struct SettingsView: View {
                     Label("单位与营养标准", systemImage: "ruler")
                 }
                 .tourAnchor("settings.units")
+                NavigationLink { TrainingSettingsView() } label: {
+                    Label("训练", systemImage: "dumbbell")
+                }
                 NavigationLink { RingPaletteView() } label: {
                     LabeledContent {
                         Text(RingPalette.current.title)

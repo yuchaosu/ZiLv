@@ -38,7 +38,7 @@ struct WatchLiveBanner: View {
         } else {
             parts.append("\(s.doneSetCount)/\(s.totalSetCount) 组")
         }
-        if let end = s.restEnd, end > now { parts.append("休息 \(Int(end.timeIntervalSince(now))) 秒") }
+        if let end = s.restEnd, end > now { parts.append((s.restIsSideSwitch == true ? "换边 " : "休息 ") + "\(Int(end.timeIntervalSince(now))) 秒") }
         if s.heartRate > 0 { parts.append("心率 \(Int(s.heartRate))") }
         if sync.liveIsStale(now: now) { parts.append("连接中断") }
         return parts.joined(separator: " · ")
@@ -255,7 +255,7 @@ struct WatchLiveSessionView: View {
     private func restSection(_ s: WatchLiveState, end: Date, now: Date) -> some View {
         Section {
             VStack(spacing: 8) {
-                Text("组间休息 \(Int(end.timeIntervalSince(now))) 秒").font(.title3.monospacedDigit().bold())
+                Text((s.restIsSideSwitch == true ? "换边 " : "组间休息 ") + "\(Int(end.timeIntervalSince(now))) 秒").font(.title3.monospacedDigit().bold())
                 ProgressView(value: max(0, s.restTotal - end.timeIntervalSince(now)), total: max(s.restTotal, 1)).tint(.brand)
                 HStack {
                     Button("-15 秒") { sync.sendLiveCommand(.shiftRest(-15)) }

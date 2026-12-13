@@ -107,6 +107,7 @@ final class UnilateralTests: XCTestCase {
         uni.restSeconds = 90
         var bi = SessionExercise(exercise: ex, sets: [WorkoutSet(weight: 20, reps: 10, done: true), WorkoutSet(weight: 20, reps: 10, done: true)])
         bi.restSeconds = 90
+        bi.sideMode = .bilateral   // 逐边动作每组按两侧时间算；这里比较双侧
         XCTAssertEqual(uni.estimatedMinutes, 2 * (90 + 90) / 60, accuracy: 0.001)
         XCTAssertGreaterThan(uni.estimatedMinutes, bi.estimatedMinutes)
 

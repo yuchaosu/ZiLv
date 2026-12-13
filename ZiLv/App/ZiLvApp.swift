@@ -329,6 +329,35 @@ private struct DebugScreen: ViewModifier {
         return WorkoutSession(title: "C腿", exercises: [bss, row, squat], startedAt: .now.addingTimeInterval(-25 * 60))
     }
 
+    /// 四种左右记录方式示例（-debugScreen sidemode-both / -dual / -dualsplit / -alt / -side）：每种一个动作，部分组已完成
+    static func sampleSideModeSession(_ which: String) -> WorkoutSession {
+        func ex(_ name: String, _ mode: SideMode, _ sets: [WorkoutSet]) -> SessionExercise {
+            var e = SessionExercise(exercise: ExerciseLibrary.named(name)!, sets: sets)
+            e.sideMode = mode
+            e.restSeconds = 90
+            return e
+        }
+        let list: [SessionExercise]
+        switch which {
+        case "dual":
+            list = [ex("哑铃推举", .dual, [WorkoutSet(weight: 12.5, reps: 10, done: true), WorkoutSet(weight: 12.5, reps: 9, done: true),
+                                           WorkoutSet(weight: 12.5, reps: 10)])]
+        case "dualsplit":
+            list = [ex("哑铃卧推", .dual, [WorkoutSet(weight: 20, reps: 10, done: true, rightWeight: 17.5), WorkoutSet(weight: 20, reps: 10)])]
+        case "alt":
+            var e = ex("二头弯举", .alternating, [WorkoutSet(weight: 10, reps: 12, done: true, rightReps: 11), WorkoutSet(weight: 10, reps: 12),
+                                                 WorkoutSet(weight: 10, reps: 12)])
+            e.variant = "交替"
+            list = [e]
+        case "side":
+            var half = WorkoutSet(weight: 7.5, reps: 12); half.leftDone = true
+            list = [ex("绳索侧平举", .sideBySide, [WorkoutSet(weight: 7.5, reps: 12, done: true, rightReps: 11), half, WorkoutSet(weight: 7.5, reps: 12)])]
+        default:
+            list = [ex("卧推", .bilateral, [WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8)])]
+        }
+        return WorkoutSession(title: "左右记录 · \(which)", exercises: list, startedAt: .now.addingTimeInterval(-10 * 60))
+    }
+
     /// 变体示例历史（-debugScreen variantdetail）：坐姿划船的标准、V把、宽握和旧数据里的「单臂绳索划船」
     static func sampleVariantHistory() -> [WorkoutSession] {
         let rows: [(Int, String, String?, Double, Int)] = [(2, "坐姿划船", "V把", 62.5, 10), (5, "坐姿划船", nil, 60, 10),
@@ -360,6 +389,13 @@ private struct DebugScreen: ViewModifier {
 
     @ViewBuilder private var screenView: some View {
             switch screen {
+            case let x? where x.hasPrefix("sidemode-"):
+                let which = String(x.dropFirst("sidemode-".count))
+                if let s = sessions.first(where: { $0.isActive && $0.title == "左右记录 · \(which)" }) {
+                    SessionView(session: s, profile: profile)
+                } else {
+                    Color.clear.onAppear { context.insert(Self.sampleSideModeSession(which)) }
+                }
             case "unilateral":
                 if let s = sessions.first(where: { $0.isActive && $0.title == "C腿" }) {
                     SessionView(session: s, profile: profile)

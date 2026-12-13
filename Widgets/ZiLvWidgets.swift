@@ -25,7 +25,7 @@ struct WorkoutLiveActivity: Widget {
                 Spacer()
                 VStack(alignment: .trailing) {
                     if let end = ctx.state.restEnd, end > .now {
-                        Text("休息").font(.caption2).foregroundStyle(.secondary)
+                        Text(ctx.state.restLabel ?? "休息").font(.caption2).foregroundStyle(.secondary)
                         Text(timerInterval: Date.now...end, countsDown: true).font(.title3.monospacedDigit().bold())
                             .foregroundStyle(brand).frame(width: 64)
                     } else {

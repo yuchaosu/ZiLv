@@ -49,7 +49,8 @@ enum LiveActivityManager {
     }
 
     /// iPhone 力量训练的状态
-    static func strengthState(_ exercises: [SessionExercise], startedAt: Date, restEnd: Date?) -> WorkoutActivityAttributes.ContentState {
+    static func strengthState(_ exercises: [SessionExercise], startedAt: Date, restEnd: Date?,
+                              sideSwitch: Bool = false) -> WorkoutActivityAttributes.ContentState {
         let (c, cs) = PhoneSessionBridge.current(exercises)
         let total = exercises.reduce(0) { $0 + $1.sets.count }
         let done = exercises.reduce(0) { $0 + $1.sets.filter(\.done).count }
@@ -57,11 +58,14 @@ enum LiveActivityManager {
         var line2 = "\(done) 组"
         if exercises.indices.contains(c), exercises[c].sets.indices.contains(cs), done < total {
             let e = exercises[c]
-            line1 = "\(e.displayName) · 第 \(cs + 1)/\(e.sets.count) 组"
+            // 逐边：标出正在做哪一侧
+            let side = e.sideMode == .sideBySide && e.recordType != .distanceTime ? (e.sets[cs].leftDone == true ? " · 右侧" : " · 左侧") : ""
+            line1 = "\(e.displayName) · 第 \(cs + 1)/\(e.sets.count) 组" + side
             line2 = e.summary(e.sets[cs]) + " · 共完成 \(done)/\(total) 组"
         }
         return .init(kind: "strength", line1: line1, line2: line2, restEnd: restEnd, startedAt: startedAt,
-                     progress: total > 0 ? Double(done) / Double(total) : 0)
+                     progress: total > 0 ? Double(done) / Double(total) : 0,
+                     restLabel: sideSwitch && restEnd != nil ? SideSwitch.title : nil)
     }
 }
 

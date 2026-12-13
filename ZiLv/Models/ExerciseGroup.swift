@@ -47,7 +47,7 @@ extension PlanExercise {
     /// 只比较安排（组数、次数、重量、时长、休息、训练方式、单侧、变体、备注），不比较 id 和关联
     var prescriptionSignature: [String] {
         [name, variant ?? "", "\(sets)", reps, "\(durationMinutes)", "\(restSeconds)", schemeRaw ?? "",
-         unilateralRaw.map { $0 ? "1" : "0" } ?? "", tip, weightKg.map { "\($0)" } ?? "",
+         sideModeRaw ?? SideMode.legacy(unilateralRaw)?.rawValue ?? "", tip, weightKg.map { "\($0)" } ?? "",
          weightEntry.map { "\($0.value)\($0.unit.rawValue)" } ?? ""]
     }
 
