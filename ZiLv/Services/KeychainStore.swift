@@ -16,6 +16,13 @@ enum KeychainStore {
         SecItemAdd(add as CFDictionary, nil)
     }
 
+    /// 初始化：删除本 App 在钥匙串里的全部项目（AI 接口密钥等）
+    static func removeAll() {
+        for cls in [kSecClassGenericPassword, kSecClassInternetPassword, kSecClassKey, kSecClassCertificate, kSecClassIdentity] {
+            SecItemDelete([kSecClass as String: cls] as CFDictionary)
+        }
+    }
+
     static func get(_ key: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,

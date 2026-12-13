@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// 存储管理：占用总览、轨迹分析视频、地图缓存、备份
 struct StorageManagementView: View {
@@ -8,6 +9,7 @@ struct StorageManagementView: View {
     @State private var selection = Set<String>()
     @State private var confirmMaps = false
     @State private var editMode: EditMode = .inactive
+    @Query(filter: #Predicate<WorkoutSession> { $0.endedAt == nil }) private var activeSessions: [WorkoutSession]
 
     private static let browseID = "__browse__"
 
@@ -87,6 +89,9 @@ struct StorageManagementView: View {
                 Text("数据只保存在本机。换手机或重装前先备份。")
             }
             .selectionDisabled()
+
+            AppResetSection(blocker: resetBlocker)
+                .selectionDisabled()
         }
         .environment(\.editMode, $editMode)
         .navigationTitle("存储管理")
@@ -109,6 +114,14 @@ struct StorageManagementView: View {
             Text("删除后离线时将无法显示这些地图，联网后可重新下载。")
         }
         .onAppear(perform: reload)
+    }
+
+    private var resetBlocker: String? {
+        AppReset.blocker(activeWorkouts: activeSessions.count,
+                         phoneLiveWorkout: LiveWorkoutManager.shared.sessionUID != nil,
+                         busy: TutorialCenter.shared.busy,
+                         watchLive: WatchSync.shared.liveFromWatch != nil && !WatchSync.shared.liveIsStale(),
+                         tutorialActive: TutorialCenter.isActive)
     }
 
     private func reload() {

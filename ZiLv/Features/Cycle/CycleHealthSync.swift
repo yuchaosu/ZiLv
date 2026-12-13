@@ -15,6 +15,9 @@ final class CycleHealthSync {
     /// 跟随 App 全局的「自动同步到健康」开关
     var isEnabled: Bool { isAvailable && HealthKitManager.shared.autoSync }
 
+    /// 初始化：忘掉「已授权」
+    func resetForAppReset() { authorized = false }
+
     /// 只申请经期相关类型的权限
     @discardableResult
     func requestAuthorization() async -> Bool {

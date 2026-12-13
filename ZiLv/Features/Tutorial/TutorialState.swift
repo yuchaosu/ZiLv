@@ -410,6 +410,14 @@ final class TutorialCenter {
         }
     }
 
+    /// 初始化：回到没开始过任何引导（看过哪些章节存在 UserDefaults，已一并清空）
+    func resetForAppReset() {
+        promptTask?.cancel()
+        requests = []
+        demoSheet = false
+        phase = .idle
+    }
+
     /// 「开始引导」
     func acceptOffer() {
         guard case .offer(let ids) = phase, let id = ids.first, let c = TourChapter.chapter(id, Self.context) else { return finish() }

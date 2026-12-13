@@ -57,6 +57,17 @@ final class HealthKitManager {
          distanceWalkRun, distanceCycling, distanceSwimming, HKSeriesType.workoutRoute()]
     }
 
+    /// 初始化：停止后台推送、清掉「已申请过授权」和今日数据，之后不再自动读写「健康」（直到重新完成首次设置）。
+    /// 系统授权本身 App 无法撤销，需要用户在「健康」App 里关闭
+    func resetForAppReset() async {
+        try? await store.disableAllBackgroundDelivery()
+        hasRequestedAuthorization = false
+        lastError = nil
+        steps = 0
+        activeEnergy = 0
+        todayEnergySamples = []
+    }
+
     func requestAuthorization() async {
         #if DEBUG
         // 截图 / 界面测试：`-skipHealthAuth YES` 时任何路径都不弹「健康」授权

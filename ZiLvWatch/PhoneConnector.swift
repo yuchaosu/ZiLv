@@ -128,6 +128,26 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         }
     }
 
+    /// iPhone 上初始化了紫律：手表也回到刚安装的状态（训练、计划、路线、待发送队列、设置、文件）
+    func resetForAppReset() {
+        Self.log.info("iPhone 请求清空手表数据")
+        queuedUIDs = []
+        session?.outstandingUserInfoTransfers.forEach { $0.cancel() }
+        WatchStore.shared.resetForAppReset()
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        UserDefaults(suiteName: TodaySnapshot.appGroup)?.removePersistentDomain(forName: TodaySnapshot.appGroup)
+        WeightUnit.migrateIfNeeded()
+        let fm = FileManager.default
+        for dir in [URL.documentsDirectory, .applicationSupportDirectory, .cachesDirectory, .temporaryDirectory] {
+            for url in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            where !url.lastPathComponent.hasPrefix("com.apple") {
+                try? fm.removeItem(at: url)
+            }
+        }
+        publishPending([:])
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     private static func loadOutbox() -> [String: Data] {
         UserDefaults.standard.dictionary(forKey: outboxKey) as? [String: Data] ?? [:]
     }
@@ -184,8 +204,12 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         }
     }
 
-    /// iPhone 发来的户外路线
+    /// iPhone 发来的户外路线，或「初始化紫律」后的清空请求
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if userInfo[WatchResetRequest.userInfoKey] != nil {
+            Task { @MainActor in self.resetForAppReset() }
+            return
+        }
         guard let data = userInfo[OutdoorRoutePayload.userInfoKey] as? Data else { return }
         Task { @MainActor in
             if let r = WatchCoding.decode(OutdoorRoutePayload.self, from: data) { WatchStore.shared.addRoute(r) }

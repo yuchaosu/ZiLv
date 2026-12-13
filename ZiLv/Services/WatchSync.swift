@@ -316,6 +316,23 @@ final class WatchSync: NSObject, WCSessionDelegate {
         updateContext()
     }
 
+    /// 初始化：清掉发给手表的计划 / 今日摘要 / 待同步提示，取消还在排队的传输，并请手表清空本地数据
+    func resetForAppReset() {
+        pendingFromWatch = []
+        syncHint = nil
+        liveFromWatch = nil
+        liveError = nil
+        contextPlan = nil
+        contextPhoneLive = nil
+        contextToday = nil
+        guard let session, session.activationState == .activated else { return }
+        session.outstandingUserInfoTransfers.forEach { $0.cancel() }
+        updateContext()
+        guard session.isPaired, session.isWatchAppInstalled else { return }
+        session.transferUserInfo([WatchResetRequest.userInfoKey: Date.now.timeIntervalSince1970])
+        Self.log.info("已请求手表清空本地数据")
+    }
+
     /// 把户外路线发给手表（排队传输，手表不在身边时下次连接送达）
     func sendRoute(_ p: OutdoorRoutePayload) {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,

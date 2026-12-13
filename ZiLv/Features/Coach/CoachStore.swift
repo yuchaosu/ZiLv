@@ -96,6 +96,12 @@ final class CoachStore {
 
     func result(for p: CoachPeriod) -> CoachResult? { state.results[p] }
 
+    /// 初始化：清空分析结果和记忆（文件由 AppReset 删除；这里也删一次，防止内存里的旧状态写回）
+    func resetAll() {
+        state = CoachState()
+        if let url { try? FileManager.default.removeItem(at: url) }
+    }
+
     var activeMemory: [CoachMemoryItem] { state.memory.filter { $0.isActive() } }
 
     // MARK: 应用一次分析

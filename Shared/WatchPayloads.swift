@@ -351,6 +351,11 @@ enum WatchSyncRequest {
     static let flushPending = "flushPending"
 }
 
+/// iPhone 上「初始化紫律」后让手表清空本地数据（transferUserInfo 排队送达；旧版手表不认识这个键会忽略）
+enum WatchResetRequest {
+    static let userInfoKey = "resetAllData"
+}
+
 /// 手表训练进行中的实时状态（手表 → iPhone，可连接时即时发送；只用于显示，不落库）
 struct WatchLiveState: Codable, Sendable, Equatable {
     static let key = "liveState"

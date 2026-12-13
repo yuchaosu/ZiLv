@@ -293,6 +293,11 @@ final class MapTileStore: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: self.root.appendingPathComponent("tiles"), withIntermediateDirectories: true)
     }
 
+    /// 初始化删掉缓存目录后重新建好图块目录
+    func prepareDirectories() {
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent("tiles"), withIntermediateDirectories: true)
+    }
+
     static func key(z: Int, x: Int, y: Int) -> String { "\(z)/\(x)/\(y)" }
     func fileURL(_ key: String) -> URL { root.appendingPathComponent("tiles/\(key.replacingOccurrences(of: "/", with: "_")).png") }
     private var indexURL: URL { root.appendingPathComponent("packs.json") }

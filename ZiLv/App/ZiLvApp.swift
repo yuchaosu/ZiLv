@@ -16,9 +16,8 @@ struct ZiLvApp: App {
     // 所有数据保存在本机 App 沙盒中的 SwiftData 数据库，不上云
     // （显式创建容器，以便手表同步在后台收到训练时也能写入）
     private let container: ModelContainer = {
-        let schema = Schema([UserProfile.self, FoodEntry.self, WorkoutRecord.self,
-                             WeightRecord.self, WorkoutPlan.self, CustomFood.self, Recipe.self, RecipeBatch.self, CustomExercise.self, WorkoutSession.self, BarPathSession.self, PeriodDay.self,
-                             OutdoorRoute.self, BodyMeasurement.self, ExerciseGroup.self])
+        // 模型清单见 AppSchema（「初始化」按同一份清单删除）
+        let schema = AppSchema.schema
         // 上次在「备份与导出」里选择了恢复：打开数据库之前替换
         BackupService.applyPendingRestoreIfNeeded()
         #if DEBUG
@@ -78,10 +77,16 @@ struct ZiLvApp: App {
 struct RootView: View {
     @Query private var profiles: [UserProfile]
     @Environment(\.modelContext) private var context
+    @State private var reset = AppResetCenter.shared
 
     var body: some View {
         Group {
-            if let profile = profiles.first {
+            // 初始化：先换成进度页（收起所有引用旧记录的页面）再删除，完成后提示手动关闭权限，然后回到首次使用
+            if reset.phase == .resetting {
+                AppResetProgressView().task { await reset.run(context: context) }
+            } else if reset.phase == .done {
+                AppResetPermissionsView { reset.finish() }
+            } else if let profile = profiles.first {
                 MainTabView(profile: profile)
             } else {
                 OnboardingView()
@@ -247,7 +252,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|entryproduct|entrydish|sourcecompare|rollingpast|rollingjoin|customplan|groups|groupedit|groupday|groupdayedit|groupsync|groupmode|groupsaveas|tutorial|whatsnew`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|entryproduct|entrydish|sourcecompare|rollingpast|rollingjoin|customplan|groups|groupedit|groupday|groupdayedit|groupsync|groupmode|groupsaveas|tutorial|whatsnew|reset|resetconfirm|resetdone`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen").flatMap { TutorialCenter.debugTourScreens.contains($0) ? nil : $0 }
@@ -394,6 +399,13 @@ private struct DebugScreen: ViewModifier {
                 NavigationStack { WatchLiveSessionView() }
             case "cache":
                 NavigationStack { StorageManagementView() }
+            // 初始化的两步确认（截图用：确认按钮不执行初始化）；`-debugResetText 初始化` 预填第二步
+            case "reset":
+                NavigationStack { AppResetIntroView {} }
+            case "resetconfirm":
+                NavigationStack { AppResetConfirmView(onConfirm: {}, text: UserDefaults.standard.string(forKey: "debugResetText") ?? "") }
+            case "resetdone":
+                AppResetPermissionsView {}
             case "exerciseedit":
                 CustomExerciseFormView(existing: nil, prefill: ExerciseLibrary.named("深蹲"))
             case "variantedit":

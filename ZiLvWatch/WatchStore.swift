@@ -145,6 +145,34 @@ final class WatchStore {
         outdoorSummary = result
     }
 
+    // MARK: 初始化
+
+    /// iPhone 上「初始化紫律」：放弃进行中的训练 / 户外记录（停止传感器和体能训练会话），清空计划、路线、自动记组档案。
+    /// UserDefaults 和文件由 PhoneConnector 清空
+    func resetForAppReset() {
+        if let o = outdoor {
+            o.discard()
+            outdoor = nil
+            stopLiveUpdates(uid: o.uid)
+        }
+        if mirroringPhone || phoneOutdoor != nil { phoneLiveCleared() }
+        if training != nil { discard() }
+        workout.discard()
+        autoSet.stop()
+        dismissAutoLog(learn: false)
+        restTask?.cancel()
+        restEnd = nil
+        summary = nil
+        outdoorSummary = nil
+        plan = nil
+        routes = []
+        autoSetExercises = []
+        autoSetProfiles = [:]
+        ignoredPhoneUID = nil
+        pendingSyncCount = 0
+        clearSaved()
+    }
+
     // MARK: 计划
 
     func setPlan(_ p: WatchPlanPayload?) {

@@ -149,6 +149,16 @@ final class WatchOutdoorSession: NSObject {
                               currentSet: 0, restEnd: nil, restTotal: 0, isPaused: isPaused, outdoor: o)
     }
 
+    /// 放弃（iPhone 上初始化了紫律）：停止定位、气压计和体能训练会话，不保存到「健康」
+    func discard() {
+        location.stopUpdatingLocation()
+        altimeter.stopRelativeAltitudeUpdates()
+        session?.end()
+        builder?.discardWorkout()
+        routeBuilder?.discard()
+        session = nil; builder = nil; routeBuilder = nil
+    }
+
     /// 结束：保存体能训练和路线到「健康」，返回发给 iPhone 的结果
     func finish() async -> WatchOutdoorResult {
         location.stopUpdatingLocation()
