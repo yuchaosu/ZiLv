@@ -18,6 +18,7 @@ struct AboutView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             Section {
                 VStack(spacing: 6) {
@@ -38,14 +39,18 @@ struct AboutView: View {
                 // 分隔线画满整行（内容居中时系统默认从文字左缘开始画）
                 .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 LabeledContent("版本", value: Self.version)
+                    .tourAnchor("about.version")
                 NavigationLink { CopyrightView() } label: {
                     LabeledContent("版权", value: CopyrightView.line)
                 }
+                .tourAnchor("about.copyright")
                 LabeledContent("数据存储", value: "只在本机")
             }
 
             Section {
                 NavigationLink("营养数据与食物配图") { ImageCreditsView() }
+                    .tourAnchor("about.sources")
+                    .id("about.sources")
                 source("动作库与动作说明", "动作名称和分类参考了常见训练叫法；动作要点、注意事项为本 App 自己编写，不含第三方配图。")
                 source("轨迹分析 · 人体重心", "身体各节段质量与重心位置采用 de Leva (1996) 对 Zatsiorsky-Seluyanov 人体惯性参数的修正值。")
                 source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息（每家菜单页底部注明来源与获取日期），版权归各餐厅所有。菜品配图为内置的通用开放许可图片，不是餐厅实物照片。")
@@ -88,8 +93,12 @@ struct AboutView: View {
                 Text("在手表的「设置」→「隐私与安全性」里修改。")
             }
         }
+        // 使用指南「数据与设置」：滚到数据来源
+        .onTourRequest("about.scroll.sources") { proxy.scrollTo("about.sources", anchor: .center) }
+        }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("about")
         .task(id: refresh) {
             notificationStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         }

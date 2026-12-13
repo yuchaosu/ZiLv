@@ -3,7 +3,10 @@ import SwiftData
 
 /// 经期记录与阶段预测主页（由首页 push 进入，自身不包含 NavigationStack）
 struct CycleHomeView: View {
-    @Query(sort: \PeriodDay.date) private var records: [PeriodDay]
+    @Query(sort: \PeriodDay.date) private var stored: [PeriodDay]
+    /// 使用指南「经期」：没有记录时显示的示例（不保存）
+    @State private var tourRecords: [PeriodDay]?
+    private var records: [PeriodDay] { (TourChapter.isRunning(TourChapter.cycleID) ? tourRecords : nil) ?? stored }
     @Environment(\.modelContext) private var context
 
     // 观察设置变化以便重新计算预测
@@ -42,7 +45,9 @@ struct CycleHomeView: View {
                 }
 
                 CycleTodayCard(predictor: p)
+                    .tourAnchor("cycle.today")
                 quickAction(p)
+                    .tourAnchor("cycle.record")
 
                 Card {
                     CycleMonthCalendar(predictor: p, records: records, month: $month) { day in
@@ -51,6 +56,7 @@ struct CycleHomeView: View {
                     Text("点选日期记录经量和症状").font(.caption2).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
+                .tourAnchor("cycle.calendar")
 
                 if let phase = p.phase(on: p.today) {
                     CycleTipsCard(phase: phase)
@@ -85,6 +91,7 @@ struct CycleHomeView: View {
                     if importing { ProgressView() } else { Image(systemName: "ellipsis.circle") }
                 }
                 .accessibilityLabel("更多")
+                .tourAnchor("cycle.more")
             }
         }
         .sheet(item: $editing) { target in
@@ -99,11 +106,16 @@ struct CycleHomeView: View {
             Text(message ?? "")
         }
         .errorAlert($errorMessage)
+        // 使用指南「经期」：没有记录时换成示例；打开今天的记录页
+        .onTourRequest("cycle.demo") { if stored.isEmpty { tourRecords = TourDemo.periodDays() } }
+        .onTourRequest("cycle.openDay") { editing = CycleEditTarget(date: Date.now.startOfDay) }
+        .tourScreen("cycleHome")
     }
 
     @ViewBuilder private func quickAction(_ p: CyclePredictor) -> some View {
         if p.isPeriodOngoing {
             Button {
+                guard !TutorialCenter.isActive else { return }
                 CycleStore.endPeriod(p)
                 Task { await CycleReminders.reschedule(context) }
             } label: {
@@ -116,6 +128,7 @@ struct CycleHomeView: View {
             .tint(Color.cycleMenstrual)
         } else {
             Button {
+                guard !TutorialCenter.isActive else { return }
                 CycleStore.startPeriod(context)
             } label: {
                 Label("月经来了", systemImage: "drop.fill")
@@ -129,6 +142,8 @@ struct CycleHomeView: View {
     }
 
     private func importFromHealth() async {
+        // 引导中不读「健康」、不弹授权
+        guard !TutorialCenter.isActive else { return }
         guard CycleHealthSync.shared.isAvailable else {
             errorMessage = "此设备不支持「健康」"
             return

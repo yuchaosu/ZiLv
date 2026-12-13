@@ -14,12 +14,15 @@ struct SettingsView: View {
                 NavigationLink { NotificationSettingsView(profile: profile) } label: {
                     Label("通知提醒", systemImage: "bell.badge")
                 }
+                .tourAnchor("settings.notify")
                 NavigationLink { HealthSettingsView(profile: profile) } label: {
                     Label("Apple 健康", systemImage: "heart")
                 }
+                .tourAnchor("settings.health")
                 NavigationLink { UnitsSettingsView() } label: {
                     Label("单位与营养标准", systemImage: "ruler")
                 }
+                .tourAnchor("settings.units")
                 NavigationLink { RingPaletteView() } label: {
                     LabeledContent {
                         Text(RingPalette.current.title)
@@ -47,9 +50,11 @@ struct SettingsView: View {
                 NavigationLink { StorageManagementView() } label: {
                     Label("存储管理", systemImage: "internaldrive")
                 }
+                .tourAnchor("settings.storage")
                 NavigationLink { BackupView() } label: {
                     Label("备份与导出", systemImage: "externaldrive.badge.timemachine")
                 }
+                .tourAnchor("settings.backup")
             } footer: {
                 Text("数据只保存在本机。")
             }
@@ -63,6 +68,7 @@ struct SettingsView: View {
                         Label("关于紫律", systemImage: "info.circle")
                     }
                 }
+                .tourAnchor("settings.about")
             }
         }
         .navigationTitle("设置")
@@ -87,10 +93,13 @@ struct HealthSettingsView: View {
         List {
         Section {
             Toggle("与\"健康\"自动同步", isOn: Binding(get: { health.autoSync }, set: { on in
+                guard !TutorialCenter.isActive else { return }
                 health.autoSync = on
                 if on { Task { await HealthAutoSync.run(context: context, profile: profile, health: health) } }
             }))
+            .tourAnchor("health.autoSync")
             Button {
+                guard !TutorialCenter.isActive else { return }
                 Task {
                     syncing = true
                     await health.requestAuthorization()
@@ -110,6 +119,7 @@ struct HealthSettingsView: View {
                 }
             }
             .disabled(syncing)
+            .tourAnchor("health.syncNow")
             if let syncResult { Text(syncResult).font(.footnote).foregroundStyle(.secondary) }
             Toggle(isOn: $countsEveryday) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -121,7 +131,10 @@ struct HealthSettingsView: View {
                 }
             }
             .onChange(of: countsEveryday) { WatchSync.shared.pushToday() }
-            Button("授权 / 检查\"健康\"权限") { Task { await health.requestAuthorization() } }
+            Button("授权 / 检查\"健康\"权限") {
+                guard !TutorialCenter.isActive else { return }
+                Task { await health.requestAuthorization() }
+            }
         } header: {
             Text("Apple 健康")
         } footer: {
@@ -130,6 +143,7 @@ struct HealthSettingsView: View {
         }
         .navigationTitle("Apple 健康")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("healthSettings")
     }
 }
 
@@ -150,12 +164,16 @@ struct UnitsSettingsView: View {
                 Picker("体重单位", selection: Binding(get: { WeightUnit.body }, set: { WeightUnit.setBody($0); pushWatch() })) {
                     ForEach(WeightUnit.allCases) { Text($0.title).tag($0) }
                 }
+                .tourAnchor("units.body")
+                .id("units.body")
                 Picker("训练重量单位", selection: Binding(get: { WeightUnit.training }, set: { WeightUnit.setTraining($0); pushWatch() })) {
                     ForEach(WeightUnit.allCases) { Text($0.title).tag($0) }
                 }
                 Picker("液体单位", selection: $volumeUnitRaw) {
                     ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
                 }
+                .tourAnchor("units.volume")
+                .id("units.volume")
             } footer: {
                 Text("体重单位用于体重、目标体重、围度（磅对应英寸）和体重图表；训练重量单位用于所有动作，以及一次训练、每周的总容量。数据内部按公斤保存，切换不影响已有记录，手表同步。液体按所选单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
             }
@@ -166,6 +184,7 @@ struct UnitsSettingsView: View {
                         Text("跟随（\(WeightUnit.training.symbol)）").tag(WeightUnit?.none)
                         ForEach(WeightUnit.allCases) { Text($0.symbol).tag(WeightUnit?.some($0)) }
                     }
+                    .tourAnchor(g == WeightEquipmentGroup.allCases.first ? "units.equipment" : nil)
                 }
             } header: {
                 Text("按器械")
@@ -184,6 +203,7 @@ struct UnitsSettingsView: View {
                             Text("\(v.formatted()) \(unit.symbol)").tag(v)
                         }
                     }
+                    .tourAnchor(g == WeightEquipmentGroup.allCases.first ? "units.step" : nil)
                 }
             } header: {
                 Text("加减步长")
@@ -204,9 +224,11 @@ struct UnitsSettingsView: View {
                 if profiles.first != nil {
                     Button { picking = true } label: { Label("添加动作", systemImage: "plus") }
                         .id(AppendAnchor.add)
+                        .tourAnchor("units.exercise")
                 }
                 if overrides.count > 1 {
                     Button("全部恢复默认", role: .destructive) {
+                        guard !TutorialCenter.isActive else { return }
                         for (name, _) in overrides { WeightUnit.setExerciseOverride(nil, for: name) }
                         pushWatch()
                     }
@@ -224,6 +246,16 @@ struct UnitsSettingsView: View {
                 Text("中国：GB 28050 营养标签、中国居民膳食指南；美国：FDA 营养标签 %DV 与营养声称、美国膳食指南（DGA）。影响成品成分分析和日历中的饮食建议。")
             }
         }
+        // 使用指南「数据与设置」：滚到要讲的那一行
+        .onTourRequest("units.scroll.body") { proxy.scrollTo("units.body", anchor: .center) }
+        .onTourRequest("units.scroll.volume") { proxy.scrollTo("units.volume", anchor: .center) }
+        .onTourRequest("units.scroll.equipment") {
+            proxy.scrollTo(WeightEquipmentGroup.allCases[0].id, anchor: .center)
+        }
+        .onTourRequest("units.scroll.step") {
+            proxy.scrollTo(Optional(WeightEquipmentGroup.allCases[0]), anchor: .center)
+        }
+        .onTourRequest("units.scroll.exercise") { proxy.scrollTo(AppendAnchor.add, anchor: .center) }
         .sheet(isPresented: $picking) {
             if let profile = profiles.first {
                 NavigationStack {
@@ -242,6 +274,7 @@ struct UnitsSettingsView: View {
         }
         .navigationTitle("单位与营养标准")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("units")
     }
 
     private func pushWatch() { WatchSync.shared.pushPlan(context: context) }
@@ -271,13 +304,16 @@ struct NotificationSettingsView: View {
     @State private var refresh = 0
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             Section {
                 LabeledContent("系统通知权限") {
                     Text(statusText).foregroundStyle(status == .denied ? .red : .secondary)
                 }
+                .tourAnchor("notify.permission")
                 if status == .denied || status == .notDetermined {
                     Button(status == .denied ? "到系统设置里允许通知" : "允许通知") {
+                        guard !TutorialCenter.isActive else { return }
                         if status == .denied {
                             if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                         } else {
@@ -291,7 +327,9 @@ struct NotificationSettingsView: View {
 
             Section {
                 Toggle("蛋白质提醒", isOn: $proteinReminder)
+                    .tourAnchor("notify.protein")
                     .onChange(of: proteinReminder) { _, on in
+                        guard !TutorialCenter.isActive else { return }
                         Task {
                             if on { await requestPermission() }
                             await ProteinPlan.reschedule(context)
@@ -299,6 +337,7 @@ struct NotificationSettingsView: View {
                     }
                 if profile.effectiveDietMode == .timeRestricted {
                     Toggle("进食窗口开始 / 结束", isOn: Binding(get: { profile.fastingNotify }, set: { on in
+                        guard !TutorialCenter.isActive else { return }
                         profile.fastingNotify = on
                         Task {
                             if on { await requestPermission() }
@@ -314,6 +353,8 @@ struct NotificationSettingsView: View {
 
             Section {
                 Toggle("组间休息结束", isOn: $restOn)
+                    .tourAnchor("notify.rest")
+                    .id("notify.rest")
                     .onChange(of: restOn) { _, on in if !on { RestNotifier.schedule(at: nil) } }
             } header: {
                 Text("训练")
@@ -323,6 +364,8 @@ struct NotificationSettingsView: View {
 
             Section {
                 Toggle("路线提醒", isOn: $outdoorEventsOn)
+                    .tourAnchor("notify.outdoor")
+                    .id("notify.outdoor")
                 Toggle("超时未结束提醒", isOn: $outdoorOverdueOn)
                     .onChange(of: outdoorOverdueOn) { _, on in if !on { SafetyCheckIn.cancelOverdue() } }
             } header: {
@@ -335,8 +378,13 @@ struct NotificationSettingsView: View {
                 CycleReminderSections()
             }
         }
+        // 使用指南「Apple 健康与通知」：滚到要讲的那一行
+        .onTourRequest("notify.scroll.rest") { proxy.scrollTo("notify.rest", anchor: .center) }
+        .onTourRequest("notify.scroll.outdoor") { proxy.scrollTo("notify.outdoor", anchor: .center) }
+        }
         .navigationTitle("通知提醒")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("notifySettings")
         .task(id: refresh) {
             status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         }

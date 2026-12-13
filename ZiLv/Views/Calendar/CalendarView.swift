@@ -11,6 +11,8 @@ struct CalendarView: View {
     @AppStorage(RingPalette.storageKey) private var ringPalette = RingPalette.zilv.rawValue
     @State private var kind: PeriodKind = PeriodKind(rawValue: UserDefaults.standard.string(forKey: "calendarKind") ?? "") ?? .week
     @State private var anchor = Date.now
+    /// 使用指南「日历与统计」：开始前的视图和日期，走完切回去
+    @State private var tourSaved: (PeriodKind, Date)?
 
     private let cal = Calendar.mondayFirst
 
@@ -25,6 +27,8 @@ struct CalendarView: View {
                         ForEach(PeriodKind.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .tourAnchor("calendar.kind")
+                    .id("calendar.top")
 
                     header
 
@@ -36,12 +40,14 @@ struct CalendarView: View {
                             WeekGrid(engine: engine, interval: cal.interval(.week, containing: anchor)) { select(day: $0) }
                             RingLegend()
                         }
+                        .tourAnchor("calendar.week")
                         periodParts(engine)
                     case .month:
                         Card {
                             MonthGrid(engine: engine, month: cal.interval(.month, containing: anchor)) { select(day: $0) }
                             RingLegend()
                         }
+                        .tourAnchor("calendar.month")
                         periodParts(engine)
                     case .year:
                         Card {
@@ -55,6 +61,20 @@ struct CalendarView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom)
+            }
+            // 使用指南「日历与统计」：换视图、打开今天、滚到建议框，走完切回原来的视图
+            .onTourRequest("calendar.showWeek") { tourShow(.week, proxy) }
+            .onTourRequest("calendar.showMonth") { tourShow(.month, proxy) }
+            .onTourRequest("calendar.showDay") { tourShow(.day, proxy) }
+            .onTourRequest("calendar.scroll.trainAdvice") {
+                proxy.scrollTo("calendar.trainAdvice", anchor: .center)
+            }
+            .onTourRequest("calendar.scroll.dietAdvice") {
+                proxy.scrollTo("calendar.dietAdvice", anchor: .center)
+            }
+            .onTourRequest("calendar.restore") {
+                if let s = tourSaved { kind = s.0; anchor = s.1; tourSaved = nil }
+                proxy.scrollTo("calendar.top", anchor: .top)
             }
             #if DEBUG
             .task {
@@ -76,6 +96,13 @@ struct CalendarView: View {
                 }
             }
         }
+    }
+
+    private func tourShow(_ k: PeriodKind, _ proxy: ScrollViewProxy) {
+        if tourSaved == nil { tourSaved = (kind, anchor) }
+        kind = k
+        anchor = .now
+        proxy.scrollTo("calendar.top", anchor: .top)
     }
 
     private var header: some View {

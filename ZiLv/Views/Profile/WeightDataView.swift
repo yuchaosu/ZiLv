@@ -172,9 +172,15 @@ struct WeightDataView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
-    @Query(sort: \WeightRecord.date, order: .reverse) private var weights: [WeightRecord]
+    @Query(sort: \WeightRecord.date, order: .reverse) private var stored: [WeightRecord]
     @State private var range: Range = .quarter
     @State private var showWeight = false
+    /// 使用指南「体重与身体数据」：没有体重记录时显示的示例（不保存）
+    @State private var tourWeights: [WeightRecord]?
+
+    private var weights: [WeightRecord] {
+        (TourChapter.isRunning(TourChapter.bodyDataID) ? tourWeights : nil) ?? stored
+    }
 
     enum Range: String, CaseIterable, Identifiable {
         case month = "30 天", quarter = "90 天", year = "1 年", all = "全部"
@@ -196,12 +202,14 @@ struct WeightDataView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             Section {
                 Picker("范围", selection: $range) {
                     ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .tourAnchor("weightData.range")
                 if inRange.count >= 2 {
                     WeightFatChart(weights: inRange, target: profile.targetWeightKg, height: 240)
                 } else {
@@ -224,8 +232,10 @@ struct WeightDataView: View {
                             if !w.sourceName.isEmpty { Text(w.sourceName).font(.caption2).foregroundStyle(.secondary) }
                         }
                     }
+                    .tourAnchor(w === weights.first ? "weightData.list" : nil)
                 }
                 .onDelete { idx in
+                    guard !TutorialCenter.isActive else { return }
                     for i in idx { RecordStore.deleteWeight(weights[i], context: context, health: health) }
                 }
             } header: {
@@ -234,6 +244,11 @@ struct WeightDataView: View {
                 Text("左滑删除。从「健康」导入的记录只在本 App 删除，不影响「健康」里的原始数据。")
             }
         }
+        // 使用指南：没有体重记录时换成示例；滚到记录列表
+        .onTourRequest("weightData.demo") { if stored.count < 2 { tourWeights = TourDemo.weights().reversed() } }
+        .onTourRequest("weightData.scroll.list") { if let first = weights.first { proxy.scrollTo(first.id, anchor: .center) } }
+        }
+        .tourScreen("weightData")
         .navigationTitle("体重 / 体脂")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -244,6 +259,7 @@ struct WeightDataView: View {
         }
         .sheet(isPresented: $showWeight) {
             WeightEntryView(initial: profile.weightKg) { kg, date in
+                guard !TutorialCenter.isActive else { return }
                 RecordStore.addWeight(kg, date: date, profile: profile, context: context, health: health)
             }
             .presentationDetents([.medium])

@@ -27,6 +27,13 @@ extension TourChapter {
         // MARK: c3
         barPath,
         outdoor,
+        // MARK: c5
+        bodyData,
+        cycle,
+        healthNotify,
+        calendarStats,
+        dataSettings,
+        widgetsWatch,
     ]
 
     static func all(_ c: Context) -> [TourChapter] { registry.compactMap { $0(c) } }

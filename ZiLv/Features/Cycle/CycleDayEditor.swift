@@ -35,6 +35,7 @@ struct CycleDayEditor: View {
                         ForEach(FlowLevel.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .tourAnchor("cycleDay.flow")
                 } header: {
                     Text("经量")
                 } footer: {
@@ -72,6 +73,7 @@ struct CycleDayEditor: View {
                 if hasRecord {
                     Section {
                         Button("删除这天的记录", role: .destructive) {
+                            guard !TutorialCenter.isActive else { return }
                             CycleStore.delete(date: date, context)
                             dismiss()
                         }
@@ -83,10 +85,11 @@ struct CycleDayEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { dismiss() }.tourAnchor("cycleDay.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
+                        guard !TutorialCenter.isActive else { return }
                         CycleStore.save(date: date, flow: flow,
                                         symptoms: CycleSymptom.all.filter(symptoms.contains)
                                             + symptoms.subtracting(CycleSymptom.all).sorted(),
@@ -94,11 +97,13 @@ struct CycleDayEditor: View {
                         dismiss()
                     }
                     .bold()
+                    .tourAnchor("cycleDay.save")
                 }
             }
             .onAppear(perform: load)
         }
         .presentationDetents([.medium, .large])
+        .tourScreen("cycleDay")
     }
 
     private func load() {

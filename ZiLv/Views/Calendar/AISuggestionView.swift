@@ -46,6 +46,8 @@ struct AISuggestionView: View {
     }
 
     private func run() async {
+        // 引导中不联网
+        guard !TutorialCenter.isActive else { return }
         guard await consent.ensure(.statistics, provider: AIProvider.current) else { return }
         loading = true
         defer { loading = false }

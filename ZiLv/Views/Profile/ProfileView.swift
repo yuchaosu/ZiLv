@@ -21,6 +21,8 @@ struct ProfileView: View {
     @Query(sort: \WeightRecord.date) private var weights: [WeightRecord]
     @State private var showEdit = false
     @State private var showWeight = false
+    /// 使用指南「体重与身体数据」：没有体重记录时显示的示例（不保存）
+    @State private var tourWeights: [WeightRecord]?
     @AppStorage("exercise_goal_kcal") private var exerciseGoal: Double = 300
 
     var body: some View {
@@ -76,9 +78,12 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    let recent = weights.filter { $0.date >= Date.now.addingTimeInterval(-90 * 86400) }
+                    let recent = (TourChapter.isRunning(TourChapter.bodyDataID) ? tourWeights : nil)
+                        ?? weights.filter { $0.date >= Date.now.addingTimeInterval(-90 * 86400) }
                     if recent.count >= 2 {
                         WeightFatChart(weights: recent, target: profile.targetWeightKg, height: 180)
+                            .tourAnchor("profile.weightChart")
+                            .id("profile.weightChart")
                     }
                     if let last = weights.last {
                         LabeledContent("最近一次", value: last.weightKg.bodyWeightText
@@ -87,8 +92,12 @@ struct ProfileView: View {
                     NavigationLink { WeightDataView(profile: profile) } label: {
                         Label("体重 / 体脂数据", systemImage: "chart.xyaxis.line")
                     }
+                    .tourAnchor("profile.weightData")
                     Button { showWeight = true } label: { Label("记录体重", systemImage: "plus") }
+                        .tourAnchor("profile.weightAdd")
+                        .id("profile.weightAdd")
                     NavigationLink { MeasurementsView() } label: { Label("围度与体态照片", systemImage: "ruler") }
+                        .tourAnchor("profile.measurements")
                 } header: {
                     Text("体重")
                 }
@@ -106,6 +115,15 @@ struct ProfileView: View {
             }
             // 使用指南：滚到「设置」
             .onTourRequest("profile.scroll.settings") { withAnimation { proxy.scrollTo("profile.settings", anchor: .center) } }
+            // 使用指南「体重与身体数据」：滚到体重；没有体重记录时换成示例（不保存）
+            .onTourRequest("profile.scroll.weight") { proxy.scrollTo("profile.weightAdd", anchor: .center) }
+            .onTourRequest("profile.weightDemo") {
+                let since = Date.now.addingTimeInterval(-90 * 86400)
+                if weights.filter({ $0.date >= since }).count < 2 { tourWeights = TourDemo.weights() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    proxy.scrollTo("profile.weightChart", anchor: .center)
+                }
+            }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
@@ -113,6 +131,7 @@ struct ProfileView: View {
             .sheet(isPresented: $showEdit) { ProfileEditView(profile: profile) }
             .sheet(isPresented: $showWeight) {
                 WeightEntryView(initial: profile.weightKg) { kg, date in
+                    guard !TutorialCenter.isActive else { return }
                     RecordStore.addWeight(kg, date: date, profile: profile, context: context, health: health)
                 }
                 .presentationDetents([.medium])
@@ -198,6 +217,7 @@ struct WeightEntryView: View {
                                 .multilineTextAlignment(.trailing)
                                 .focused($weightFocused)
                                 .frame(maxWidth: 120)
+                                .tourAnchor("weightEntry.field")
                             Text(unit.symbol).foregroundStyle(.secondary)
                         }
                     }
@@ -211,20 +231,26 @@ struct WeightEntryView: View {
                 }
             }
             .keyboardDoneButton()
-            .onAppear { weightFocused = true }
+            // 引导中不弹键盘（会挡住气泡）
+            .onAppear { if !TutorialCenter.isActive { weightFocused = true } }
             .navigationTitle("记录体重")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }.tourAnchor("weightEntry.cancel")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
+                        guard !TutorialCenter.isActive else { return }
                         guard let kg, valid else { return }
                         onSave(kg, date); dismiss()
                     }
                     .disabled(!valid)
+                    .tourAnchor("weightEntry.save")
                 }
             }
         }
+        .tourScreen("weightEntry")
     }
 }
 

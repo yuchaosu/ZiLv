@@ -20,8 +20,10 @@ struct StorageManagementView: View {
                     LabeledContent("轨迹分析视频", value: usage.barPathVideos.byteText)
                     LabeledContent("地图缓存", value: usage.maps.byteText)
                     LabeledContent("合计", value: usage.total.byteText).bold()
+                        .tourAnchor("storage.usage")
                 } else {
                     HStack { ProgressView(); Text("正在统计…").foregroundStyle(.secondary) }
+                        .tourAnchor("storage.usage")
                 }
             } header: {
                 Text("占用空间")
@@ -36,6 +38,7 @@ struct StorageManagementView: View {
             Section {
                 if packs.isEmpty && browse.count == 0 {
                     Text("没有地图缓存").foregroundStyle(.secondary).selectionDisabled()
+                        .tourAnchor("storage.maps")
                 }
                 ForEach(packs) { p in
                     VStack(alignment: .leading, spacing: 2) {
@@ -45,6 +48,7 @@ struct StorageManagementView: View {
                         if p.isStale() { Text("超过 60 天没用，可以清理").font(.caption2).foregroundStyle(.orange) }
                     }
                     .tag(p.id)
+                    .tourAnchor(p.id == packs.first?.id ? "storage.maps" : nil)
                 }
                 if browse.count > 0 {
                     VStack(alignment: .leading, spacing: 2) {
@@ -52,6 +56,7 @@ struct StorageManagementView: View {
                         Text("\(browse.count) 块 · \(browse.bytes.byteText)").font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(Self.browseID)
+                    .tourAnchor(packs.isEmpty ? "storage.maps" : nil)
                 }
             } header: {
                 HStack {
@@ -86,6 +91,7 @@ struct StorageManagementView: View {
         .environment(\.editMode, $editMode)
         .navigationTitle("存储管理")
         .navigationBarTitleDisplayMode(.inline)
+        .tourScreen("storage")
         .safeAreaInset(edge: .bottom) {
             if editMode.isEditing {
                 Button(role: .destructive) { confirmMaps = true } label: {
@@ -95,7 +101,10 @@ struct StorageManagementView: View {
             }
         }
         .confirmationDialog("删除所选的 \(selection.count) 项地图缓存？", isPresented: $confirmMaps, titleVisibility: .visible) {
-            Button("删除", role: .destructive) { deleteSelected() }
+            Button("删除", role: .destructive) {
+                guard !TutorialCenter.isActive else { return }
+                deleteSelected()
+            }
         } message: {
             Text("删除后离线时将无法显示这些地图，联网后可重新下载。")
         }
@@ -113,6 +122,7 @@ struct StorageManagementView: View {
     }
 
     private func deleteSelected() {
+        guard !TutorialCenter.isActive else { return }
         if selection.contains(Self.browseID) { MapTileStore.shared.clearBrowseCache() }
         MapTileStore.shared.delete(packIDs: selection.subtracting([Self.browseID]))
         selection.removeAll()

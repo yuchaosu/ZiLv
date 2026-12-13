@@ -50,7 +50,8 @@ struct MeasurementsView: View {
             }
         }
         .navigationTitle("围度与体态")
-        .toolbar { Button { adding = true } label: { Image(systemName: "plus") } }
+        .toolbar { Button { adding = true } label: { Image(systemName: "plus") }.tourAnchor("measure.add") }
+        .tourScreen("measurements")
         .sheet(isPresented: $adding) {
             NavigationStack { MeasurementEditView(item: nil) }
         }
@@ -112,6 +113,7 @@ struct MeasurementEditView: View {
     }
 
     private func save() {
+        guard !TutorialCenter.isActive else { return }
         let m = item ?? BodyMeasurement(date: date)
         if item == nil { context.insert(m) }
         m.date = date

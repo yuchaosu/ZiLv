@@ -26,6 +26,7 @@ struct DaySummaryView: View {
                     CyclePhaseBadge(date: date)
                 }
             }
+            .tourAnchor("calendar.daySummary")
             ExercisePart(engine: engine, kind: .day, interval: interval, comparisons: []).id("exercise")
             DietPart(engine: engine, kind: .day, interval: interval, comparisons: []).id("diet")
         }
@@ -98,6 +99,8 @@ struct ExercisePart: View {
             // 包含今天的时段：智能建议（日历）放进同一个建议列表
             SuggestionList(title: "\(kind.next)训练建议", items: rules,
                            coach: interval.contains(.now) ? CoachAdvice.lines(for: .calendar) : [])
+                .tourAnchor(kind == .day ? "calendar.trainAdvice" : nil)
+                .id("calendar.trainAdvice")
             AISuggestionView(context: SuggestionOptimizer.trainingContext(s, profile: engine.profile, kind: kind, rules: rules), topic: .training)
         }
     }
@@ -235,6 +238,8 @@ struct DietPart: View {
             let rules = DietAnalyzer.suggestions(s, targets: t, goal: engine.profile.goal, kind: kind)
             SuggestionList(title: "\(kind.next)饮食建议", items: rules,
                            coach: interval.contains(.now) ? CoachAdvice.lines(for: .diet) : [])
+                .tourAnchor(kind == .day ? "calendar.dietAdvice" : nil)
+                .id("calendar.dietAdvice")
             if s.loggedDays > 0 {
                 AISuggestionView(context: SuggestionOptimizer.dietContext(
                     s, targets: t, profile: engine.profile, kind: kind,

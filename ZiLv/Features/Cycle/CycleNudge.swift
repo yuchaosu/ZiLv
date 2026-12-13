@@ -91,11 +91,13 @@ struct CycleNudgeCard: View {
     }
 
     private func start(_ offset: Int) {
+        guard !TutorialCenter.isActive else { return }
         CycleStore.startPeriod(today: Date.now.startOfDay.adding(days: offset), context)
         done = "已记录开始日，预测已更新。"
     }
 
     private func finish(_ offset: Int) {
+        guard !TutorialCenter.isActive else { return }
         CycleStore.finishPeriod(on: Date.now.startOfDay.adding(days: offset), context)
         done = "已记录结束，预测已更新。"
     }

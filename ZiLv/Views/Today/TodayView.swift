@@ -43,6 +43,7 @@ struct TodayView: View {
         let remaining = budget - intake.calories
 
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 16) {
                     DaySwitcher(date: $date)
@@ -142,6 +143,8 @@ struct TodayView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .tourAnchor("today.cycle")
+                        .id("today.cycle")
                     }
 
                     if let plan = plans.first, plan.isRolling {
@@ -208,6 +211,9 @@ struct TodayView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom)
+            }
+            // 使用指南「经期」：滚到经期卡片
+            .onTourRequest("today.scroll.cycle") { proxy.scrollTo("today.cycle", anchor: .center) }
             }
             .background(Color(.systemGroupedBackground))
             // 首页不显示标题（返回按钮里仍叫「首页」）
