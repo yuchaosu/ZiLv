@@ -560,7 +560,10 @@ extension RollingSchedulerTests {
         XCTAssertEqual(r.today.status, .addOnDay(.cardio))
         let p = WatchPayloadMapper.payload(plan: plan, sessions: [], now: dec(10), rolling: r)
         XCTAssertEqual(p.todayLabel, "有氧日")
-        XCTAssertEqual(p.today?.exercises.map(\.name), [plan.rollingSettings.cardio.effectiveExerciseName])
+        // 不预设项目：只发待选的「有氧」，手表上开始前选
+        XCTAssertEqual(p.today?.exercises.map(\.name), ["有氧"])
+        XCTAssertEqual(p.today?.exercises.map(\.pickKind), ["cardio"])
+        XCTAssertEqual(p.today?.needsCardioPick, true)
         XCTAssertEqual(p.today?.weekdayIndex, -1)
         XCTAssertNil(p.today?.planDayID)
         let f = WatchFinishedSession(uid: "c", title: "有氧", planWeekdayIndex: -1, startedAt: dec(10), endedAt: dec(10),

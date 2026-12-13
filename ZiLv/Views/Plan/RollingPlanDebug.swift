@@ -36,8 +36,7 @@ enum RollingPlanDemo {
         let plan = RollingPlanner.generate(options: PlanOptions(goal: .gainMuscle, experience: .intermediate, daysPerWeek: 6,
                                                                 minutesPerSession: 60, hasGym: true),
                                            profile: profile, mode: .rolling,
-                                           cardio: AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength,
-                                                             exerciseName: "椭圆机"))
+                                           cardio: AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength))
         plan.title = "三分化 · 隔日有氧"
         var st = plan.rollingSettings
         st.restWeekdays = [5]   // 默认周六休息
@@ -65,8 +64,7 @@ enum RollingPlanDemo {
         let plan = RollingPlanner.generate(options: PlanOptions(goal: .gainMuscle, experience: .intermediate, daysPerWeek: 6,
                                                                 minutesPerSession: 60, hasGym: true),
                                            profile: profile, mode: .rolling,
-                                           cardio: AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength,
-                                                             exerciseName: "椭圆机"))
+                                           cardio: AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength))
         plan.title = "三分化 · 隔日有氧"
         let cal = Calendar.mondayFirst
         let today = cal.startOfDay(for: .now)

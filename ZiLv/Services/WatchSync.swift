@@ -10,6 +10,16 @@ import Observation
 enum WatchPayloadMapper {
     /// 计划中的一个动作 → 手表动作；动作库里找不到的跳过（与 iPhone 上「开始训练」一致）
     static func exercise(_ pe: PlanExercise) -> WatchPlanExercise? {
+        // 有氧 / HIIT 不预设项目：发一个待选的「有氧」，手表上开始前选
+        if let k = pe.addOnPick {
+            let ph = CardioPick.placeholder(k)
+            var w = WatchPlanExercise(name: pe.name, recordType: .time, sets: 0, reps: 0, seconds: Int(pe.durationMinutes * 60),
+                                      restSeconds: 0, met: pe.met, isStrength: false,
+                                      durationUnit: TimingUnitPrefs.duration(for: ph.name, cardio: true),
+                                      healthActivityRaw: ph.healthType.rawValue, prescription: pe.prescription)
+            w.pickKind = k.rawValue
+            return w
+        }
         guard let ex = ExerciseLibrary.named(pe.name) else { return nil }
         let lower = WatchPlanExercise.leadingNumber(pe.reps)
         let strengthLike = pe.sets > 0
@@ -65,14 +75,14 @@ enum WatchPayloadMapper {
         return result
     }
 
-    static func payload(plan: WorkoutPlan, sessions: [WorkoutSession], now: Date = .now,
+    static func payload(plan: WorkoutPlan, sessions: [WorkoutSession], records: [WorkoutRecord] = [], now: Date = .now,
                         rolling: RollingResult? = nil) -> WatchPlanPayload {
         var days = (plan.isRolling ? plan.cycleDays : plan.days).map(day)
         // 附上每个动作的个人纪录和力量增长建议
-        let records = Dictionary(PersonalRecords.all(sessions).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        let prs = Dictionary(PersonalRecords.all(sessions).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         for d in days.indices {
             for e in days[d].exercises.indices {
-                if let r = records[days[d].exercises[e].name], r.maxWeight > 0 {
+                if let r = prs[days[d].exercises[e].name], r.maxWeight > 0 {
                     days[d].exercises[e].recordWeight = r.maxWeight
                     days[d].exercises[e].record1RM = r.best1RM
                 }
@@ -104,14 +114,29 @@ enum WatchPayloadMapper {
             }
         }
         let quick = quickExercises(sessions: sessions, plan: days)
-        let names = Set((days + [today].compactMap { $0 }).flatMap { $0.exercises.map(\.name) } + quick.map(\.name))
+        // 今天的有氧没预设项目：带上可选的项目（最近做过的在前）
+        var cardioRecent: [WatchPlanExercise]?
+        var cardioOthers: [WatchPlanExercise]?
+        if today?.needsCardioPick == true {
+            let recent = CardioPick.recent(records: records, sessions: sessions)
+            let all = CardioPick.options(recent: recent)
+            let toWatch: (Exercise) -> WatchPlanExercise? = { e in
+                var pe = PlanExercise(from: e)
+                pe.durationMinutes = 0
+                return exercise(pe)
+            }
+            cardioRecent = recent.compactMap(toWatch)
+            cardioOthers = all.dropFirst(recent.count).compactMap(toWatch)
+        }
+        let names = Set((days + [today].compactMap { $0 }).flatMap { $0.exercises.map(\.name) } + quick.map(\.name)
+                        + (cardioRecent ?? []).map(\.name))
         let deload = DeloadPlanner.isActive || (rolling?.today.deload ?? false)
         return WatchPlanPayload(planTitle: plan.title, generatedAt: now, days: days,
                                 previousSets: previousSets(for: names, sessions: sessions),
                                 weightUnit: WeightUnit.training, bodyWeightUnit: WeightUnit.body,
                                 deload: deload ? true : nil,
                                 cycle: plan.isRolling ? true : nil, today: today, todayLabel: todayLabel,
-                                quick: quick.isEmpty ? nil : quick)
+                                quick: quick.isEmpty ? nil : quick, cardioRecent: cardioRecent, cardioOthers: cardioOthers)
     }
 
     /// 手表「随时练」可选的动作：最近练过的力量动作在前，再补计划里的，最多 16 个。
@@ -159,7 +184,8 @@ enum WatchPayloadMapper {
     /// 手表结束的训练 → 本地 WorkoutSession（已结束，uid 与手表一致以便去重）
     static func workoutSession(from f: WatchFinishedSession) -> WorkoutSession {
         let exercises: [SessionExercise] = f.exercises.compactMap { fe in
-            guard let ex = ExerciseLibrary.named(fe.name) else { return nil }
+            // 没选项目就开始的「有氧」（旧版手表）按综合有氧收下
+            guard let ex = ExerciseLibrary.named(fe.name) ?? CardioPick.fallback(fe.name) else { return nil }
             var se = SessionExercise(exercise: ex, sets: fe.sets.map(workoutSet))
             se.restSeconds = fe.restSeconds
             se.variant = fe.variant ?? ExerciseLibrary.impliedVariant(fe.name)
@@ -319,7 +345,9 @@ final class WatchSync: NSObject, WCSessionDelegate {
         contextPlan = nil
         if let plan = PlanLibrary.active(in: context) {
             let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
-            contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions,
+            let since = Date.now.adding(days: -180)
+            let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.date >= since }))) ?? []
+            contextPlan = WatchCoding.encode(WatchPayloadMapper.payload(plan: plan, sessions: sessions, records: records,
                                                                        rolling: plan.isRolling ? RollingPlanner.result(plan: plan) : nil))
         }
         updateContext()

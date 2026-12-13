@@ -134,12 +134,13 @@ struct DayDetailView: View {
     var body: some View {
         List {
             Section {
-                Button {
-                    store.start(day: day)
-                } label: {
-                    Label("开始训练", systemImage: "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
+                Group {
+                    if day.needsCardioPick {
+                        // 有氧没预设项目：先选这次做什么
+                        NavigationLink { WatchCardioPickView(store: store, day: day) } label: { startLabel }
+                    } else {
+                        Button { store.start(day: day) } label: { startLabel }
+                    }
                 }
                 .listRowBackground(Color.brand.opacity(0.85).clipShape(RoundedRectangle(cornerRadius: 12)))
                 .foregroundStyle(.black)
@@ -162,9 +163,48 @@ struct DayDetailView: View {
         .navigationTitle(isToday ? "今天" : day.title)
     }
 
+    private var startLabel: some View {
+        Label("开始训练", systemImage: "play.fill")
+            .font(.headline)
+            .frame(maxWidth: .infinity)
+    }
+
     private func lastText(_ e: WatchPlanExercise) -> String? {
         guard let sets = store.plan?.previousSets[e.name], !sets.isEmpty else { return nil }
         let working = sets.filter { $0.kind != .warmup }
         return (working.isEmpty ? sets : working).prefix(3).map { $0.summary(e.recordType, unit: e.unit) }.joined(separator: " ")
+    }
+}
+
+/// 这次做什么有氧：最近做过的在前（iPhone 按记录同步过来），选了就开始；运动类型按选中的项目
+struct WatchCardioPickView: View {
+    let store: WatchStore
+    let day: WatchPlanDay
+
+    var body: some View {
+        let recent = store.plan?.cardioRecent ?? []
+        let others = store.plan?.cardioOthers ?? []
+        List {
+            if !recent.isEmpty {
+                Section("最近做过") { ForEach(recent) { row($0) } }
+            }
+            if !others.isEmpty {
+                Section(recent.isEmpty ? "有氧" : "其他有氧") { ForEach(others) { row($0) } }
+            }
+            Section {
+                Button { store.start(day: day) } label: {
+                    Label("不指定，记为有氧", systemImage: "figure.mixed.cardio")
+                }
+            } footer: {
+                Text("每次可以不一样。其他项目在 iPhone 上选。")
+            }
+        }
+        .navigationTitle("做什么有氧")
+    }
+
+    private func row(_ e: WatchPlanExercise) -> some View {
+        Button { store.start(day: day.choosing(e)) } label: {
+            Text(e.displayName).font(.headline)
+        }
     }
 }
