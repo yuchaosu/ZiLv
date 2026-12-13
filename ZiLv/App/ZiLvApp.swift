@@ -560,6 +560,9 @@ private struct DebugScreen: ViewModifier {
                 VLCDWarningView(profile: profile)
             case "dietinfo":
                 NavigationStack { DietModeInfoView(mode: DietMode(rawValue: UserDefaults.standard.string(forKey: "debugDietInfo") ?? "") ?? .timeRestricted) }
+            case "myfoods", "myproducts", "ingredientform", "productform", "builtinfood", "picker":
+                // 我的食材 / 成品（内存数据库里的示例，不写入真实数据）
+                MyFoodsDebugScreen(screen: screen ?? "")
             case "food":
                 FoodAmountView(ingredient: FoodDatabase.named("鸡腿")!.ingredient(), meal: .lunch, date: .now)
             default:

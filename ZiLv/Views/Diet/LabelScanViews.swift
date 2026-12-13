@@ -18,6 +18,7 @@ struct NutritionLabelScanView: View {
     @State private var error: String?
     /// 识别结果（可修改）：数值按标签上印的（每份标注时就是每份），保存时再换算每 100 g
     @State private var edit = LabelEdit()
+    @State private var askUsable = false
     /// 截图用：直接显示一份识别结果
     var debugReading: LabelReading? = nil
 
@@ -102,7 +103,7 @@ struct NutritionLabelScanView: View {
                                              : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                     }
                     Section {
-                        Button("保存为我的食物") { save(r) }
+                        Button("保存为我的成品") { askUsable = true }
                             .disabled(!edit.canSave)
                     } footer: {
                         if edit.name.trimmingCharacters(in: .whitespaces).isEmpty { Text("填上名称才能保存。") }
@@ -131,6 +132,10 @@ struct NutritionLabelScanView: View {
                 }
             }
             .errorAlert($error)
+            .usableAsIngredientAlert(isPresented: $askUsable) { usable in
+                edit.usableAsIngredient = usable
+                if let r = reading { save(r) }
+            }
         }
     }
 
@@ -157,18 +162,8 @@ struct NutritionLabelScanView: View {
     }
 
     private func save(_ r: LabelReading) {
-        let p = edit.per100Values
-        let food = CustomFood(name: edit.name.trimmingCharacters(in: .whitespaces), variant: "", brand: edit.brand,
-                              barcode: r.barcode,
-                              per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
-                              sodiumMg: p.extras.sodiumMg, sugar: p.extras.sugar,
-                              unit: "份", unitGrams: max(edit.servingGrams > 0 ? edit.servingGrams : 100, 1),
-                              source: r.source)
         // 液体：每 100 mL / 每份毫升按密度 1 存（每 100 g / 克数），记录时按毫升
-        food.isLiquid = edit.liquid
-        food.density = 1
-        food.saturatedFat = p.extras.saturatedFat; food.transFat = p.extras.transFat
-        food.cholesterolMg = p.extras.cholesterolMg; food.fiber = p.extras.fiber; food.addedSugar = p.extras.addedSugar
+        let food = edit.makeFood(kind: .product, source: r.source)
         context.insert(food)
         onSave(food)
         dismiss()
@@ -176,7 +171,7 @@ struct NutritionLabelScanView: View {
 }
 
 /// 扫描页上可修改的识别结果。数值是标签上印的（每份或每 100 g），nil = 没识别到
-struct LabelEdit {
+struct LabelEdit: Equatable {
     var name = ""
     var brand = ""
     var perServing = false
@@ -194,6 +189,20 @@ struct LabelEdit {
     var addedSugar: Double?
     var fiber: Double?
     var sodiumMg: Double?
+    // 以下用于自建食物的编辑表单（扫描页用默认值）
+    var variant = ""
+    var barcode = ""
+    /// 成品每份的单位名（瓶、袋…）
+    var unit = "份"
+    /// 液体密度（g/mL）；扫描页按 1
+    var density: Double = 1
+    /// 食材的常用单位与数量（固体克、液体毫升）；0 = 没设
+    var commonUnit = ""
+    var commonAmount: Double = 0
+    /// 成品也能当食材用
+    var usableAsIngredient = true
+    /// 成品切到食材表单时暂存的"按每份标注"（食材表单只显示每 100），切回成品 / 保存时还原
+    var hiddenPerServing = false
 
     /// 千焦与千卡联动
     var kJ: Double? {
@@ -204,7 +213,7 @@ struct LabelEdit {
     init() {}
 
     init(_ r: LabelReading) {
-        name = r.name; brand = r.brand
+        name = r.name; brand = r.brand; barcode = r.barcode
         perServing = r.isPerServing
         liquid = r.isLiquid
         servingGrams = r.servingGrams ?? 0
@@ -224,14 +233,21 @@ struct LabelEdit {
         return perServing ? "每份 \(servingGrams.trimmedNumber) g" : "每 100 g"
     }
 
+    /// 热量填了（0 千卡的饮料也可以）、名称不空、按每份时份量不为 0
     var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty && (kcal ?? 0) > 0
+        !name.trimmingCharacters(in: .whitespaces).isEmpty && (kcal ?? -1) >= 0
             && (!perServing || servingGrams > 0)
+    }
+
+    /// 标签上印的数 ÷ 每 100 g 存储值。液体：每 100 mL = 每 100 g × 密度
+    var printFactor: Double {
+        let d = liquid ? max(density, 0.01) : 1
+        return perServing && servingGrams > 0 ? servingGrams * d / 100 : d
     }
 
     /// 换算为每 100 g（可选项没识别到 = -1）
     var per100Values: (kcal: Double, protein: Double, carbs: Double, fat: Double, extras: NutrientExtras) {
-        let k = perServing && servingGrams > 0 ? 100 / servingGrams : 1
+        let k = 1 / printFactor
         func v(_ x: Double?) -> Double { (x ?? 0) * k }
         func o(_ x: Double?) -> Double { x.map { $0 * k } ?? -1 }
         return (v(kcal), v(protein), v(carbs), v(fat),
@@ -241,7 +257,7 @@ struct LabelEdit {
 }
 
 /// 一行可修改的识别结果：没识别到的显示灰色"未识别"，直接填
-private struct EditValueRow: View {
+struct EditValueRow: View {
     let title: String
     @Binding var value: Double?
     let unit: String

@@ -9,7 +9,7 @@ struct FoodSearchView: View {
     @State private var saved = false
 
     var body: some View {
-        FoodPickerView(dismissOnPick: false) { picked = $0 }
+        FoodPickerView(dismissOnPick: false, use: .meal) { picked = $0 }
             .sheet(item: $picked, onDismiss: { if saved { dismiss() } }) { i in
                 FoodAmountView(ingredient: i, meal: meal, date: date) { saved = true }
                     .presentationDetents([.medium, .large])

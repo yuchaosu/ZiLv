@@ -14,6 +14,7 @@ struct DietView: View {
     @State private var date = Date.now
     @State private var mode: AddFoodMode?
     @State private var meal = MealType.suggested()
+    @State private var showMyFoods = false
 
     private var dayFoods: [FoodEntry] { foods.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
 
@@ -123,10 +124,13 @@ struct DietView: View {
             .toolbar {
                 Menu {
                     addButtons(for: MealType.suggested())
+                    Divider()
+                    Button { showMyFoods = true } label: { Label("管理我的食材 / 成品", systemImage: "list.bullet.rectangle") }
                 } label: {
                     Image(systemName: "plus")
                 }
             }
+            .navigationDestination(isPresented: $showMyFoods) { MyFoodsView() }
             .sheet(item: $mode) { mode in
                 let logDate = date.withCurrentTime()
                 switch mode {

@@ -1,0 +1,676 @@
+import SwiftUI
+import SwiftData
+import VisionKit
+
+// MARK: - 自建食物的编辑草稿（复用扫描页的 LabelEdit：数值按"标签上印的"基准，保存时换算每 100 g）
+
+extension LabelEdit {
+    /// 从已保存的食物载入：数值按保存时的基准显示（成品按每份标注的显示每份，其余每 100 g / 100 mL）
+    init(food f: CustomFood) {
+        self.init()
+        name = f.name; brand = f.brand; variant = f.variant; barcode = f.barcode
+        liquid = f.isLiquid
+        density = f.isLiquid ? max(f.density, 0.01) : 1
+        unit = f.unit.isEmpty ? "份" : f.unit
+        servingGrams = f.unitGrams / (liquid ? density : 1)
+        perServing = f.kind == .product && f.labelPerServing && servingGrams > 0
+        hiddenPerServing = f.kind == .ingredient && f.labelPerServing && servingGrams > 0
+        usableAsIngredient = f.usableAsIngredient
+        if let c = f.effectiveCommonUnit {
+            commonUnit = c.unit
+            commonAmount = c.grams / (liquid ? density : 1)
+        }
+        let k = printFactor
+        func o(_ v: Double) -> Double? { v < 0 ? nil : v * k }
+        kcal = f.kcal * k; protein = f.protein * k; carbs = f.carbs * k; fat = f.fat * k
+        sugar = o(f.sugar); sodiumMg = o(f.sodiumMg); saturatedFat = o(f.saturatedFat); transFat = o(f.transFat)
+        cholesterolMg = o(f.cholesterolMg); fiber = o(f.fiber); addedSugar = o(f.addedSugar)
+    }
+
+    /// 所有数值乘以 k（未填的保持未填）
+    private mutating func scaleValues(_ k: Double) {
+        func s(_ v: inout Double?) { v = v.map { $0 * k } }
+        s(&kcal); s(&protein); s(&carbs); s(&fat); s(&sugar); s(&sodiumMg); s(&saturatedFat)
+        s(&transFat); s(&cholesterolMg); s(&fiber); s(&addedSugar)
+    }
+
+    /// 改"数值按"的基准。keepNutrition：数值跟着换算（编辑已保存的食物）；否则数字不变，只是告诉 App 标签按什么标注
+    mutating func setPerServing(_ new: Bool, keepNutrition: Bool) {
+        guard new != perServing else { return }
+        let old = printFactor
+        perServing = new
+        if keepNutrition, !new || servingGrams > 0 { scaleValues(printFactor / old) }
+    }
+
+    /// 改每份份量（克 / 毫升）。按每份标注时：keepNutrition 则换算数值，否则数值不变（标签上的数没错，是份量填错了）
+    mutating func setServing(_ amount: Double, keepNutrition: Bool) {
+        let old = servingGrams
+        servingGrams = amount
+        if keepNutrition, perServing, old > 0, amount > 0 { scaleValues(amount / old) }
+    }
+
+    /// 切换种类：食材表单只显示每 100 g / mL，成品按每份标注的先换算成每 100（营养不变），切回成品时还原每份显示
+    mutating func prepare(for kind: FoodKind) {
+        if kind == .ingredient {
+            if perServing { hiddenPerServing = true; setPerServing(false, keepNutrition: true) }
+        } else if hiddenPerServing {
+            hiddenPerServing = false
+            setPerServing(true, keepNutrition: true)
+        }
+    }
+
+    /// 写回食物。成品的份量（unit / unitGrams）和食材的常用单位分开存，切换种类时隐藏的字段原样保留
+    func apply(to f: CustomFood, kind: FoodKind) {
+        let p = per100Values
+        let d = liquid ? max(density, 0.01) : 1
+        f.name = name.trimmingCharacters(in: .whitespaces)
+        f.brand = brand.trimmingCharacters(in: .whitespaces)
+        f.barcode = barcode.filter { !$0.isWhitespace }
+        f.variant = variant.trimmingCharacters(in: .whitespaces)
+        f.kcal = p.kcal; f.protein = p.protein; f.carbs = p.carbs; f.fat = p.fat
+        f.sugar = p.extras.sugar; f.sodiumMg = p.extras.sodiumMg; f.saturatedFat = p.extras.saturatedFat
+        f.transFat = p.extras.transFat; f.cholesterolMg = p.extras.cholesterolMg; f.fiber = p.extras.fiber
+        f.addedSugar = p.extras.addedSugar
+        f.isLiquid = liquid
+        f.density = d
+        let u = unit.trimmingCharacters(in: .whitespaces)
+        f.unit = u.isEmpty ? "份" : u
+        f.unitGrams = servingGrams > 0 ? max(servingGrams * d, 0.1) : 100
+        f.labelPerServing = perServing || hiddenPerServing
+        f.usableAsIngredient = usableAsIngredient
+        let cu = commonUnit.trimmingCharacters(in: .whitespaces)
+        f.commonUnit = commonAmount > 0 ? cu : ""
+        f.commonUnitGrams = commonAmount > 0 && !cu.isEmpty ? commonAmount * d : 0
+        f.kind = kind
+    }
+
+    /// 内置食物（原始数据）的某个状态
+    init(builtIn f: FoodItem, variant v: FoodVariant) {
+        self.init()
+        name = f.name; variant = v.label
+        liquid = f.density != nil
+        density = f.density ?? 1
+        commonUnit = f.unit(for: v)
+        commonAmount = f.unitGrams(for: v) / density
+        let k = density
+        kcal = v.per100.kcal * k; protein = v.per100.protein * k; carbs = v.per100.carbs * k; fat = v.per100.fat * k
+        let row = MicronutrientTable.per100[CustomFood.builtInKey(f.name, v.label)]
+        func m(_ x: Micro) -> Double? { row.flatMap { x.rawValue < $0.count ? $0[x.rawValue] * k : nil } }
+        fiber = m(.fiber); sugar = m(.sugar); saturatedFat = m(.saturatedFat); cholesterolMg = m(.cholesterol); sodiumMg = m(.sodium)
+    }
+
+    func makeFood(kind: FoodKind, source: IngredientSource) -> CustomFood {
+        let f = CustomFood(name: name, per100: Per100(kcal: 0, protein: 0, carbs: 0, fat: 0), source: source)
+        apply(to: f, kind: kind)
+        return f
+    }
+}
+
+// MARK: - 新建 / 编辑自建食物（食材、成品两种表单）
+
+struct CustomFoodFormView: View {
+    var initialName: String = ""
+    var existing: CustomFood?
+    var prefill: LabelReading?
+    var kind: FoodKind = .ingredient
+    /// 编辑内置食物（这一项 + 状态）：按内置数据预填，保存成一条新的自定义食材（记住基于哪条内置），内置那条不动
+    var builtIn: FoodItem? = nil
+    var builtInVariant = ""
+    var onSave: (CustomFood) -> Void = { _ in }
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var edit = LabelEdit()
+    @State private var currentKind = FoodKind.ingredient
+    @State private var loaded = false
+    @State private var showMore = false
+    @State private var showScanner = false
+    @State private var confirmDelete = false
+    @State private var askUsable = false
+    @State private var confirmDiscard = false
+    /// 打开时的内容：和它比有没有改动（有改动时下滑不能关、点取消要确认）
+    @State private var initial: LabelEdit?
+    @State private var initialKind = FoodKind.ingredient
+    private var hasChanges: Bool { loaded && (initial != edit || initialKind != currentKind) }
+
+    static let variantChips = ["生", "熟", "水煮", "蒸", "炒", "煎", "烤", "干"]
+    static let commonUnitChips = ["个", "片", "根", "勺", "碗", "杯"]
+    static let servingUnitChips = ["份", "瓶", "罐", "袋", "盒", "包", "块"]
+
+    private var isEditing: Bool { existing != nil }
+    /// 基于的内置食物（"鸡蛋·水煮"）
+    private var basedOnText: String? {
+        if let builtIn { return builtInVariant.isEmpty ? builtIn.name : "\(builtIn.name)·\(builtInVariant)" }
+        guard let key = existing?.basedOnBuiltInKey, !key.isEmpty else { return nil }
+        return key.hasSuffix("|") ? String(key.dropLast()) : key.replacingOccurrences(of: "|", with: "·")
+    }
+    private var per100Title: String { edit.liquid ? "每 100 mL" : "每 100 g" }
+    private var amountUnit: String { edit.liquid ? VolumeUnit.current.symbol : "g" }
+    private var unitName: String { edit.unit.trimmingCharacters(in: .whitespaces).isEmpty ? "份" : edit.unit }
+    private var basisTitle: String {
+        guard edit.perServing else { return per100Title }
+        let amt = edit.servingGrams > 0 ? (edit.liquid ? VolumeUnit.current.text(edit.servingGrams) : "\(edit.servingGrams.trimmedNumber) g") : "份量未填"
+        return "每\(unitName)（\(amt)）"
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let basedOnText {
+                    Section {
+                        Label("自定义（基于内置「\(basedOnText)」）", systemImage: "square.on.square").foregroundStyle(Color.brand)
+                    } footer: {
+                        Text("这是你的一份副本，内置那条原样保留；搜索和选择时两条都会出现（「自定义」「内置」标签）。不需要了删掉这份副本即可。")
+                    }
+                }
+                Section {
+                    Picker("种类", selection: kindBinding) {
+                        ForEach(FoodKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text(currentKind == .ingredient
+                         ? "食材：按每 100 g（液体每 100 mL）录入，如自家常吃但库里没有的肉、菜、粮。"
+                         : "成品：包装食品，按包装上的营养成分表录入。")
+                    + Text("两种都能直接记一餐；食材和标了「也可作为食材」的成品能放进菜谱。切换种类只换表单，已填的内容都保留。")
+                }
+                if currentKind == .ingredient { ingredientSections } else { productSections }
+                if isEditing {
+                    Section {
+                        Button("删除这个\(currentKind.title)", role: .destructive) { confirmDelete = true }
+                    } footer: {
+                        Text("修改或删除不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。")
+                    }
+                }
+            }
+            .keyboardDoneButton()
+            .navigationTitle(isEditing ? "编辑\(currentKind.title)" : "新建\(currentKind.title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { if hasChanges { confirmDiscard = true } else { dismiss() } }
+                        .confirmationDialog("放弃修改？", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                            Button("放弃修改", role: .destructive) { dismiss() }
+                            Button("继续编辑", role: .cancel) {}
+                        }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    // 新建成品保存前问一次：能不能当食材用
+                    Button("保存") { if currentKind == .product && !isEditing { askUsable = true } else { save() } }
+                        .disabled(!canSave)
+                }
+            }
+            .confirmationDialog("删除「\(edit.name)」？", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("删除", role: .destructive) {
+                    if let existing { context.delete(existing) }
+                    dismiss()
+                }
+            } message: { Text("已记录的饮食和菜谱不受影响。") }
+            .sheet(isPresented: $showScanner) {
+                NavigationStack {
+                    BarcodeScanner { code in edit.barcode = code; showScanner = false }
+                        .ignoresSafeArea()
+                        .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showScanner = false } } }
+                }
+            }
+            .usableAsIngredientAlert(isPresented: $askUsable) { usable in
+                edit.usableAsIngredient = usable
+                save()
+            }
+            .onAppear(perform: load)
+        }
+        .interactiveDismissDisabled(hasChanges)
+    }
+
+    private var canSave: Bool { edit.canSave && (currentKind == .product || !edit.perServing) }
+
+    // MARK: 食材
+
+    @ViewBuilder private var ingredientSections: some View {
+        Section {
+            TextField("名称（如：鸡胸肉）", text: $edit.name)
+            TextField("状态（可选，如：生、熟、水煮）", text: $edit.variant)
+            chips(Self.variantChips, selected: edit.variant) { edit.variant = edit.variant == $0 ? "" : $0 }
+        }
+        formSection
+        Section {
+            EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0, placeholder: "必填")
+            EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g", placeholder: "未填")
+            EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
+            EditValueRow(title: "脂肪", value: $edit.fat, unit: "g", placeholder: "未填")
+            DisclosureGroup("更多营养素", isExpanded: $showMore) { moreRows }
+        } header: { Text(per100Title) }
+        Section {
+            TextField("单位（可选，如：个、勺）", text: $edit.commonUnit)
+            chips(Self.commonUnitChips, selected: edit.commonUnit) { edit.commonUnit = edit.commonUnit == $0 ? "" : $0 }
+            EditValueRow(title: "1 \(edit.commonUnit.isEmpty ? "单位" : edit.commonUnit) =",
+                         value: commonAmountBinding, unit: amountUnit, placeholder: "未填")
+        } header: { Text("常用单位") } footer: {
+            Text("如 1 个鸡蛋 = 50 g、1 勺 = 15 mL。记一餐时默认用这个单位；做菜谱时默认按\(edit.liquid ? "毫升" : "克")，单位菜单里也能选它。")
+        }
+    }
+
+    // MARK: 成品
+
+    @ViewBuilder private var productSections: some View {
+        Section {
+            TextField("名称（如：全麦苏打饼干）", text: $edit.name)
+            TextField("品牌（可选）", text: $edit.brand)
+            HStack {
+                TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
+                if DataScannerViewController.isSupported {
+                    Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
+                        .buttonStyle(.borderless).accessibilityLabel("扫条码")
+                }
+            }
+        }
+        formSection
+        Section {
+            TextField("每份的单位（如：瓶、袋）", text: $edit.unit)
+            chips(Self.servingUnitChips, selected: edit.unit) { edit.unit = $0 }
+            EditValueRow(title: "1 \(unitName) =", value: servingBinding, unit: amountUnit, placeholder: "未填")
+            Toggle("也可作为食材", isOn: $edit.usableAsIngredient)
+            Picker("标签数值按", selection: perServingBinding) {
+                Text(per100Title).tag(false)
+                Text("每\(unitName)").tag(true)
+            }
+            .pickerStyle(.segmented)
+        } header: { Text("份量与标注基准") } footer: {
+            Text("按包装上营养成分表的标注基准填写，下面的数字和包装逐行一致；App 会自动换算成\(per100Title)保存。记一餐时默认按「\(unitName)」。打开「也可作为食材」后，做菜谱时它也出现在「我的食材」里（如番茄罐头、生抽、豆腐）。")
+        }
+        Section {
+            EditValueRow(title: "能量", value: $edit.kJ, unit: "kJ", decimals: 0, placeholder: "未填")
+            EditValueRow(title: "热量", value: $edit.kcal, unit: "千卡", decimals: 0, placeholder: "必填")
+            EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g", placeholder: "未填")
+            EditValueRow(title: "脂肪", value: $edit.fat, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
+            EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
+            EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　糖", value: $edit.sugar, unit: "g", placeholder: "未填")
+            EditValueRow(title: "　添加糖", value: $edit.addedSugar, unit: "g", placeholder: "未填")
+            EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
+            EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0, placeholder: "未填")
+        } header: { Text("营养成分（\(basisTitle)）") } footer: {
+            Text("千焦和千卡填一个即可，另一个自动换算（1 千卡 = 4.184 千焦）。")
+        }
+        if let k = edit.kcal, k > 0, !edit.perServing || edit.servingGrams > 0 {
+            let p = edit.per100Values
+            Section("成分分析") {
+                LabelAnalysisView(per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
+                                  extras: p.extras, servingGrams: edit.servingGrams > 0 ? edit.servingGrams * (edit.liquid ? edit.density : 1) : 100,
+                                  unit: unitName, liquidDensity: edit.liquid ? edit.density : nil)
+            }
+        }
+    }
+
+    // MARK: 共用
+
+    /// 固体 / 液体 + 液体密度
+    private var formSection: some View {
+        Section {
+            Picker("形态", selection: liquidBinding) {
+                Text("固体（克）").tag(false)
+                Text(VolumeUnit.current == .ml ? "液体（毫升）" : "液体（fl oz）").tag(true)
+            }
+            .pickerStyle(.segmented)
+            if edit.liquid {
+                EditValueRow(title: "密度", value: densityBinding, unit: "g/mL", decimals: 2, placeholder: "1")
+            }
+        } footer: {
+            if edit.liquid {
+                Text("饮料、牛奶、酱油等选液体，记录时按毫升。密度：水和多数饮料 1.0，食用油约 0.92，蜂蜜约 1.4，不确定就留空（按 1）。")
+            }
+        }
+    }
+
+    @ViewBuilder private var moreRows: some View {
+        EditValueRow(title: "膳食纤维", value: $edit.fiber, unit: "g", placeholder: "未填")
+        EditValueRow(title: "糖", value: $edit.sugar, unit: "g", placeholder: "未填")
+        EditValueRow(title: "添加糖", value: $edit.addedSugar, unit: "g", placeholder: "未填")
+        EditValueRow(title: "钠", value: $edit.sodiumMg, unit: "mg", decimals: 0, placeholder: "未填")
+        EditValueRow(title: "饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
+        EditValueRow(title: "反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
+        EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
+    }
+
+    private func chips(_ list: [String], selected: String, tap: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(list, id: \.self) { c in
+                    Button { tap(c) } label: {
+                        Text(c).font(.caption.bold())
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(selected == c ? Color.brand : Color.brand.opacity(0.12), in: Capsule())
+                            .foregroundStyle(selected == c ? Color.white : Color.brand)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+        }
+    }
+
+    // MARK: 绑定
+
+    /// 切换种类只换表单；食材表单只显示每 100 g，所以从"按每份"的成品切过来时把数值换算成每 100（营养不变）
+    private var kindBinding: Binding<FoodKind> {
+        Binding(get: { currentKind }, set: { k in
+            edit.prepare(for: k)
+            currentKind = k
+        })
+    }
+
+    private var perServingBinding: Binding<Bool> {
+        Binding(get: { edit.perServing }, set: { edit.setPerServing($0, keepNutrition: isEditing) })
+    }
+
+    /// 份量：液体按设置显示毫升 / fl oz，内部毫升
+    private var servingBinding: Binding<Double?> {
+        let v = VolumeUnit.current
+        return Binding(get: { edit.servingGrams > 0 ? (edit.liquid ? v.fromML(edit.servingGrams) : edit.servingGrams) : nil },
+                       set: { edit.setServing(($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 }, keepNutrition: isEditing) })
+    }
+
+    private var commonAmountBinding: Binding<Double?> {
+        let v = VolumeUnit.current
+        return Binding(get: { edit.commonAmount > 0 ? (edit.liquid ? v.fromML(edit.commonAmount) : edit.commonAmount) : nil },
+                       set: { edit.commonAmount = ($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 } })
+    }
+
+    /// 密度：标签按体积标注的数不变，换算出的每 100 g 跟着变
+    private var densityBinding: Binding<Double?> {
+        Binding(get: { edit.density == 1 ? nil : edit.density }, set: { edit.density = max($0 ?? 1, 0.01) })
+    }
+
+    private var liquidBinding: Binding<Bool> {
+        Binding(get: { edit.liquid }, set: { l in
+            edit.liquid = l
+            if !l { edit.density = 1 }
+        })
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        if existing == nil, let f = builtIn, let v = f.variant(builtInVariant) ?? f.variants.first {
+            currentKind = .ingredient
+            edit = LabelEdit(builtIn: f, variant: v)
+            showMore = true
+        } else if let e = existing {
+            edit = LabelEdit(food: e)
+            currentKind = e.kind
+            showMore = [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 }
+        } else if var r = prefill {
+            // 条码库 / 示例数据没有逐项的"识别到"标记：三大营养素和热量都算有
+            if r.found.isEmpty { r.found = ["energy", "protein", "fat", "carbs"] }
+            edit = LabelEdit(r)
+            if edit.name.isEmpty { edit.name = initialName }
+            currentKind = .product
+        } else {
+            edit.name = initialName
+            currentKind = kind
+        }
+        initial = edit
+        initialKind = currentKind
+    }
+
+    private func save() {
+        edit.prepare(for: currentKind)
+        let food: CustomFood
+        if let e = existing {
+            food = e
+            edit.apply(to: e, kind: currentKind)
+        } else {
+            food = edit.makeFood(kind: currentKind, source: prefill?.source ?? .custom)
+            if let f = builtIn { food.basedOnBuiltInKey = CustomFood.builtInKey(f.name, builtInVariant) }
+            context.insert(food)
+        }
+        onSave(food)
+        dismiss()
+    }
+}
+
+private extension Double {
+    func map(_ f: (Double) -> Double) -> Double { self > 0 ? f(self) : 0 }
+}
+
+// MARK: - 列表行
+
+/// 自建食物一行：成品显示品牌和每份份量，食材显示状态和常用单位；热量按每 100 g（液体每 100 mL / 8 fl oz）
+struct CustomFoodRow: View {
+    let food: CustomFood
+    /// 在食材列表里出现的成品：名字旁加「成品」小标签
+    var showKindTag = false
+
+    private var detail: String {
+        var parts: [String] = []
+        if food.kind == .product {
+            parts.append(food.servingText)
+            if !food.barcode.isEmpty { parts.append("条码 \(food.barcode)") }
+        } else {
+            if !food.variant.isEmpty { parts.append(food.variant) }
+            if let c = food.effectiveCommonUnit {
+                parts.append(food.isLiquid ? "1\(c.unit) ≈ \(VolumeUnit.current.text(c.grams / max(food.density, 0.01)))" : "1\(c.unit) ≈ \(Int(c.grams)) g")
+            }
+            if food.isLiquid { parts.append("液体") }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack {
+            FoodThumbnail(foodName: food.name, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(food.displayName).foregroundStyle(.primary)
+                    if showKindTag && food.kind == .product { FoodTag(text: "成品") }
+                    if !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
+                }
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer()
+            Text(food.liquidDensity.map {
+                let v = VolumeUnit.current
+                return "\(Int((food.kcal * $0 * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)"
+            } ?? "\(Int(food.kcal.rounded())) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: - 选择食材里的「我的成品」「我的食材」
+
+/// 分节见 CustomFood.sections：记一餐时「我的成品」「我的食材」两节；做菜谱时「我的食材」（含可作食材的成品）。左滑 / 长按可编辑、删除
+struct CustomFoodSections: View {
+    let foods: [CustomFood]
+    let use: FoodUse
+    var onPick: (CustomFood) -> Void
+    @Binding var editing: CustomFood?
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        ForEach(CustomFood.sections(foods, use: use), id: \.kind) { kind, list in
+                Section {
+                    ForEach(list) { c in
+                        Button { onPick(c) } label: { CustomFoodRow(food: c, showKindTag: kind == .ingredient) }
+                            .swipeActions {
+                                Button("删除", role: .destructive) { context.delete(c) }
+                                Button("编辑") { editing = c }.tint(.brand)
+                            }
+                            .contextMenu {
+                                Button { editing = c } label: { Label("编辑", systemImage: "pencil") }
+                                Button(role: .destructive) { context.delete(c) } label: { Label("删除", systemImage: "trash") }
+                            }
+                    }
+                } header: {
+                    HStack {
+                        Text("我的\(kind.title)")
+                        Spacer()
+                        NavigationLink("管理") { MyFoodsView(initialKind: kind) }
+                            .font(.caption).textCase(nil)
+                    }
+                }
+        }
+    }
+}
+
+// MARK: - 管理我的食材 / 成品
+
+struct MyFoodsView: View {
+    var initialKind: FoodKind = .ingredient
+    @Environment(\.modelContext) private var context
+    @Query(sort: \CustomFood.createdAt, order: .reverse) private var foods: [CustomFood]
+    @State private var kind: FoodKind?
+    @State private var query = ""
+    @State private var editing: CustomFood?
+    @State private var creating: FoodKind?
+
+    private var current: FoodKind { kind ?? initialKind }
+
+    var body: some View {
+        let list = CustomFood.managed(foods, tab: current).filter { (query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query)) }
+        List {
+            Section {
+                Picker("种类", selection: Binding(get: { current }, set: { kind = $0 })) {
+                    ForEach(FoodKind.allCases) { k in
+                        Text("\(k.title)（\(CustomFood.managed(foods, tab: k).count)）").tag(k)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            Section {
+                ForEach(list) { f in
+                    Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
+                }
+                .onDelete { idx in for i in idx { context.delete(list[i]) } }
+                if list.isEmpty {
+                    Button { creating = current } label: {
+                        Label(query.isEmpty ? "还没有\(current.title)，点这里新建" : "没有找到「\(query)」，新建一个", systemImage: "plus.circle")
+                    }
+                }
+            } footer: {
+                Text(current == .ingredient
+                     ? "食材页也列出标了「也可作为食材」的成品（带成品标签），它们和成品页里是同一条。点一下编辑，左滑删除。修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。"
+                     : "点一下编辑，左滑删除。修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。")
+            }
+        }
+        .searchable(text: $query, prompt: "搜索我的\(current.title)")
+        .navigationTitle("我的食材 / 成品")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            Menu {
+                ForEach(FoodKind.allCases) { k in
+                    Button { creating = k } label: { Label("新建\(k.title)", systemImage: k.symbol) }
+                }
+            } label: { Image(systemName: "plus") }
+            .accessibilityLabel("新建")
+        }
+        .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
+        .sheet(item: $creating) { k in
+            CustomFoodFormView(initialName: query, kind: k) { f in kind = f.kind }
+        }
+    }
+}
+
+extension View {
+    /// 新建成品保存前问一次：也能当食材用吗
+    func usableAsIngredientAlert(isPresented: Binding<Bool>, onAnswer: @escaping (Bool) -> Void) -> some View {
+        alert("这个成品也能作为食材用吗？", isPresented: isPresented) {
+            Button("能") { onAnswer(true) }
+            Button("不能") { onAnswer(false) }
+        } message: {
+            Text("例如番茄罐头、生抽、豆腐可以；蛋白棒、饮料一般不用。能 = 做菜谱时也出现在「我的食材」里；以后可在编辑页改。")
+        }
+    }
+}
+
+// MARK: - 编辑内置食物 = 复制一份自定义食材
+
+/// 要编辑的内置食物（名称 + 状态）
+struct BuiltInEditTarget: Identifiable {
+    let food: FoodItem
+    let variant: String
+    var id: String { CustomFood.builtInKey(food.name, variant) }
+}
+
+/// 列表里的小标签：成品 / 自定义 / 内置
+struct FoodTag: View {
+    let text: String
+    var color: Color = .secondary
+    var body: some View {
+        Text(text).font(.caption2.bold())
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(color.opacity(0.15), in: Capsule())
+            .foregroundStyle(color)
+    }
+}
+
+extension View {
+    /// 食物库一行：左滑「编辑」（默认状态），长按按状态选。编辑会复制成一条自定义食材，内置那条不动
+    func builtInFoodEditActions(_ f: FoodItem, edit: @escaping (BuiltInEditTarget) -> Void) -> some View {
+        swipeActions {
+            Button("编辑") { edit(BuiltInEditTarget(food: f, variant: f.defaultVariant.label)) }.tint(.brand)
+        }
+        .contextMenu {
+            ForEach(f.variants, id: \.label) { v in
+                Button {
+                    edit(BuiltInEditTarget(food: f, variant: v.label))
+                } label: {
+                    Label(v.label.isEmpty ? "复制为自定义并编辑" : "复制「\(v.label)」为自定义并编辑", systemImage: "square.on.square")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 调试截图（-debugScreen myfoods|myproducts|ingredientform|productform|builtinfood）
+
+struct MyFoodsDebugScreen: View {
+    let screen: String
+    @State private var container: ModelContainer = {
+        let c = try! ModelContainer(for: CustomFood.self, UserProfile.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let ctx = c.mainContext
+        let egg = CustomFood(name: "土鸡蛋", variant: "水煮", per100: Per100(kcal: 151, protein: 12.8, carbs: 1.3, fat: 10.5))
+        egg.kind = .ingredient; egg.commonUnit = "个"; egg.commonUnitGrams = 50; egg.fiber = 0; egg.sodiumMg = 131
+        let oil = CustomFood(name: "山茶油", per100: Per100(kcal: 899, protein: 0, carbs: 0, fat: 99.9))
+        oil.kind = .ingredient; oil.isLiquid = true; oil.density = 0.92; oil.commonUnit = "勺"; oil.commonUnitGrams = 13.8
+        let bar = CustomFood(name: "蛋白棒", brand: "示例", barcode: "6901234567892",
+                             per100: Per100(kcal: 380, protein: 33, carbs: 38, fat: 12), sodiumMg: 300, sugar: 4,
+                             unit: "根", unitGrams: 60, source: .label)
+        bar.labelPerServing = true; bar.usableAsIngredient = false; bar.kind = .product
+        let tomato = CustomFood(name: "去皮番茄罐头", brand: "示例", per100: Per100(kcal: 22, protein: 1, carbs: 4, fat: 0.2),
+                                sodiumMg: 180, sugar: 3, unit: "罐", unitGrams: 400, source: .barcode)
+        tomato.kind = .product
+        let milk = CustomFood(name: "燕麦奶", brand: "示例", per100: Per100(kcal: 46, protein: 1, carbs: 6.6, fat: 1.5),
+                              sodiumMg: 40, sugar: 3.2, unit: "瓶", unitGrams: 250, source: .label)
+        milk.isLiquid = true; milk.labelPerServing = true; milk.usableAsIngredient = false
+        // 从内置「鸡蛋·水煮」复制的自定义食材
+        let copy = CustomFood(name: "鸡蛋", variant: "水煮", per100: Per100(kcal: 143, protein: 13, carbs: 1, fat: 9.5))
+        copy.kind = .ingredient; copy.basedOnBuiltInKey = "鸡蛋|水煮"; copy.commonUnit = "颗"; copy.commonUnitGrams = 55
+        [egg, oil, bar, tomato, milk, copy].forEach(ctx.insert)
+        return c
+    }()
+
+    var body: some View {
+        Group {
+            switch screen {
+            case "ingredientform":
+                CustomFoodFormView(existing: fetch("土鸡蛋"))
+            case "productform":
+                CustomFoodFormView(existing: fetch("蛋白棒"))
+            case "picker":
+                FoodPickerView(use: .recipe) { _ in }
+            case "builtinfood":
+                CustomFoodFormView(builtIn: FoodDatabase.named("鸡蛋")!, builtInVariant: "水煮")
+            default:
+                NavigationStack { MyFoodsView(initialKind: screen == "myproducts" ? .product : .ingredient) }
+            }
+        }
+        .modelContainer(container)
+    }
+
+    private func fetch(_ name: String) -> CustomFood? {
+        (try? container.mainContext.fetch(FetchDescriptor<CustomFood>()))?.first { $0.name == name }
+    }
+}

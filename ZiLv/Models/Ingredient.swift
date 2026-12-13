@@ -23,6 +23,8 @@ struct Ingredient: Codable, Identifiable, Hashable {
     /// 液体的密度（g/mL）；nil = 固体。液体按毫升录入/显示，内部仍换算成克计算营养。
     /// 可选字段：旧数据里没有这个键，解码为 nil（固体），不影响已有记录
     var density: Double? = nil
+    /// 数量单位是克 / 毫升时，单位菜单里另外提供的份量单位（自建食物的"1 瓶""1 个"，1 个 = unitGrams 克）
+    var altUnit: String? = nil
 
     /// 毫升单位
     static let ml = "mL"
@@ -82,6 +84,17 @@ extension Array where Element == Ingredient {
     var totalGrams: Double { reduce(0) { $0 + $1.grams } }
 }
 
+/// 自建食物用在哪里：记一餐 / 做菜谱。两种都可以用任何自建食物，只影响默认单位和列表顺序
+enum FoodUse { case meal, recipe }
+
+/// 自建食物的种类：食材（按每 100 g / mL 录入，做菜用）或成品（包装食品，按营养成分表录入）
+enum FoodKind: String, CaseIterable, Identifiable {
+    case ingredient, product
+    var id: String { rawValue }
+    var title: String { self == .ingredient ? "食材" : "成品" }
+    var symbol: String { self == .ingredient ? "carrot" : "shippingbox" }
+}
+
 /// 用户自建食物：成品（扫营养成分表/条码）或库里没有的食材
 @Model
 final class CustomFood {
@@ -110,6 +123,18 @@ final class CustomFood {
     var isLiquid: Bool = false
     /// 液体密度（g/mL），默认按水 1.0
     var density: Double = 1
+    /// 种类（FoodKind.rawValue）；空 = 旧数据，按来源 / 品牌 / 条码推断
+    var kindRaw: String = ""
+    /// 成品的营养成分表按"每份"标注（编辑时按每份显示，和包装一致）；存储仍是每 100 g
+    var labelPerServing: Bool = false
+    /// 食材的常用单位（如 1 个 = 50 g、1 勺 = 15 mL 对应的克数）；空 = 没设。
+    /// unit / unitGrams 是成品的每份份量，两者分开保存，切换种类时互不覆盖
+    var commonUnit: String = ""
+    var commonUnitGrams: Double = 0
+    /// 成品也能当食材用（番茄罐头、生抽、豆腐…）：做菜谱时出现在「我的食材」里。食材始终可用；旧数据默认 true，什么都不会消失
+    var usableAsIngredient: Bool = true
+    /// 非空 = 从内置食物（"名称|状态"）复制出来改过的自定义食材；内置那条原样保留，两条都能选
+    var basedOnBuiltInKey: String = ""
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,
@@ -136,13 +161,87 @@ final class CustomFood {
                        cholesterolMg: cholesterolMg, fiber: fiber, addedSugar: addedSugar)
     }
     var source: IngredientSource { IngredientSource(rawValue: sourceRaw) ?? .custom }
-    var displayName: String { brand.isEmpty ? name : "\(brand) \(name)" }
+    var kind: FoodKind {
+        get { FoodKind(rawValue: kindRaw) ?? Self.inferKind(source: source, brand: brand, barcode: barcode) }
+        set { kindRaw = newValue.rawValue }
+    }
+    /// 旧数据没有种类：扫成分表 / 条码来的，或填了品牌 / 条码的算成品，其余算食材
+    static func inferKind(source: IngredientSource, brand: String, barcode: String) -> FoodKind {
+        if source == .label || source == .barcode { return .product }
+        let t = { (s: String) in !s.trimmingCharacters(in: .whitespaces).isEmpty }
+        return t(brand) || t(barcode) ? .product : .ingredient
+    }
+    /// 成品带品牌；食材不显示品牌（从成品改成食材时保留品牌数据，改回来还在）
+    var displayName: String { brand.isEmpty || kind == .ingredient ? name : "\(brand) \(name)" }
     /// 液体的有效密度（g/mL）；固体为 nil
     var liquidDensity: Double? { isLiquid ? max(density, 0.01) : nil }
     /// 1 份的毫升数（液体）
     var unitML: Double { unitGrams / max(density, 0.01) }
     /// 列表里的份量说明：1瓶 ≈ 330 mL（或 fl oz，按设置）/ 1根 ≈ 50 g
     var servingText: String { isLiquid ? "1\(unit) ≈ \(VolumeUnit.current.text(unitML))" : "1\(unit) ≈ \(Int(unitGrams)) g" }
+
+    static func builtInKey(_ name: String, _ variant: String) -> String { "\(name)|\(variant)" }
+    /// 基于的内置食物名称
+    var basedOnBuiltInName: String? {
+        basedOnBuiltInKey.isEmpty ? nil : basedOnBuiltInKey.components(separatedBy: "|").first
+    }
+
+    /// 选择列表里，基于内置复制的自定义食材按内置名称分组（放在原条目上方）；placed = 已经放到食物库里的
+    static func copiesByBuiltIn(_ foods: [CustomFood], shown: [FoodItem]) -> (byName: [String: [CustomFood]], placed: Set<PersistentIdentifier>) {
+        let names = Set(shown.map(\.name))
+        var by: [String: [CustomFood]] = [:]
+        var placed = Set<PersistentIdentifier>()
+        for f in foods {
+            guard let n = f.basedOnBuiltInName, names.contains(n) else { continue }
+            by[n, default: []].append(f)
+            placed.insert(f.persistentModelID)
+        }
+        return (by, placed)
+    }
+
+    /// 能不能出现在做菜谱的食材列表里
+    var showsAsIngredient: Bool { kind == .ingredient || usableAsIngredient }
+
+    /// 选择列表的分节。记一餐：「我的成品」在前、「我的食材」在后，各列各的；
+    /// 做菜谱：只有「我的食材」= 食材 + 标了"也可作为食材"的成品（同一条记录，带成品标签）
+    static func sections(_ foods: [CustomFood], use: FoodUse) -> [(kind: FoodKind, foods: [CustomFood])] {
+        let out: [(kind: FoodKind, foods: [CustomFood])]
+        switch use {
+        case .meal: out = [(.product, foods.filter { $0.kind == .product }), (.ingredient, foods.filter { $0.kind == .ingredient })]
+        case .recipe: out = [(.ingredient, foods.filter(\.showsAsIngredient))]
+        }
+        return out.filter { !$0.foods.isEmpty }
+    }
+
+    /// 管理页每个标签页列出的：食材页 = 食材 + 可作食材的成品；成品页 = 全部成品
+    static func managed(_ foods: [CustomFood], tab: FoodKind) -> [CustomFood] {
+        tab == .ingredient ? foods.filter(\.showsAsIngredient) : foods.filter { $0.kind == .product }
+    }
+
+    /// 食材的常用单位（名称、克数）。旧数据没有单独的常用单位：沿用 unit / unitGrams（默认的"份"不算）
+    var effectiveCommonUnit: (unit: String, grams: Double)? {
+        if !commonUnit.isEmpty, commonUnitGrams > 0 { return (commonUnit, commonUnitGrams) }
+        if kindRaw.isEmpty, unit != "份", !unit.isEmpty, unitGrams > 0 { return (unit, unitGrams) }
+        return nil
+    }
+
+    /// 按使用场景给出默认单位（数量留空，由用户填）：
+    /// 记一餐的成品 → 每份（1 瓶 / 1 份）；记一餐的食材 → 常用单位，没有就按克（液体毫升）；
+    /// 菜谱里用（不论食材还是成品）→ 克（液体毫升）。份量 / 常用单位仍在单位菜单里可选
+    func ingredient(for use: FoodUse) -> Ingredient {
+        let serving: (unit: String, grams: Double)? = kind == .product ? (unit.isEmpty ? "份" : unit, max(unitGrams, 1)) : effectiveCommonUnit
+        var i = ingredient(amount: 0)
+        let metric = isLiquid ? Ingredient.ml : "g"
+        if let serving {
+            i.unitGrams = serving.grams
+            i.unit = use == .meal ? serving.unit : metric
+            i.altUnit = use == .meal ? nil : serving.unit
+        } else {
+            i.unit = metric
+            i.unitGrams = 100
+        }
+        return i
+    }
 
     func ingredient(amount: Double = 1) -> Ingredient {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
