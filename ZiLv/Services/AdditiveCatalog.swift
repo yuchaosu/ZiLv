@@ -581,29 +581,81 @@ enum AdditiveCatalog {
         return digits.isEmpty ? nil : codeIndex[digits]
     }
 
-    /// 按名称查：完全相同 → 包含（同义词 ≥ 3 字，或英文完整单词）→ 编辑距离 1 的 OCR 错字（≥ 4 字）
+    /// 按名称查：完全相同 → 包含（同义词 ≥ 3 字，或英文完整单词）→ 编辑距离 1 的 OCR 错字（≥ 4 字）。
+    /// 结果与按 synonymIndex 顺序（长的在前）逐个比对相同，只是用预先建好的字典代替逐个比对
     static func entry(name raw: String) -> AdditiveEntry? {
         let k = IngredientText.key(raw)
         guard !k.isEmpty else { return nil }
-        for (s, e) in synonymIndex where s == k { return e }
-        for (s, e) in synonymIndex where s.count >= 3 || IngredientText.isASCII(s) {
-            if IngredientText.isASCII(s) {
-                if IngredientText.containsWord(k, s) { return e }
-            } else if k.contains(s) {
-                return e
+        if let p = lookup.exact[k] { return synonymIndex[p].entry }
+        var best = Int.max
+        // 中文同义词（≥ 3 字）：k 的子串里找，最长的先
+        let chars = Array(k)
+        if chars.count >= 3 {
+            for len in stride(from: min(lookup.maxCJK, chars.count), through: 3, by: -1) {
+                for s in 0...(chars.count - len) {
+                    if let p = lookup.cjk[String(chars[s..<(s + len)])], p < best { best = p }
+                }
+                if best != .max { break }
             }
         }
+        // 英文同义词按完整单词（只在配料名里有英文字母时）
+        if k.unicodeScalars.contains(where: { $0.isASCII && CharacterSet.letters.contains($0) }) {
+            for (p, s) in lookup.ascii where p < best {
+                if IngredientText.containsWord(k, s) { best = p; break }
+            }
+        }
+        if best != .max { return synonymIndex[best].entry }
         // OCR 错一个字：山梨酸钟 → 山梨酸钾。能对上不止一种（二氧化钦 → 钛？硫？）时不猜
         if k.count >= 4 {
+            var candidates = Set<Int>()
+            for d in deletions(of: chars) {
+                candidates.formUnion(lookup.ocr[d] ?? [])
+                if let p = lookup.ocrFull[d] { candidates.insert(p) }
+            }
+            candidates.formUnion(lookup.ocr[k] ?? [])
             var hit: AdditiveEntry?
-            for (s, e) in synonymIndex where s.count >= 4 && abs(s.count - k.count) <= 1 && !IngredientText.isASCII(s) {
-                guard IngredientText.editDistance(s, k, limit: 1) <= 1 else { continue }
+            for p in candidates.sorted() {
+                let (s, e) = synonymIndex[p]
+                guard abs(s.count - k.count) <= 1, IngredientText.editDistance(s, k, limit: 1) <= 1 else { continue }
                 if let h = hit, h.id != e.id { return nil }
                 hit = e
             }
             return hit
         }
         return nil
+    }
+
+    /// entry(name:) 用的字典：值都是 synonymIndex 里的位置（越小越优先）
+    private struct NameLookup {
+        var exact: [String: Int] = [:]
+        var cjk: [String: Int] = [:]
+        var maxCJK = 0
+        var ascii: [(Int, String)] = []
+        /// 中文同义词（≥ 4 字）删去一个字 → 位置
+        var ocr: [String: [Int]] = [:]
+        /// 中文同义词（≥ 4 字）全名 → 位置（配料名多一个字时用）
+        var ocrFull: [String: Int] = [:]
+    }
+
+    private static let lookup: NameLookup = {
+        var l = NameLookup()
+        for (p, (s, _)) in synonymIndex.enumerated() {
+            if l.exact[s] == nil { l.exact[s] = p }
+            if IngredientText.isASCII(s) {
+                l.ascii.append((p, s))
+            } else {
+                if s.count >= 3, l.cjk[s] == nil { l.cjk[s] = p; l.maxCJK = max(l.maxCJK, s.count) }
+                if s.count >= 4 {
+                    if l.ocrFull[s] == nil { l.ocrFull[s] = p }
+                    for d in deletions(of: Array(s)) { l.ocr[d, default: []].append(p) }
+                }
+            }
+        }
+        return l
+    }()
+
+    private static func deletions(of chars: [Character]) -> [String] {
+        chars.indices.map { i in var c = chars; c.remove(at: i); return String(c) }
     }
 
     /// 总称 / 括注里的功能类别（“防腐剂”“Preservative”）；不是总称返回 nil
@@ -709,10 +761,11 @@ enum IngredientFlags {
         let k = IngredientText.key(raw)
         guard !k.isEmpty else { return [] }
         var out: Set<IngredientFlag> = []
-        func has(_ list: [String]) -> Bool { list.contains { matches(k, $0) } }
+        let latin = hasLatin(k)
+        func has(_ list: [String]) -> Bool { list.contains { matches(k, $0, latin: latin) } }
         if has(hydrogenated) { out.insert(.hydrogenatedOil) }
         else if has(transFatRisk) { out.insert(.transFatRisk) }
-        if !notSugar.contains(where: { k.contains(IngredientText.key($0)) }) && has(addedSugar) { out.insert(.addedSugar) }
+        if !notSugar.contains(where: { k.contains(wordKey($0).key) }) && has(addedSugar) { out.insert(.addedSugar) }
         if !has(wholeGrain) && has(refinedCarb) { out.insert(.refinedCarb) }
         if has(salt) { out.insert(.salt) }
         return out
@@ -724,20 +777,80 @@ enum IngredientFlags {
         let parts = IngredientText.key(raw).components(separatedBy: CharacterSet(charactersIn: "、,;和及与/"))
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         var out: Set<Allergen> = []
-        for (a, words) in allergenWords {
-            for p in parts {
+        for p in parts {
+            let latin = hasLatin(p)
+            let subs = substrings(p)
+            for (a, words) in allergenWords where !out.contains(a) {
                 var t = p
-                for x in words.except { t = t.replacingOccurrences(of: IngredientText.key(x), with: "｜") }
-                if words.hit.contains(where: { matches(t, $0) }) { out.insert(a); break }
+                for x in words.except {
+                    let xk = wordKey(x).key
+                    if t.contains(xk) { t = t.replacingOccurrences(of: xk, with: "｜") }
+                }
+                let idx = allergenIndex[a]!
+                // 中文多字词：配料名的子串里有它；单字：配料名就是它或以它结尾；英文：完整单词
+                let tSubs = t == p ? subs : substrings(t)
+                if !idx.multi.isDisjoint(with: tSubs)
+                    || idx.single.contains(where: { t == $0 || t.hasSuffix($0) && !t.hasSuffix("醇" + $0) })
+                    || latin && idx.ascii.contains(where: { IngredientText.containsWord(t, $0) }) {
+                    out.insert(a)
+                }
             }
         }
         return out
     }
 
+    /// 过敏原关键词按写法分好（预先规范化）
+    private static let allergenIndex: [Allergen: (multi: Set<String>, single: [String], ascii: [String])] = {
+        var d: [Allergen: (multi: Set<String>, single: [String], ascii: [String])] = [:]
+        for (a, words) in allergenWords {
+            var multi = Set<String>(), single: [String] = [], ascii: [String] = []
+            for w in words.hit {
+                let (k, isASCII) = wordKey(w)
+                if isASCII { ascii.append(k) } else if k.count == 1 { single.append(k) } else { multi.insert(k) }
+            }
+            d[a] = (multi, single, ascii)
+        }
+        return d
+    }()
+
+    /// 最长的中文过敏原关键词
+    private static let allergenMaxLen = allergenIndex.values.flatMap(\.multi).map(\.count).max() ?? 2
+
+    /// 一段文字里长度 2…allergenMaxLen 的全部子串
+    private static func substrings(_ s: String) -> Set<String> {
+        let c = Array(s)
+        var out = Set<String>()
+        guard c.count >= 2 else { return out }
+        for i in 0..<(c.count - 1) {
+            for j in (i + 2)...min(c.count, i + allergenMaxLen) { out.insert(String(c[i..<j])) }
+        }
+        return out
+    }
+
+    /// 词表里固定词的比对键（预先算好，避免每样配料都重新规范化一遍）
+    private static let wordKeys: [String: (key: String, ascii: Bool)] = {
+        var d: [String: (key: String, ascii: Bool)] = [:]
+        let all = notSugar + addedSugar + hydrogenated + transFatRisk + refinedCarb + wholeGrain + salt
+            + allergenWords.values.flatMap { $0.hit + $0.except }
+        for w in all where d[w] == nil { let k = IngredientText.key(w); d[w] = (k, IngredientText.isASCII(k)) }
+        return d
+    }()
+
+    private static func wordKey(_ w: String) -> (key: String, ascii: Bool) {
+        if let hit = wordKeys[w] { return hit }
+        let k = IngredientText.key(w)
+        return (k, IngredientText.isASCII(k))
+    }
+
     /// 中文按包含，英文按完整单词；“糖”“盐”这类单字只在整样配料就是它、或以它结尾时算（“白砂糖”“食用盐”）
-    private static func matches(_ k: String, _ word: String) -> Bool {
-        let w = IngredientText.key(word)
-        if IngredientText.isASCII(w) { return IngredientText.containsWord(k, w) }
+    private static func hasLatin(_ k: String) -> Bool {
+        k.unicodeScalars.contains { ("a"..."z").contains($0) }
+    }
+
+    private static func matches(_ k: String, _ word: String, latin: Bool = true) -> Bool {
+        let (w, ascii) = wordKey(word)
+        // 英文词只可能出现在含英文字母的配料名里
+        if ascii { return latin && IngredientText.containsWord(k, w) }
         if w.count == 1 { return k == w || k.hasSuffix(w) && !k.hasSuffix("醇" + w) }
         return k.contains(w)
     }

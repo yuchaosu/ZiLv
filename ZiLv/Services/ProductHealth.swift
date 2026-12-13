@@ -102,6 +102,8 @@ struct FoundAdditive: Identifiable, Hashable {
     var name: String { entry?.name ?? printed }
     /// 按哪个标准显示监管状态
     var standard: HealthStandard = .eu
+    /// 生成词典里的对应条目（英文名、INS / E 编号、三地许可状态）；见 AdditiveDatabase
+    var info: AdditiveRecord? = nil
     var tier: AdditiveTier { regional?.tier ?? entry?.tier ?? .permitted }
     var note: String {
         if let r = regional { return r.note }
@@ -112,8 +114,11 @@ struct FoundAdditive: Identifiable, Hashable {
         case .eu: return "词典里没有这一项；欧盟许可的添加剂（E 编号）按规定范围和限量使用。"
         }
     }
-    /// 该标准下与默认说明不同的监管状态
-    var regional: RegionalNote? { entry.flatMap { AdditiveCatalog.regional[$0.id]?[standard] } }
+    /// 该标准下与默认说明不同的监管状态（生成词典里的条目按三地许可状态给出）
+    var regional: RegionalNote? {
+        if let e = entry, e.id.hasPrefix("db:") { return info?.regionalNote(standard) }
+        return entry.flatMap { AdditiveCatalog.regional[$0.id]?[standard] }
+    }
 }
 
 struct ProductHealthReport {
@@ -131,6 +136,8 @@ struct ProductHealthReport {
     var grade: HealthGrade?
     /// 欧盟标准下的营养评分（Nutri-Score）估算；数据不够或其他标准为 nil
     var nutriScore: NutriScore?
+    /// 认不出来的配料（既不是添加剂，也归不到常见配料类别）
+    var unrecognized: [String] = []
     /// 交通灯的基准：“每 100 g”“每份 30 g”
     var lightsBasis = ""
     /// 营养评分用的类别；nutriCategoryInferred = 按名称 / 配料判断出来的（false 且没有用户选择 = 默认）
@@ -432,17 +439,23 @@ enum ProductHealth {
         var topSugarIndex: Int?
         var industrial = false
         for item in r.list.ingredients {
-            allergens.formUnion(IngredientFlags.allergens(in: item.name))
+            let itemAllergens = IngredientFlags.allergens(in: item.name)
+            allergens.formUnion(itemAllergens)
             let k = IngredientText.key(item.name)
             if industrialWords.contains(where: { k.contains(IngredientText.key($0)) }) { industrial = true }
             if var a = additive(for: item) {
                 a.standard = standard
+                if a.info == nil { a.info = AdditiveDatabase.shared.info(for: a, item: item) }
                 if seen.insert(a.id).inserted { r.additives.append(a) }
                 continue
             }
-            for f in IngredientFlags.flags(for: item.name) {
+            let itemFlags = IngredientFlags.flags(for: item.name)
+            for f in itemFlags {
                 r.flags[f, default: []].append(item.name)
                 if f == .addedSugar, item.depth == 0 { topSugarIndex = min(topSugarIndex ?? .max, item.topIndex) }
+            }
+            if itemFlags.isEmpty, itemAllergens.isEmpty, AdditiveDatabase.shared.match(item.name) == nil {
+                r.unrecognized.append(item.name)
             }
         }
         r.allergens = Allergen.allCases.filter(allergens.contains)
@@ -476,6 +489,10 @@ enum ProductHealth {
             if let e = AdditiveCatalog.entry(code: c) { return FoundAdditive(entry: e, printed: item.name, category: e.category) }
         }
         if let e = AdditiveCatalog.entry(name: item.name) { return FoundAdditive(entry: e, printed: item.name, category: e.category) }
+        // 手写词典没有的：生成词典（GB 2760 / 欧盟 E 编号 / FDA）
+        if let rec = AdditiveDatabase.shared.additive(for: item) {
+            return FoundAdditive(entry: rec.asEntry, printed: item.name, category: rec.category, info: rec)
+        }
         if let c = AdditiveCatalog.classWord(item.name) {
             // 只写了“防腐剂”“Preservative”，没有具体名称
             return FoundAdditive(entry: nil, printed: "\(item.name)（未注明名称）", category: c ?? item.classHint ?? .other)

@@ -163,6 +163,7 @@ struct ProductHealthCard: View {
     var nutriCategory: Binding<NutriCategory?>? = nil
     @State private var expanded: Set<String> = []
     @State private var showAdditives = false
+    @State private var openAdditives: Set<String> = []
 
     private var novaText: String? {
         guard let n = report.nova else { return nil }
@@ -214,6 +215,10 @@ struct ProductHealthCard: View {
                 if let novaText { Text("加工程度：\(novaText)").font(.caption) }
                 Text(report.hasIngredients ? "配料 \(report.list.topLevelCount) 样 · 添加剂 \(report.additives.count) 种" : "还没有配料表，只按营养成分判断")
                     .font(.caption).foregroundStyle(.secondary)
+                if report.hasIngredients, !report.unrecognized.isEmpty {
+                    Text("未识别 \(report.unrecognized.count) 项").font(.caption2).foregroundStyle(.tertiary)
+                        .accessibilityIdentifier("health.unrecognized")
+                }
             }
         }
     }
@@ -259,6 +264,39 @@ struct ProductHealthCard: View {
                 chip(f.title, color: f == .addedSugar ? .orange : .red)
             }
             ForEach(report.allergens) { a in chip("过敏原·\(a.title)", color: .purple) }
+        }
+    }
+
+    /// 点开一种添加剂：中英文名、INS / E 编号、功能类别、三地许可状态
+    private func additiveDetail(_ a: FoundAdditive) -> some View {
+        let info = a.info
+        let codes = info?.codeText ?? (a.entry?.codes.isEmpty == false ? a.entry!.codes.map(AdditiveRecord.pretty).joined(separator: "、") : nil)
+        return VStack(alignment: .leading, spacing: 3) {
+            if let cn = info?.cn ?? (a.entry.map { _ in a.name }) { detailRow("中文名", cn) }
+            if let en = info?.en { detailRow("英文名", en) }
+            if let codes { detailRow("INS / E", codes) }
+            detailRow("类别", info?.functionText ?? a.category.title)
+            HStack(spacing: 6) {
+                ForEach([HealthStandard.china, .fda, .eu]) { s in
+                    let st = info?.status(s) ?? .unknown
+                    Text("\(s.regionName) \(st.title)").font(.caption2.bold())
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(st.color.opacity(0.14), in: Capsule())
+                        .foregroundStyle(st.color)
+                        .accessibilityIdentifier("health.status.\(s.rawValue)")
+                }
+            }
+            if let cfr = info?.cfr.first { Text("美国依据：\(cfr)").font(.caption2).foregroundStyle(.tertiary) }
+        }
+        .padding(.top, 4)
+        .padding(8)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func detailRow(_ k: String, _ v: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(k).font(.caption2).foregroundStyle(.secondary).frame(width: 48, alignment: .leading)
+            Text(v).font(.caption).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -326,21 +364,54 @@ struct ProductHealthCard: View {
         DisclosureGroup(isExpanded: $showAdditives) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(report.additives) { a in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(a.name).font(.footnote.bold())
-                            Text(a.category.title).font(.caption2).foregroundStyle(.secondary)
-                            Spacer(minLength: 0)
-                            Text(a.tier.title).font(.caption2.bold()).foregroundStyle(a.tier.color)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            if openAdditives.contains(a.id) { openAdditives.remove(a.id) } else { openAdditives.insert(a.id) }
                         }
-                        if a.printed != a.name { Text("配料表写作：\(a.printed)").font(.caption2).foregroundStyle(.secondary) }
-                        Text(a.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(a.name).font(.footnote.bold()).foregroundStyle(.primary)
+                                Text(a.category.title).font(.caption2).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                Text(a.tier.title).font(.caption2.bold()).foregroundStyle(a.tier.color)
+                            }
+                            if a.printed != a.name { Text("配料表写作：\(a.printed)").font(.caption2).foregroundStyle(.secondary) }
+                            Text(a.note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                            if openAdditives.contains(a.id) { additiveDetail(a) }
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("health.additive.\(a.name)")
                 }
             }
             .padding(.top, 4)
         } label: {
             Text("识别到的添加剂（\(report.additives.count)）").font(.footnote)
+        }
+    }
+}
+
+extension HealthStandard {
+    /// 状态小标签上的地区名
+    var regionName: String {
+        switch self {
+        case .china: return "中国"
+        case .fda: return "美国"
+        case .eu: return "欧盟"
+        }
+    }
+}
+
+extension RegulatoryStatus {
+    var color: Color {
+        switch self {
+        case .permitted: return .green
+        case .notListed: return .orange
+        case .banned: return .red
+        case .unknown: return .secondary
         }
     }
 }

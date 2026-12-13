@@ -52,10 +52,21 @@ enum IngredientText {
 
     /// 比对用的键：规范化、小写、去空格（英文保留单词间一个空格）、去掉首尾标点
     static func key(_ s: String) -> String {
+        // 规范化要走 ICU 转换（全角 / 繁简），较慢；词表里的固定词每次分析都会反复算，记住结果
+        if let hit = keyCache.object(forKey: s as NSString) { return hit as String }
         var t = squeezeSpaces(normalize(s).lowercased())
         t = t.replacingOccurrences(of: "\\s*-\\s*", with: "-", options: .regularExpression)
-        return t.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:、*·•-_/'").union(.whitespacesAndNewlines))
+        let out = t.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:、*·•-_/'").union(.whitespacesAndNewlines))
+        keyCache.setObject(out as NSString, forKey: s as NSString)
+        return out
     }
+
+    /// key() 的结果缓存（NSCache 线程安全，内存紧张时自动清理）
+    private static let keyCache: NSCache<NSString, NSString> = {
+        let c = NSCache<NSString, NSString>()
+        c.countLimit = 20_000
+        return c
+    }()
 
     /// 英文按完整单词（前后不是字母）判断包含
     static func containsWord(_ text: String, _ word: String) -> Bool {
@@ -110,9 +121,12 @@ enum IngredientText {
     }
 
     /// 一段文字里的 E / INS 编号（“E211”“INS 330”“e 150d”），和去掉编号后的文字
+    private static let codeRegex = try? NSRegularExpression(
+        pattern: "(?<![a-z])(?:e|ins)\\s*(?:no\\.?\\s*)?-?\\s*([0-9ol]{3,4}[a-e]?(?:\\s*\\(?\\s*(?:i{1,3}|iv|v)\\s*\\)?)?)(?![0-9a-z])",
+        options: [.caseInsensitive])
+
     static func extractCodes(_ s: String) -> (codes: [String], rest: String) {
-        let pattern = "(?<![a-z])(?:e|ins)\\s*(?:no\\.?\\s*)?-?\\s*([0-9ol]{3,4}[a-e]?(?:\\s*\\(?\\s*(?:i{1,3}|iv|v)\\s*\\)?)?)(?![0-9a-z])"
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return ([], s) }
+        guard let re = codeRegex else { return ([], s) }
         let ns = s as NSString
         var codes: [String] = []
         for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
