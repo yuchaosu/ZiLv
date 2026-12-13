@@ -1,7 +1,7 @@
 // 功能展示视频剪辑（AVFoundation，不需要 ffmpeg）
 //
 //   swift tools/ShowcaseEdit.swift [--raw] <输出.mp4> <片段1.mp4> <标记1.txt> [<片段2.mp4> <标记2.txt> …]
-//   --raw：只把几段按顺序拼起来（不剪、不加字幕）
+//   --raw：只把几段按顺序拼起来（只去掉每段开头安装 / 启动 App 的时间，不加字幕）
 //
 // 标记文件由 ZiLvUITests/ShowcaseUITests.swift 写出，每行「unix时间戳<TAB>类型<TAB>文字」：
 //   rec    录屏开始（由录屏脚本写入）
@@ -85,6 +85,8 @@ for k in stride(from: 1, to: args.count, by: 2) {
     var endT = total
     // 最后一个 cut 之后没有 resume：录到这里结束
     if let s = cutStart { endT = min(total, s + 0.3) }
+    // --raw：只去掉开头（安装、启动 App），从第一幕出现开始
+    if rawMode, let first = marks.first(where: { $0.kind == "resume" }) { cursor = max(0, min(total, first.t - rec - 0.3)) }
     if endT > cursor { keep.append((cursor, endT)) }
     let base = at.seconds
     func mapTime(_ t: Double) -> Double? {
@@ -111,14 +113,21 @@ let W = abs(rendered.width), H = abs(rendered.height)
 let total = outDuration.seconds
 
 // MARK: 字幕层
-func textLayer(_ s: String, fontSize: CGFloat, color: CGColor, width: CGFloat) -> CATextLayer {
-    let l = CATextLayer()
+/// 文字先画成位图再放进图层（离线导出时 CATextLayer 不会被渲染）
+func textLayer(_ s: String, fontSize: CGFloat, color: CGColor, width: CGFloat) -> CALayer {
+    let h = fontSize * 1.5
     let font = CTFontCreateWithName("PingFangSC-Semibold" as CFString, fontSize, nil)
-    l.string = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color])
-    l.alignmentMode = .center
-    l.isWrapped = true
-    l.contentsScale = 1
-    l.frame = CGRect(x: 0, y: 0, width: width, height: fontSize * 1.5)
+    let line = CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [
+        NSAttributedString.Key(kCTFontAttributeName as String): font,
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]))
+    let ctx = CGContext(data: nil, width: Int(width), height: Int(h), bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let bounds = CTLineGetBoundsWithOptions(line, [])
+    ctx.textPosition = CGPoint(x: (width - bounds.width) / 2 - bounds.minX, y: (h - bounds.height) / 2 - bounds.minY)
+    CTLineDraw(line, ctx)
+    let l = CALayer()
+    l.contents = ctx.makeImage()
+    l.frame = CGRect(x: 0, y: 0, width: width, height: h)
     return l
 }
 func fade(_ layer: CALayer, from: Double, to: Double) {
