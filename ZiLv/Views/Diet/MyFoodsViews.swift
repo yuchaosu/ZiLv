@@ -139,6 +139,12 @@ struct CustomFoodFormView: View {
     @State private var confirmDelete = false
     @State private var askUsable = false
     @State private var confirmDiscard = false
+    /// 其他来源（条码数据库 / 营养成分表 / 我已保存的食物）：用于对比，不覆盖已填的
+    @State private var sources: [NutritionSource] = []
+    @State private var showLabelScan = false
+    @State private var lookingUp = false
+    @State private var sourceNote: String?
+    @Query private var allFoods: [CustomFood]
     /// 打开时的内容：和它比有没有改动（有改动时下滑不能关、点取消要确认）
     @State private var initial: LabelEdit?
     @State private var initialKind = FoodKind.ingredient
@@ -189,6 +195,8 @@ struct CustomFoodFormView: View {
                     + Text("两种都能直接记一餐；食材和标了「也可作为食材」的成品能放进菜谱。切换种类只换表单，已填的内容都保留。")
                 }
                 if currentKind == .ingredient { ingredientSections } else { productSections }
+                otherSourcesSection
+                SourceCompareSection(edit: $edit, sources: sources)
                 if isEditing {
                     Section {
                         Button("删除这个\(currentKind.title)", role: .destructive) { confirmDelete = true }
@@ -223,9 +231,13 @@ struct CustomFoodFormView: View {
                     dismiss()
                 }
             } message: { Text("已记录的饮食和菜谱不受影响。") }
+            .sheet(isPresented: $showLabelScan) {
+                // 拍营养成分表：识别结果带回这里对比，不单独保存
+                NutritionLabelScanView(onSave: { _ in }, onCompare: { e in addSource(NutritionSource(name: "成分表", edit: e)) })
+            }
             .sheet(isPresented: $showScanner) {
                 NavigationStack {
-                    BarcodeScanner { code in edit.barcode = code; showScanner = false }
+                    BarcodeScanner { code in edit.barcode = code; showScanner = false; Task { await lookupBarcode() } }
                         .ignoresSafeArea()
                         .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showScanner = false } } }
@@ -342,6 +354,60 @@ struct CustomFoodFormView: View {
                                   unit: unitName, liquidDensity: edit.liquid ? edit.density : nil)
             }
         }
+    }
+
+    // MARK: 其他来源
+
+    /// 不论从哪种方式进来（手动 / 成分表 / 条码），都能再加其他来源：条码（扫或输入）、拍营养成分表
+    @ViewBuilder private var otherSourcesSection: some View {
+        Section {
+            if currentKind == .ingredient {
+                // 成品的条码在上面的名称区；食材在这里
+                HStack {
+                    TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
+                    if DataScannerViewController.isSupported {
+                        Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
+                            .buttonStyle(.borderless).accessibilityLabel("扫条码")
+                    }
+                }
+            }
+            Button {
+                Task { await lookupBarcode() }
+            } label: {
+                HStack {
+                    Label("按条码查询并对比", systemImage: "barcode")
+                    if lookingUp { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(edit.barcode.filter(\.isNumber).count < 8 || lookingUp)
+            Button { showLabelScan = true } label: { Label("拍营养成分表并对比", systemImage: "doc.text.viewfinder") }
+                .tourAnchor("foodForm.scanLabel")
+            if let sourceNote { Text(sourceNote).font(.footnote).foregroundStyle(.secondary) }
+        } header: {
+            Text("其他来源")
+        } footer: {
+            Text("条码会随食物保存，下次扫码先找到你的这条。查到 / 识别到的数值只补空着的项；和已填的不同时在下面列出，由你选择。条码查询使用 Open Food Facts，需要联网。")
+        }
+    }
+
+    private func addSource(_ s: NutritionSource) {
+        SourceCompare.add(s, to: &sources, edit: &edit, ownName: isEditing ? "原来的" : (prefillSourceName ?? "手填"))
+    }
+
+    /// 从条码 / 成分表进来时，预填的那份数据作为第一个来源
+    private var prefillSourceName: String? {
+        guard let p = prefill else { return nil }
+        return p.source == .barcode ? "条码数据库" : "成分表"
+    }
+
+    private func lookupBarcode() async {
+        // 使用指南进行中不联网
+        guard !TutorialCenter.isActive else { return }
+        lookingUp = true
+        defer { lookingUp = false }
+        let r = await SourceLookup.byBarcode(edit.barcode, foods: allFoods, excluding: existing)
+        sourceNote = r.message
+        if let s = r.source { addSource(s) }
     }
 
     // MARK: 共用
@@ -520,6 +586,7 @@ struct CustomFoodFormView: View {
             edit = LabelEdit(r)
             if edit.name.isEmpty { edit.name = initialName }
             currentKind = .product
+            sources = [NutritionSource(name: prefillSourceName ?? "成分表", edit: edit)]
         } else {
             edit.name = initialName
             currentKind = kind

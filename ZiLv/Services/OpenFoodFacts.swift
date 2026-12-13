@@ -55,6 +55,10 @@ enum OpenFoodFacts {
         guard let kcal = num("energy-kcal_100g") ?? num("energy_100g").map({ $0 / 4.184 }) else { throw LookupError.noNutrition }
         r.per100 = Per100(kcal: kcal, protein: num("proteins_100g") ?? 0,
                           carbs: num("carbohydrates_100g") ?? 0, fat: num("fat_100g") ?? 0)
+        // 记下数据库真正提供的项：缺的按"没有数据"（nil），不当成 0
+        r.found = Set([("energy", true), ("protein", num("proteins_100g") != nil),
+                       ("carbs", num("carbohydrates_100g") != nil), ("fat", num("fat_100g") != nil)]
+            .filter(\.1).map(\.0))
         r.sugar = num("sugars_100g")
         r.sodiumMg = num("sodium_100g").map { $0 * 1000 }
         r.saturatedFat = num("saturated-fat_100g")

@@ -7,6 +7,8 @@ import VisionKit
 
 struct NutritionLabelScanView: View {
     var onSave: (CustomFood) -> Void
+    /// 从食材 / 成品表单打开：识别结果带回表单对比，不在这里保存
+    var onCompare: ((LabelEdit) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var image: UIImage?
@@ -19,6 +21,12 @@ struct NutritionLabelScanView: View {
     /// 识别结果（可修改）：数值按标签上印的（每份标注时就是每份），保存时再换算每 100 g
     @State private var edit = LabelEdit()
     @State private var askUsable = false
+    /// 加条码对比：条码数据库 / 我已保存的同条码食物
+    @Query private var customFoods: [CustomFood]
+    @State private var sources: [NutritionSource] = []
+    @State private var lookingUp = false
+    @State private var sourceNote: String?
+    @State private var showBarcodeScanner = false
     /// 截图用：直接显示一份识别结果
     var debugReading: LabelReading? = nil
 
@@ -111,13 +119,45 @@ struct NutritionLabelScanView: View {
                         Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 mL" : "每 100 g")。千焦和千卡改一个，另一个跟着换算。"
                                              : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                     }
+                    if onCompare == nil {
+                        // 加条码：随成品保存（下次扫码先找到它），也可查条码数据库对比成分
+                        Section {
+                            HStack {
+                                TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
+                                if DataScannerViewController.isSupported {
+                                    Button { showBarcodeScanner = true } label: { Image(systemName: "barcode.viewfinder") }
+                                        .buttonStyle(.borderless).accessibilityLabel("扫条码")
+                                }
+                            }
+                            Button {
+                                Task { await lookupBarcode() }
+                            } label: {
+                                HStack {
+                                    Label("按条码查询并对比", systemImage: "barcode")
+                                    if lookingUp { Spacer(); ProgressView() }
+                                }
+                            }
+                            .disabled(edit.barcode.filter(\.isNumber).count < 8 || lookingUp)
+                            if let sourceNote { Text(sourceNote).font(.footnote).foregroundStyle(.secondary) }
+                        } header: {
+                            Text("条码")
+                        } footer: {
+                            Text("条码查询使用 Open Food Facts，需要联网；查到的数值只补空着的项，和识别结果不同时在下面列出，由你选择。")
+                        }
+                        SourceCompareSection(edit: $edit, sources: sources)
+                    }
                     Section {
-                        Button("保存为我的成品") { askUsable = true }
-                            .disabled(!edit.canSave)
-                            .id("label.save")
-                            .tourAnchor("label.save")
+                        if let onCompare {
+                            Button("带回表单对比") { onCompare(edit); dismiss() }
+                                .disabled(edit.kcal == nil)
+                        } else {
+                            Button("保存为我的成品") { askUsable = true }
+                                .disabled(!edit.canSave)
+                                .id("label.save")
+                                .tourAnchor("label.save")
+                        }
                     } footer: {
-                        if edit.name.trimmingCharacters(in: .whitespaces).isEmpty { Text("填上名称才能保存。") }
+                        if onCompare == nil, edit.name.trimmingCharacters(in: .whitespaces).isEmpty { Text("填上名称才能保存。") }
                     }
                     Section("识别到的原始文字") {
                         Text(rawLines.joined(separator: "\n")).font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -140,6 +180,14 @@ struct NutritionLabelScanView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("label.cancel") } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
+            .sheet(isPresented: $showBarcodeScanner) {
+                NavigationStack {
+                    BarcodeScanner { code in edit.barcode = code; showBarcodeScanner = false; Task { await lookupBarcode() } }
+                        .ignoresSafeArea()
+                        .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showBarcodeScanner = false } } }
+                }
+            }
             .onChange(of: pickerItem) { _, item in
                 Task {
                     if let data = try? await item?.loadTransferable(type: Data.self), let ui = UIImage(data: data) { image = ui }
@@ -174,13 +222,25 @@ struct NutritionLabelScanView: View {
             rawLines = rec.lines
             if rawLines.isEmpty { error = "没有识别到文字，请重新拍摄。"; return }
             let r = NutritionLabelParser.parse(lines: rec.lines, blocks: rec.blocks, rows: rec.rows)
-            let keepName = edit.name
+            let keepName = edit.name, keepBarcode = edit.barcode
             edit = LabelEdit(r)
             if edit.name.isEmpty { edit.name = keepName }
+            if edit.barcode.isEmpty { edit.barcode = keepBarcode }
             reading = r
+            sources = []
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    private func lookupBarcode() async {
+        // 使用指南进行中不联网
+        guard !TutorialCenter.isActive else { return }
+        lookingUp = true
+        defer { lookingUp = false }
+        let r = await SourceLookup.byBarcode(edit.barcode, foods: customFoods)
+        sourceNote = r.message
+        if let s = r.source { SourceCompare.add(s, to: &sources, edit: &edit, ownName: "成分表") }
     }
 
     private func save(_ r: LabelReading) {
