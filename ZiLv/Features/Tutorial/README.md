@@ -60,12 +60,40 @@
        .triggered(by: .open("labelScan"), startingAt: "capture")
    ```
    - `by`：触发的页面变化，通常是这个功能首页的 `.open("xxx")`（页面上要有 `.tourScreen("xxx")`）；也可以是 `.tab(i)`。每个入口最多一章（单元测试检查）。
+   - 现有章节的入口：
+
+     | 章节 | 入口（`by`） | 从哪步开始 | `prepare` |
+     |---|---|---|---|
+     | 记一餐 | `.open("foodSearch")` | pick | |
+     | 拍营养成分表 | `.open("labelScan")` | capture | |
+     | 扫条码 | `.open("barcode")` | scan | （扫描页的 `barcode.showDemo` 没有示例时用内置示例） |
+     | 自制菜谱 | `.open("recipeList")` | new | `recipe.useDemo` |
+     | 管理我的食材 / 成品 | `.open("myFoods")` | kind | `myFoods.useDemo` |
+     | 快餐店菜单 | `.open("restaurantList")` | pick | |
+     | 开始训练与记组 | `.tab(3)` | start | |
+     | 随时练 | `.open("quickStart")` | pick | |
+     | 动作库 | `.open("exerciseLibrary")` | part | |
+     | 训练记录与统计 | `.open("bodyPartStats")` | statsWeek | |
+     | 轨迹分析 | `.open("barPathHome")` | add | |
+     | 户外模式 | `.open("outdoorHome")` | demo | |
+     | 体重与身体数据 | `.open("weightData")` | range | |
+     | 经期 | `.open("cycleHome")` | record | |
+     | Apple 健康与通知 | `.open("healthSettings")` | autoSync | |
+     | 日历与统计 | `.tab(1)` | kind | |
+     | 数据与设置 | `.open("units")` | body | |
+     | AI 功能 | `.open("aiSettings")` | provider | |
+     | 饮食模式 | `.open("dietMode")` | list | |
+     | 动作组 | `.open("groupList")` | new | |
+     | 快速上手、小组件与表盘 | 无（只在列表里） | | |
+   - `prepare`（可选）：从提示开始时先发给当前页面的请求，用于把真实页面换成示例数据（如 `"myFoods.useDemo"`、`"recipe.useDemo"`），页面上用 `.onTourRequest` 响应。
    - `startingAt`：用户已经在这一页了，从哪一步开始（跳过「点＋」「点「户外」」这些走到这里的步骤）；省略 = 第一步。这一步之前的步骤只在从使用指南列表开始时出现。
    - 入口页面若是推入的、会被它自己推出的子页面盖住，`.tourScreen` 放在入口页上即可（子页面推入时入口会发 close，提示会收起，这是预期的）。
 3. 在相关页面上接入：
    - `.tourAnchor("id")`：要指的控件（工具栏按钮、列表行都可以；`nil` 不登记，可用来只给第一行登记）
    - `.tourScreen("name")`：页面打开 / 关闭时发 `.open("name")` / `.close("name")`（放在弹出页最外层，或推入的页面上；不要放在会被推走的根页面上，否则推入时会发 close）
    - `.onTourRequest("action") { ... }`：响应 `.tap(action)` / `onEnter`（打开页面、`proxy.scrollTo`、换成示例数据）
+     - 行在屏幕外时 List 还没创建它，挂在行上的 `.onTourRequest` 收不到：滚动请求挂在 List 上、用 `ScrollViewReader` 按 `.id` 滚（参考 `WorkoutViews` 的 `training.scroll.prs`）。要点的控件可能被滚出屏幕的步骤（比如从推入页返回后）加 `onEnter` 滚过去。
+     - 引导进行中会每 0.2 秒直接从 UIKit 读一次要指的控件位置，页面推入 / 返回后 SwiftUI 漏掉的位置变化也能跟上。
      - 滚动请求**不要包 `withAnimation`**：`proxy.scrollTo("id", anchor: .center)` 直接跳过去。控件位置已经限流（每 0.1 秒最多更新一次），但长距离动画滚动时亮洞会一路追着跑，没有必要。
      - `.tap(action)` 后面紧跟的一步可以用 `onEnter`：请求按顺序排队，两个都会送到（早先版本后一个会覆盖前一个，已修）。
    - 标签栏按钮用 `.tab(i)`、最上层导航栏的返回按钮用 `.navBack`，不用登记。

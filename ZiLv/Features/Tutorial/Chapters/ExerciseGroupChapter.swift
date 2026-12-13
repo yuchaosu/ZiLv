@@ -40,6 +40,8 @@ extension TourChapter {
                      .go(.close(day))),
             TourStep("back", anchor: .navBack, "点这里返回", "也可从左边缘向右滑", .go(.close(list))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(list), startingAt: "new")
     }
 }
 

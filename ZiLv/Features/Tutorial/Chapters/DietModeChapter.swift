@@ -30,7 +30,7 @@ extension TourChapter {
             TourStep("vlcdCancel", tab: 4, anchor: "vlcd.cancel", "点「取消」退出", nil, .go(.close(vlcd))),
             TourStep("back", tab: 4, anchor: .navBack, "点这里返回", nil, .go(.close("dietMode"))),
             TourStep("edit", tab: 4, anchor: "profile.edit", "每周减多少在「编辑」里", "点这里看看",
-                     .tap("profile.openEdit")),
+                     .tap("profile.openEdit"), onEnter: "profile.scroll.edit"),
             TourStep("rate", tab: 4, anchor: "profile.rate", "每周速度可以自己填", "示例填得偏快，出现提示",
                      retreat: [.close(edit): "edit"]),
             TourStep("save", tab: 4, anchor: "profileEdit.save", "太快时保存要再确认", "引导中先不保存", .blocked,
@@ -38,6 +38,8 @@ extension TourChapter {
             TourStep("cancel", tab: 4, anchor: "profileEdit.cancel", "点「取消」退出", "改的都不会保存",
                      .go(.close(edit))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open("dietMode"), startingAt: "list")
     }
 }
 

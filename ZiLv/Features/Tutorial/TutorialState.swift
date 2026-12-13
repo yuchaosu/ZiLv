@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Observation
 import WatchConnectivity
 
@@ -182,11 +183,16 @@ struct TourChapter: Identifiable, Equatable {
     /// 从提示开始时从哪一步开始（已经在这个页面了，跳过「怎么走到这里」的几步）；nil = 第一步
     var entryStep: String? = nil
 
+    /// 从提示开始时先让当前页面做的事（如把真实页面换成示例数据）
+    var entryAction: TourAction? = nil
+
     /// 声明进入功能时的提示：`TourChapter(...).triggered(by: .open("labelScan"), startingAt: "capture")`
-    func triggered(by event: TourEvent, startingAt step: String? = nil) -> TourChapter {
+    /// `prepare`：从提示开始时先发给当前页面的请求（如 "myFoods.useDemo" 换成示例数据），nil = 不用
+    func triggered(by event: TourEvent, startingAt step: String? = nil, prepare: TourAction? = nil) -> TourChapter {
         var c = self
         c.trigger = event
         c.entryStep = step
+        c.entryAction = prepare
         return c
     }
 
@@ -314,6 +320,8 @@ final class TutorialCenter {
     private(set) var tab = 0
     /// 登记的控件位置（窗口坐标）
     var anchors: [TourAnchor: CGRect] = [:]
+    /// 控件对应的 UIKit 探针：引导进行中定时直接读位置（页面推入 / 返回、滚动时 SwiftUI 的位置回调可能漏掉）
+    @ObservationIgnored var anchorProbes: [TourAnchor: TourProbeRef] = [:]
     /// 正在显示的页面（`.tourScreen`）
     private(set) var openScreens: Set<String> = []
     /// 正在做的事（训练中、户外记录中……）：这时不提示引导
@@ -462,6 +470,7 @@ final class TutorialCenter {
     func acceptPrompt() {
         guard let c = promptChapter else { return dismissPrompt() }
         state.promptStarted(c.id)
+        if let a = c.entryAction { post(a) }
         start(TourProgress(chapter: c, index: c.entryIndex))
     }
 
@@ -557,4 +566,10 @@ struct TourHitRegion: Equatable {
         if let hole, hole.contains(p) { return !holePassesThrough }
         return dimmed
     }
+}
+
+/// 控件位置探针的弱引用
+final class TourProbeRef {
+    weak var view: UIView?
+    init(_ view: UIView) { self.view = view }
 }

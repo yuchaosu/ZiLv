@@ -87,11 +87,11 @@ struct DietModeSettingsView: View {
                 Text("无论哪种模式：蛋白质吃够、每周 2–3 次力量训练，才能在减脂时保住肌肉。")
             }
         }
-        .onTourRequest("dietMode.scroll.top") { withAnimation { proxy.scrollTo("dietMode.recommend", anchor: .center) } }
+        .onTourRequest("dietMode.scroll.top") { proxy.scrollTo("dietMode.recommend", anchor: .center) }
         .onTourRequest("dietMode.scroll.vlcd") {
             // 等推荐页收起再滚
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                withAnimation { proxy.scrollTo("dietMode.protein", anchor: .center) }
+                proxy.scrollTo("dietMode.protein", anchor: .center)
             }
         }
         // 只看液断警示：确认按钮在引导中不生效

@@ -18,7 +18,8 @@ extension TourChapter {
             TourStep("statsTrend", anchor: "stats.trend", "近 8 周的趋势", "上面可以换部位",
                      retreat: [.close(stats): "stats"]),
             TourStep("statsBack", anchor: .navBack, "点这里返回", "也可从左边缘向右滑", .go(.close(stats))),
-            TourStep("prs", anchor: "training.prs", "点「个人纪录」", "每个动作的最好成绩", .go(.open(prs))),
+            TourStep("prs", anchor: "training.prs", "点「个人纪录」", "每个动作的最好成绩", .go(.open(prs)),
+                     onEnter: "training.scroll.prs"),
             TourStep("prRow", anchor: "prs.first", "最大重量和估算 1RM", "训练中破纪录会提示",
                      retreat: [.close(prs): "prs"]),
             TourStep("curve", "1RM 曲线在动作详情", "动作库→点动作→趋势", retreat: [.close(prs): "prs"]),
@@ -32,6 +33,8 @@ extension TourChapter {
             TourStep("pickerClose", anchor: "cardioPicker.cancel", "点「取消」关闭", "也可以向下滑关闭",
                      .go(.close(picker))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(stats), startingAt: "statsWeek")
     }
 
     /// 这一章进行中训练页显示示例记录和示例统计

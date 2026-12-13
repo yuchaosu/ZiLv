@@ -243,8 +243,8 @@ struct CustomFoodFormView: View {
                 proxy.scrollTo(target, anchor: .top)
             }
             // 使用指南：滚到要讲的那一行
-            .onTourRequest("foodForm.scroll.usable") { withAnimation { proxy.scrollTo("foodForm.usable", anchor: .center) } }
-            .onTourRequest("foodForm.scroll.units") { withAnimation { proxy.scrollTo("units", anchor: .center) } }
+            .onTourRequest("foodForm.scroll.usable") { proxy.scrollTo("foodForm.usable", anchor: .center) }
+            .onTourRequest("foodForm.scroll.units") { proxy.scrollTo("units", anchor: .center) }
           }
         }
         .interactiveDismissDisabled(hasChanges)
@@ -607,6 +607,9 @@ struct MyFoodsView: View {
     var initialKind: FoodKind = .ingredient
     /// 使用指南：显示这些示例食物（内存里的，不保存），不显示自己的
     var demoFoods: [CustomFood]? = nil
+    /// 从「第一次用这里？」开始引导时换成示例（不保存）
+    @State private var tourDemoFoods: [CustomFood]?
+    private var shownDemo: [CustomFood]? { demoFoods ?? tourDemoFoods }
     @Environment(\.modelContext) private var context
     @Query(sort: \CustomFood.createdAt, order: .reverse) private var foods: [CustomFood]
     @State private var kind: FoodKind?
@@ -617,7 +620,7 @@ struct MyFoodsView: View {
     private var current: FoodKind { kind ?? initialKind }
 
     var body: some View {
-        let foods = demoFoods ?? foods
+        let foods = shownDemo ?? foods
         let list = CustomFood.managed(foods, tab: current).filter { (query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query)) }
         List {
             Section {
@@ -634,10 +637,10 @@ struct MyFoodsView: View {
             Section {
                 ForEach(list) { f in
                     Button { editing = f } label: { CustomFoodRow(food: f, showKindTag: current == .ingredient) }
-                        .tourAnchor(demoFoods != nil && f.id == list.first { !$0.basedOnBuiltInKey.isEmpty }?.id ? "myFoods.copy" : nil)
+                        .tourAnchor(shownDemo != nil && f.id == list.first { !$0.basedOnBuiltInKey.isEmpty }?.id ? "myFoods.copy" : nil)
                 }
                 .onDelete { idx in
-                    guard demoFoods == nil else { return }
+                    guard shownDemo == nil else { return }
                     for i in idx { context.delete(list[i]) }
                 }
                 if list.isEmpty {
@@ -667,6 +670,7 @@ struct MyFoodsView: View {
             CustomFoodFormView(initialName: query, kind: k) { f in kind = f.kind }
         }
         .tourScreen("myFoods")
+        .onTourRequest("myFoods.useDemo") { tourDemoFoods = TourDemo.myFoods }
     }
 }
 

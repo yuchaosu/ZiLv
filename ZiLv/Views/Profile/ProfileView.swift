@@ -46,6 +46,7 @@ struct ProfileView: View {
                         Button("编辑") { showEdit = true }
                             .tourAnchor("profile.edit")
                     }
+                    .id("profile.edit")
                 }
 
                 Section {
@@ -131,6 +132,7 @@ struct ProfileView: View {
             }
             .onTourRequest("profile.scroll.dietMode") { proxy.scrollTo("profile.dietMode", anchor: .center) }
             .onTourRequest("profile.openEdit") { showEdit = true }
+            .onTourRequest("profile.scroll.edit") { proxy.scrollTo("profile.edit", anchor: .center) }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
@@ -179,7 +181,7 @@ struct ProfileEditView: View {
                     draft.goal = .loseFat
                     draft.weeklyRate = TourDemo.fastRateKg
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        withAnimation { proxy.scrollTo("profile.rate", anchor: .center) }
+                        proxy.scrollTo("profile.rate", anchor: .center)
                     }
                 }
             }
@@ -448,11 +450,11 @@ struct AISettingsView: View {
                 Text("开启后，日历的饮食、训练建议下方出现「用大模型优化建议」，点按时发送该时段的统计数据。")
             }
         }
-        .onTourRequest("ai.scroll.key") { withAnimation { proxy.scrollTo("ai.saveKey", anchor: .center) } }
+        .onTourRequest("ai.scroll.key") { proxy.scrollTo("ai.saveKey", anchor: .center) }
         .onTourRequest("ai.scroll.consents") {
             // 先收起键盘（会挡住下面的亮洞）
             keyFocused = false
-            withAnimation { proxy.scrollTo("ai.consents", anchor: .center) }
+            proxy.scrollTo("ai.consents", anchor: .center)
         }
         }
         .navigationTitle("AI 设置")

@@ -49,5 +49,7 @@ extension TourChapter {
             TourStep("aboutBack", anchor: .navBack, "点这里返回", "也可从左边缘向右滑", .go(.close(about))),
             TourStep("guide", tab: 4, anchor: "settings.guide", "使用指南在这里", "每一章都能再看"),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(units), startingAt: "body")
     }
 }

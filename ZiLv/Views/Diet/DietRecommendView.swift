@@ -95,7 +95,7 @@ struct DietRecommendView: View {
                 .id("recommend.show")
             }
         }
-        .onTourRequest("recommend.scroll.show") { withAnimation { proxy.scrollTo("recommend.show", anchor: .center) } }
+        .onTourRequest("recommend.scroll.show") { proxy.scrollTo("recommend.show", anchor: .center) }
         }
         .keyboardDoneButton()
     }

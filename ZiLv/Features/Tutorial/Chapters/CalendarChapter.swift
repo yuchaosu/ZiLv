@@ -21,5 +21,7 @@ extension TourChapter {
             TourStep("done", tab: 1, anchor: "calendar.kind", "随时点这里切换", "已切回原来的视图",
                      onEnter: "calendar.restore"),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .tab(1), startingAt: "kind")
     }
 }

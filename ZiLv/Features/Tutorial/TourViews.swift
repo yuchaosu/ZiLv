@@ -64,7 +64,10 @@ private struct TourAnchorModifier: ViewModifier {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
-                .onDisappear { TutorialCenter.shared.anchors[anchor] = nil }
+                .onDisappear {
+                    TutorialCenter.shared.anchors[anchor] = nil
+                    TutorialCenter.shared.anchorProbes[anchor] = nil
+                }
         } else {
             content
         }
@@ -79,6 +82,7 @@ private struct TourAnchorModifier: ViewModifier {
             guard let v = probe.view, v.window != nil else { return }
             let r = v.convert(v.bounds, to: nil).integral
             let center = TutorialCenter.shared
+            if center.anchorProbes[anchor]?.view !== v { center.anchorProbes[anchor] = TourProbeRef(v) }
             if center.anchors[anchor] != r { center.anchors[anchor] = r }
         }
     }
@@ -473,6 +477,10 @@ private struct TourStepOverlay: View {
         } else if target == .navBack {
             let r = BarLocator.backButton()
             if center.anchors[.navBack] != r { center.anchors[.navBack] = r }
+        } else if let v = center.anchorProbes[target]?.view {
+            // 直接读探针的位置：页面返回后 SwiftUI 可能不再回调变化
+            let r: CGRect? = v.window == nil ? nil : v.convert(v.bounds, to: nil).integral
+            if let r, center.anchors[target] != r { center.anchors[target] = r }
         }
     }
 

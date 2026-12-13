@@ -29,6 +29,8 @@ extension TourChapter {
                      retreat: [.close(measure): "measure"]),
             TourStep("measureBack", anchor: .navBack, "点这里返回", "照片只存在这台手机", .go(.close(measure))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(data), startingAt: "range")
     }
 
     static let bodyDataID = "bodyData"

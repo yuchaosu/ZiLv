@@ -24,6 +24,8 @@ extension TourChapter {
             TourStep("remind", anchor: "cycle.more", "提醒在「⋯」→设置", "也在设置→通知提醒", retreat: back),
             TourStep("back", anchor: .navBack, "点这里返回", "示例记录不会留下", .go(.close(home))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(home), startingAt: "record")
     }
 
     static let cycleID = "cycle"

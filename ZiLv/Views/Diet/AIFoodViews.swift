@@ -80,7 +80,7 @@ struct PhotoFoodView: View {
                 }
             }
             .onTourRequest("photo.demoResult") { showDemoResult() }
-            .onTourRequest("photo.scroll.save") { withAnimation { proxy.scrollTo("photo.save", anchor: .center) } }
+            .onTourRequest("photo.scroll.save") { proxy.scrollTo("photo.save", anchor: .center) }
             }
             // 识别结果改过或还没保存时不允许下滑关闭（重新识别要再调用一次服务）
             .interactiveDismissDisabled(recognized && !saved)

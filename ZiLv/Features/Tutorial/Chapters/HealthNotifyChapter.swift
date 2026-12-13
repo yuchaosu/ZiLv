@@ -28,6 +28,8 @@ extension TourChapter {
                      onEnter: "notify.scroll.outdoor", retreat: inNotify),
             TourStep("notifyBack", anchor: .navBack, "点这里返回", "引导中改动不会保存", .go(.close(notify))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(health), startingAt: "autoSync")
     }
 
     /// 进入设置：从章节列表开始时先返回，否则从「我的」点进去

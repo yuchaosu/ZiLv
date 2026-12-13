@@ -97,7 +97,7 @@ struct VLCDWarningView: View {
                 }
                 .padding()
             }
-            .onTourRequest("vlcd.scroll.confirm") { withAnimation { proxy.scrollTo("vlcd.confirm", anchor: .center) } }
+            .onTourRequest("vlcd.scroll.confirm") { proxy.scrollTo("vlcd.confirm", anchor: .center) }
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("液断 / 极低热量")

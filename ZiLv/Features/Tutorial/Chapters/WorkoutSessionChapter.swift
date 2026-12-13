@@ -22,6 +22,8 @@ extension TourChapter {
             TourStep("finish", anchor: "session.finish", "练完点「完成」", "引导中先不结束", .blocked, retreat: back),
             TourStep("close", anchor: "session.close", "点「收起」退出", "示例训练不会保存", .go(.close(s))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .tab(3), startingAt: "start")
     }
 }
 

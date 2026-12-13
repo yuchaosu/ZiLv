@@ -11,6 +11,9 @@ struct RecipeListView: View {
     @State private var query = ""
     /// 使用指南：只显示这道示例菜（内存里的，不保存），不显示自己的菜谱
     var demo: Recipe? = nil
+    /// 从「第一次用这里？」开始引导时换成示例菜（不保存）
+    @State private var tourDemo: Recipe?
+    private var shownDemo: Recipe? { demo ?? tourDemo }
 
     var body: some View {
         NavigationStack {
@@ -23,7 +26,7 @@ struct RecipeListView: View {
                     }
                     .tourAnchor("recipe.new")
                 }
-                if let demo, let b = demo.openBatch() {
+                if let demo = shownDemo, let b = demo.openBatch() {
                     Section("我的菜谱") {
                         NavigationLink {
                             EatFromBatchView(batch: b, meal: meal, date: date, inNavigation: true) { dismiss() }
@@ -39,7 +42,7 @@ struct RecipeListView: View {
                         .tourAnchor("recipe.demo")
                     }
                 }
-                let list = demo != nil ? [] : recipes.filter { query.isEmpty || $0.name.contains(query) }
+                let list = shownDemo != nil ? [] : recipes.filter { query.isEmpty || $0.name.contains(query) }
                 if !list.isEmpty {
                     Section("我的菜谱") {
                         ForEach(list) { r in
@@ -73,6 +76,7 @@ struct RecipeListView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("recipeList.cancel") } }
         }
         .tourScreen("recipeList")
+        .onTourRequest("recipe.useDemo") { tourDemo = TourDemo.recipe }
     }
 }
 
@@ -252,7 +256,7 @@ struct BatchEditorView: View {
             if g > 0 { eatNow = g }
         }
         #endif
-        .onTourRequest("batch.scroll.weight") { withAnimation { proxy.scrollTo("weight", anchor: .center) } }
+        .onTourRequest("batch.scroll.weight") { proxy.scrollTo("weight", anchor: .center) }
         }
         .navigationTitle(title)
         .keyboardDoneButton()

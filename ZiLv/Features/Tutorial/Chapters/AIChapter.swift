@@ -62,6 +62,8 @@ extension TourChapter {
                      .blocked, onEnter: "calendar.showOptimize"),
             TourStep("done", anchor: .tab(0), "点「首页」结束", "在 AI 设置里打开这项", .go(.tab(0))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open("aiSettings"), startingAt: "provider")
     }
 }
 

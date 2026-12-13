@@ -29,6 +29,7 @@ struct WorkoutListView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 if WatchSync.shared.liveFromWatch != nil {
                     Section { WatchLiveBanner() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -101,6 +102,7 @@ struct WorkoutListView: View {
                         Label("个人纪录", systemImage: "trophy")
                     }
                     .tourAnchor("training.prs")
+                    .id("training.prs")
                     NavigationLink { BodyPartStatsView(sessions: statsSessions) } label: {
                         Label("部位训练统计", systemImage: "chart.bar.xaxis")
                     }
@@ -148,6 +150,9 @@ struct WorkoutListView: View {
             }
             // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
             .contentMargins(.top, 4, for: .scrollContent)
+            // 使用指南：滚到「个人纪录」（行在屏幕外时还没创建，只能按 id 滚）
+            .onTourRequest("training.scroll.prs") { proxy.scrollTo("training.prs", anchor: .center) }
+            }
             .safeAreaInset(edge: .top) {
                 if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
             }

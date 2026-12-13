@@ -16,5 +16,7 @@ extension TourChapter {
             TourStep("back", anchor: .navBack, "点这里返回", "也可从左边缘向右滑", .go(.close(setup))),
             TourStep("close", anchor: "picker.cancel", "点「取消」关闭", "也可以向下滑关闭", .go(.close(sheet))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(sheet), startingAt: "pick")
     }
 }

@@ -498,7 +498,8 @@ final class TourUITests: XCTestCase {
     private func tapHoleC4(_ title: String) {
         let hole = app.buttons[title]
         XCTAssertTrue(hole.waitForExistence(timeout: 8), "找不到亮洞：\(title)")
-        // 亮洞在引导自己的浮层窗口里，XCTest 算不出点击位置：按它的位置点
+        // 亮洞在引导自己的浮层窗口里，XCTest 算不出点击位置：按它的位置点（等亮洞移动、滚动停下）
+        sleep(1)
         let f = hole.frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
     }

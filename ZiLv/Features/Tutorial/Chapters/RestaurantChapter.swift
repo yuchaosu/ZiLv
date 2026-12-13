@@ -23,5 +23,7 @@ extension TourChapter {
             TourStep("close", anchor: "restaurantList.cancel", "再点这里关闭", "也可以向下滑关闭",
                      .go(.close(list))),
         ])
+            // 第一次打开这个功能时提示，从当前页面开始
+            .triggered(by: .open(list), startingAt: "pick")
     }
 }

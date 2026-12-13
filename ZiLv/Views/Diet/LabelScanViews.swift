@@ -604,7 +604,7 @@ struct BarcodeLookupView: View {
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("barcode.cancel") } }
-            .onTourRequest("barcode.showDemo") { if let demo { code = demo.barcode; reading = demo } }
+            .onTourRequest("barcode.showDemo") { let d = demo ?? TourDemo.barcodeReading; code = d.barcode; reading = d }
             .sheet(isPresented: $showForm) {
                 CustomFoodFormView(prefill: reading) { food in onSave(food); dismiss() }
             }

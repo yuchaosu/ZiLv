@@ -81,7 +81,7 @@ struct CalendarView: View {
                 if kind == .day { kind = .week }
                 anchor = .now
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    withAnimation { proxy.scrollTo("calendar.optimize", anchor: .center) }
+                    proxy.scrollTo("calendar.optimize", anchor: .center)
                 }
             }
             #if DEBUG
