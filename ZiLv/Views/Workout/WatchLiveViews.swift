@@ -57,6 +57,8 @@ struct WatchLiveSessionView: View {
     @Query private var profiles: [UserProfile]
     /// 选择动作：添加，或替换某个下标的动作
     @State private var picking: PickTarget?
+    /// 刚发了「添加动作」，等手表回传后滚到新动作
+    @State private var awaitingAdd = false
     private enum PickTarget: Identifiable { case add, replace(Int)
         var id: String { switch self { case .add: return "add"; case .replace(let i): return "r\(i)" } }
     }
@@ -75,6 +77,7 @@ struct WatchLiveSessionView: View {
                     .navigationTitle(s.title)
                     .navigationBarTitleDisplayMode(.inline)
             } else if let s = sync.liveFromWatch {
+                ScrollViewReader { proxy in
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     List {
                         header(s, now: ctx.date)
@@ -115,9 +118,15 @@ struct WatchLiveSessionView: View {
                         }
                         Section {
                             Button { picking = .add } label: { Label("添加动作", systemImage: "plus.circle") }
+                                .id(AppendAnchor.add)
                         }
                         if let err = sync.liveError { Text(err).font(.footnote).foregroundStyle(.red) }
                     }
+                }
+                .onChange(of: s.exercises.count) { old, new in
+                    // 手表确认加上动作后滚到新动作（在「添加动作」上方）
+                    if awaitingAdd, new > old { awaitingAdd = false; proxy.scrollAfterAppend(to: AppendAnchor.add, delay: 0.1) }
+                }
                 }
                 .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "完成训练") }
                 .navigationTitle(s.title)
@@ -161,6 +170,7 @@ struct WatchLiveSessionView: View {
                     NumberField("次数", value: $reps, unit: "次", range: 0...200)
                 }
                 .navigationTitle(editing?.set == nil ? "未完成的组都改为" : "修改这一组").navigationBarTitleDisplayMode(.inline)
+                .keyboardDoneButton()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { editing = nil } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -222,7 +232,7 @@ struct WatchLiveSessionView: View {
         guard let pe = WatchPayloadMapper.exercise(PlanExercise(from: ex)) else { return }
         let prev = WatchPayloadMapper.previousSets(for: [ex.name], sessions: sessions)[ex.name] ?? []
         switch target {
-        case .add: sync.sendLiveCommand(.addExercise(pe, previous: prev))
+        case .add: awaitingAdd = true; sync.sendLiveCommand(.addExercise(pe, previous: prev))
         case .replace(let i): sync.sendLiveCommand(.replaceExercise(index: i, with: pe, previous: prev))
         }
     }

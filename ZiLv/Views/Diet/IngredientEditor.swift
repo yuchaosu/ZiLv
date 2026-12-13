@@ -5,6 +5,8 @@ import SwiftData
 struct IngredientListEditor: View {
     @Binding var ingredients: [Ingredient]
     var title: String = "食材"
+    /// 所在表单的滚动代理：加了食材后滚到新的一行
+    var scrollProxy: ScrollViewProxy? = nil
     @State private var showPicker = false
 
     var body: some View {
@@ -14,9 +16,17 @@ struct IngredientListEditor: View {
             }
             .onDelete { ingredients.remove(atOffsets: $0) }
             .onMove { ingredients.move(fromOffsets: $0, toOffset: $1) }
-            Button { showPicker = true } label: { Label("添加食材", systemImage: "plus.circle") }
+            Button {
+                // 先收起键盘：否则选完食材后焦点回到之前的输入框，页面跳回去
+                dismissKeyboard()
+                showPicker = true
+            } label: { Label("添加食材", systemImage: "plus.circle") }
+                .id(AppendAnchor.add)
                 .sheet(isPresented: $showPicker) {
-                    FoodPickerView { ingredients.append($0) }
+                    FoodPickerView {
+                        ingredients.append($0)
+                        scrollProxy?.scrollAfterAppend(to: AppendAnchor.add)
+                    }
                 }
         } header: {
             HStack {
@@ -376,6 +386,7 @@ struct CustomFoodFormView: View {
                 }
             }
             .navigationTitle(existing == nil ? "新建食物" : "编辑食物")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }

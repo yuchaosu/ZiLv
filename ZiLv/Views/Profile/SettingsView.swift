@@ -142,6 +142,7 @@ struct UnitsSettingsView: View {
     @State private var picking = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         List {
             Section {
                 Picker("体重单位", selection: Binding(get: { WeightUnit.body }, set: { WeightUnit.setBody($0); pushWatch() })) {
@@ -200,6 +201,7 @@ struct UnitsSettingsView: View {
                 }
                 if profiles.first != nil {
                     Button { picking = true } label: { Label("添加动作", systemImage: "plus") }
+                        .id(AppendAnchor.add)
                 }
                 if overrides.count > 1 {
                     Button("全部恢复默认", role: .destructive) {
@@ -220,8 +222,6 @@ struct UnitsSettingsView: View {
                 Text("中国：GB 28050 营养标签、中国居民膳食指南；美国：FDA 营养标签 %DV 与营养声称、美国膳食指南（DGA）。影响成品成分分析和日历中的饮食建议。")
             }
         }
-        .navigationTitle("单位与营养标准")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $picking) {
             if let profile = profiles.first {
                 NavigationStack {
@@ -230,11 +230,16 @@ struct UnitsSettingsView: View {
                         WeightUnit.setExerciseOverride(WeightUnit.forExercise(e.name).toggled, for: e.name)
                         pushWatch()
                         picking = false
+                        // 按名称排序插在中间：滚到新加的这一行
+                        proxy.scrollAfterAppend(to: e.name, anchor: .center)
                     })
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { picking = false } } }
                 }
             }
         }
+        }
+        .navigationTitle("单位与营养标准")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func pushWatch() { WatchSync.shared.pushPlan(context: context) }

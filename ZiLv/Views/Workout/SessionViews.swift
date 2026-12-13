@@ -30,6 +30,7 @@ struct SessionView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
                     header
@@ -46,8 +47,13 @@ struct SessionView: View {
                                         ? ProgressionAdvisor.advice(for: ex.name, goal: profile.goal, sessions: sessions, excluding: session.uid)
                                         : nil,
                                      coach: session.isActive ? CoachAdvice.exerciseLines(ex.baseName) : [])
+                        .id(ex.id)
                     }
-                    Button { showPicker = true } label: {
+                    Button {
+                        // 先收起键盘：否则选完动作后焦点回到标题或重量输入框，页面跳回去
+                        hideKeyboard()
+                        showPicker = true
+                    } label: {
                         Label("添加动作", systemImage: "plus").frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
@@ -86,9 +92,12 @@ struct SessionView: View {
             .sheet(isPresented: $showPicker) {
                 NavigationStack {
                     ExerciseLibraryView(profile: profile, onPick: { e in
-                        exercises.append(SessionExercise(exercise: e))
+                        let added = SessionExercise(exercise: e)
+                        exercises.append(added)
                         prefillFromHistory()
                         showPicker = false
+                        // 滚到新加的动作卡片顶部（下面紧跟「添加动作」按钮）
+                        proxy.scrollAfterAppend(to: added.id, anchor: .top)
                     })
                 }
             }
@@ -139,6 +148,7 @@ struct SessionView: View {
                     try? await Task.sleep(for: .seconds(5))
                     publishToWatch(force: true)
                 }
+            }
             }
         }
     }

@@ -46,9 +46,18 @@ struct PlanDayEditView: View {
     let plan: WorkoutPlan
     @Bindable var profile: UserProfile
     @State var draft: PlanDay
+    /// 打开时的内容：改过就不允许下滑关闭（避免误触丢掉修改，要点「取消」或「保存」）
+    private let original: PlanDay
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var showPicker = false
+
+    init(plan: WorkoutPlan, profile: UserProfile, draft: PlanDay) {
+        self.plan = plan
+        self.profile = profile
+        _draft = State(initialValue: draft)
+        original = draft
+    }
 
     /// 按星期的计划显示星期几；滚动计划显示「第 N 天」
     private var dayName: String {
@@ -57,6 +66,7 @@ struct PlanDayEditView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     TextField("标题，如：上肢推", text: $draft.title)
@@ -65,7 +75,7 @@ struct PlanDayEditView: View {
                         get: { draft.kind },
                         set: { k in
                             // 标题还是默认名称时跟着类型改
-                            if DayKind.allCases.map(\.title).contains(draft.title) || draft.title == "训练日" { draft.title = k.title }
+                            if PlanDay.isDefaultTitle(draft.title) { draft.title = k.title }
                             draft.kind = k
                         })) {
                         ForEach(plan.isRolling ? DayKind.cycleKinds : [.strength, .cardio, .hiit, .mobility, .rest]) {
@@ -91,10 +101,13 @@ struct PlanDayEditView: View {
                     .onDelete { draft.exercises.remove(atOffsets: $0) }
                     .onMove { draft.exercises.move(fromOffsets: $0, toOffset: $1) }
                     Button {
+                        // 先收起键盘：否则选完动作后焦点回到标题栏，列表跳回顶部
+                        dismissKeyboard()
                         showPicker = true
                     } label: {
                         Label("添加动作", systemImage: "plus.circle.fill")
                     }
+                    .id(AppendAnchor.add)
                 } header: {
                     HStack {
                         Text("动作（\(draft.exercises.count)）")
@@ -102,6 +115,25 @@ struct PlanDayEditView: View {
                         if !draft.exercises.isEmpty { EditButton().font(.caption) }
                     }
                 }
+            }
+            .sheet(isPresented: $showPicker) {
+                NavigationStack {
+                    ExerciseLibraryView(profile: profile, initialPart: draft.kind == .cardio ? .cardio : nil, onPick: { e in
+                        add(e)
+                        showPicker = false
+                        // 滚到新加的动作（和「添加动作」按钮），不停在顶部的标题栏
+                        proxy.scrollAfterAppend(to: AppendAnchor.add)
+                    })
+                }
+            }
+            #if DEBUG
+            .onAppear {
+                // 截图：`-debugPickExercise 硬拉` 模拟从动作库选了一个动作
+                if let n = UserDefaults.standard.string(forKey: "debugPickExercise"), let e = ExerciseLibrary.named(n) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { add(e); proxy.scrollAfterAppend(to: AppendAnchor.add) }
+                }
+            }
+            #endif
             }
             .navigationTitle("编辑 · \(dayName)")
             .navigationBarTitleDisplayMode(.inline)
@@ -119,21 +151,25 @@ struct PlanDayEditView: View {
                     .bold()
                 }
             }
-            .sheet(isPresented: $showPicker) {
-                NavigationStack {
-                    ExerciseLibraryView(profile: profile, initialPart: draft.kind == .cardio ? .cardio : nil, onPick: { e in
-                        draft.exercises.append(PlanExercise(from: e))
-                        // 在休息日里加了动作：按动作类型改成力量日或有氧日
-                        if draft.kind == .rest {
-                            let k: DayKind = e.isStrength ? .strength : .cardio
-                            if draft.title == DayKind.rest.title { draft.title = k.title }
-                            draft.kind = k
-                        }
-                        showPicker = false
-                    })
-                }
-            }
+            .interactiveDismissDisabled(draft != original)
         }
+    }
+
+    private func add(_ e: Exercise) {
+        draft.exercises.append(PlanExercise(from: e))
+        // 在休息日里加了动作：按动作类型改成力量日或有氧日
+        if draft.kind == .rest {
+            let k: DayKind = e.isStrength ? .strength : .cardio
+            if draft.title == DayKind.rest.title { draft.title = k.title }
+            draft.kind = k
+        }
+    }
+}
+
+extension PlanDay {
+    /// 还是默认名称（类型名、「训练日」或新加训练日的「训练日 N」）：改类型时标题跟着改
+    static func isDefaultTitle(_ title: String) -> Bool {
+        DayKind.allCases.map(\.title).contains(title) || title.wholeMatch(of: /训练日( \d+)?/) != nil
     }
 }
 

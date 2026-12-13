@@ -177,15 +177,31 @@ extension NumberField {
     }
 }
 
+/// 收起键盘。打开选择表单（如「添加动作」）前先调用：否则表单关闭后系统会把焦点还给之前的输入框，
+/// 键盘弹出、列表跳回顶部的名称栏
+@MainActor func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+/// 列表里「添加」按钮的滚动定位 id（追加条目后滚到这里，新条目就在按钮上方）
+enum AppendAnchor: Hashable { case add }
+
+extension ScrollViewProxy {
+    /// 追加条目后滚过去：等选择表单收起、新行布局好再滚（立即滚时新行还不存在）
+    func scrollAfterAppend(to id: some Hashable, anchor: UnitPoint = .bottom, delay: Double = 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            withAnimation { scrollTo(id, anchor: anchor) }
+        }
+    }
+}
+
 extension View {
     /// 数字键盘没有回车键：在键盘上方加「完成」收起键盘（放在表单容器上，只加一次）
     func keyboardDoneButton() -> some View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
-                Button("完成") {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
+                Button("完成") { dismissKeyboard() }
             }
         }
     }

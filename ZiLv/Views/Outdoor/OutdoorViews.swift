@@ -229,6 +229,8 @@ struct RoutePlannerView: View {
         }
         .navigationTitle("规划路线")
         .navigationBarTitleDisplayMode(.inline)
+        // 已经点了途经点：不允许下滑关闭（地图上拖动时容易误触），要点「取消」或「保存」
+        .interactiveDismissDisabled(!waypoints.isEmpty)
         .sheet(isPresented: $addingWaypoint) {
             WaypointAddView(near: waypoints.last) { p, placeName in
                 waypoints.append(p)

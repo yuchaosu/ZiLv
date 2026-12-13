@@ -355,6 +355,7 @@ struct QuickWorkoutSheet: View {
                 }
             }
             .navigationTitle(mode == .travel ? "出差训练" : "今天只做有氧")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -499,8 +500,7 @@ struct RollingPlanSections: View {
     private func addDay() {
         var d = PlanDay(weekdayIndex: plan.cycleDays.count, title: "训练日 \(plan.cycleDays.count + 1)", focus: "", isRest: false, exercises: [])
         d.kind = .strength
-        plan.days = RollingPlanner.renumber(plan.cycleDays + [d])
-        save()
+        // 先只打开编辑：点「保存」才加进循环（plan.update 找不到就追加），点「取消」不留下空的训练日
         editDay = d
     }
 
@@ -627,20 +627,22 @@ struct RollingSettingsView: View {
 // MARK: - 计划页：附加项目的具体内容（动作、时长）
 
 /// 有氧 / HIIT / 柔韧附加项目具体做什么、做多久；频率和安排在哪天在「安排」里设
+/// 直接读写计划里的设置（不缓存副本）：在「安排」里开关项目、首页结束出差后回到这里立即是最新的，
+/// 也不会用旧副本把别处的修改覆盖回去
 struct PlanAddOnItemsSection: View {
     let plan: WorkoutPlan
     @Environment(\.modelContext) private var context
-    @State private var s = RollingSettings()
-    @State private var loaded = false
 
     var body: some View {
         Section {
-            let on = [\RollingSettings.cardio, \RollingSettings.hiit, \RollingSettings.mobility].filter { s[keyPath: $0].isOn }
+            let current = plan.rollingSettings
+            let on = [\RollingSettings.cardio, \RollingSettings.hiit, \RollingSettings.mobility].filter { current[keyPath: $0].isOn }
             if on.isEmpty {
                 Text("没有附加项目。可在「安排」里打开有氧、HIIT 或柔韧。").font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(on, id: \.self) { kp in
-                let rule = Binding(get: { s[keyPath: kp] }, set: { s[keyPath: kp] = $0 })
+                let rule = Binding(get: { plan.rollingSettings[keyPath: kp] },
+                                   set: { r in plan.updateRollingSettings(context: context) { $0[keyPath: kp] = r } })
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(rule.wrappedValue.kind.title) · \(rule.wrappedValue.summary)", systemImage: rule.wrappedValue.kind.symbol)
                         .font(.subheadline.weight(.medium))
@@ -664,15 +666,6 @@ struct PlanAddOnItemsSection: View {
         } footer: {
             Text("不填就按动作库默认，时长每次自己填。多久做一次、放在哪天在「安排」里设。")
         }
-        .onAppear { if !loaded { s = plan.rollingSettings; loaded = true } }
-        .onChange(of: s) {
-            guard loaded else { return }
-            var cur = plan.rollingSettings
-            cur.cardio = s.cardio; cur.hiit = s.hiit; cur.mobility = s.mobility
-            plan.rollingSettings = cur
-            try? context.save()
-            WatchSync.shared.pushPlan(context: context)
-        }
     }
 }
 
@@ -681,12 +674,16 @@ struct PlanAddOnItemsSection: View {
 struct PlanTravelSection: View {
     let plan: WorkoutPlan
     @Environment(\.modelContext) private var context
-    @State private var s = RollingSettings()
-    @State private var loaded = false
+
+    /// 直接读写计划里的出差（首页「结束出差」后这里立即更新）
+    private var travel: Binding<[TravelRange]> {
+        Binding(get: { plan.rollingSettings.travel },
+                set: { list in plan.updateRollingSettings(context: context) { $0.travel = list.map(\.normalized) } })
+    }
 
     var body: some View {
         Section {
-            ForEach($s.travel) { $t in
+            ForEach(travel) { $t in
                 VStack(alignment: .leading) {
                     DatePicker("开始", selection: $t.start, displayedComponents: .date)
                     DatePicker("结束", selection: $t.end, in: t.start..., displayedComponents: .date)
@@ -694,7 +691,7 @@ struct PlanTravelSection: View {
                         TextField("备注（可选）", text: $t.note)
                         Button(role: .destructive) {
                             let id = t.id
-                            withAnimation { s.travel.removeAll { $0.id == id } }
+                            withAnimation { travel.wrappedValue.removeAll { $0.id == id } }
                         } label: {
                             Label("删除", systemImage: "trash").labelStyle(.iconOnly)
                         }
@@ -703,22 +700,26 @@ struct PlanTravelSection: View {
                     }
                 }
             }
-            .onDelete { s.travel.remove(atOffsets: $0) }
+            .onDelete { travel.wrappedValue.remove(atOffsets: $0) }
             Button {
                 let start = Calendar.current.startOfDay(for: .now)
-                s.travel.append(TravelRange(start: start, end: start.adding(days: 2)))
+                travel.wrappedValue.append(TravelRange(start: start, end: start.adding(days: 2)))
             } label: { Label("添加出差", systemImage: "airplane") }
         } header: { Text("出差") } footer: {
             Text("出差期间循环暂停、不占休息预算，首页显示「出差中」；可以记录出差训练，练了循环里的日子照常推进。点垃圾桶或左滑删除，删除后那几天按正常安排重新计算。")
         }
-        .onAppear { if !loaded { s = plan.rollingSettings; loaded = true } }
-        .onChange(of: s.travel) {
-            guard loaded else { return }
-            var cur = plan.rollingSettings
-            cur.travel = s.travel
-            plan.rollingSettings = cur
-            try? context.save()
-            WatchSync.shared.pushPlan(context: context)
-        }
+    }
+}
+
+extension WorkoutPlan {
+    /// 改滚动计划设置的一部分并保存、同步手表（在最新的设置上改，不覆盖别处的修改）
+    @MainActor
+    func updateRollingSettings(context: ModelContext, _ change: (inout RollingSettings) -> Void) {
+        var cur = rollingSettings
+        change(&cur)
+        guard cur != rollingSettings else { return }
+        rollingSettings = cur
+        try? context.save()
+        WatchSync.shared.pushPlan(context: context)
     }
 }

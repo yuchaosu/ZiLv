@@ -279,7 +279,8 @@ final class CoachStore {
     func editMemory(id: String, text: String, now: Date = .now) {
         guard let i = state.memory.firstIndex(where: { $0.id == id }) else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
+        // 空的或没改（点开再点「保存」）：不动，免得把模型记的内容标成「你的反馈」
+        guard !t.isEmpty, String(t.prefix(120)) != state.memory[i].text else { return }
         state.memory[i].text = String(t.prefix(120))
         state.memory[i].updatedAt = now
         // 用户改过的内容按用户的说法为准，模型不再改写

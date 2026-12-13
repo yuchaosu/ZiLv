@@ -164,6 +164,7 @@ struct PlanOverview: View {
     var body: some View {
         let today = Weekday.index(of: .now)
         let weekStart = Date.now.adding(days: -today)
+        ScrollViewReader { proxy in
         List {
             Section {
                 Button { editInfo = true } label: {
@@ -228,6 +229,14 @@ struct PlanOverview: View {
             }
             }
         }
+        .onChange(of: plan.days.map(\.id)) { old, new in
+            // 「添加训练日」保存后滚到新的一天
+            if new.count == old.count + 1, let added = new.first(where: { !old.contains($0) }) {
+                proxy.scrollAfterAppend(to: added, anchor: .center)
+            }
+        }
+        }
+        .keyboardDoneButton()
         .sheet(isPresented: $editInfo) { PlanInfoEditView(plan: plan) }
         .sheet(item: $editDay) { d in PlanDayEditView(plan: plan, profile: profile, draft: d) }
     }

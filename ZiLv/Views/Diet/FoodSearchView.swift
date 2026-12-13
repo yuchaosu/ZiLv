@@ -44,6 +44,7 @@ struct FoodAmountView: View {
                 }
             }
             .navigationTitle(ingredient.name)
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -69,7 +70,8 @@ struct ManualFoodView: View {
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var grams: Double = 100
+    /// 不预填建议值，空着由用户填
+    @State private var grams: Double = 0
     @State private var calories: Double = 0
     @State private var protein: Double = 0
     @State private var carbs: Double = 0
@@ -95,17 +97,18 @@ struct ManualFoodView: View {
                 }
             }
             .navigationTitle("手动输入")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        let entry = FoodEntry(date: date, meal: meal, name: name, grams: grams, calories: calories,
+                        let entry = FoodEntry(date: date, meal: meal, name: name.trimmingCharacters(in: .whitespaces), grams: grams, calories: calories,
                                               protein: protein, carbs: carbs, fat: fat, source: .manual)
                         RecordStore.addFood(entry, context: context, health: health)
                         dismiss()
                     }
-                    .disabled(name.isEmpty || calories <= 0)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || calories <= 0)
                 }
             }
         }

@@ -104,8 +104,9 @@ struct EntryIngredientsView: View {
     @State private var loaded = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
-            IngredientListEditor(ingredients: $ingredients, title: "这道菜的食材")
+            IngredientListEditor(ingredients: $ingredients, title: "这道菜的食材", scrollProxy: proxy)
                 .onChange(of: ingredients) { _, new in if loaded { entry.ingredients = new } }
             Section("营养") {
                 LabeledContent("热量", value: "\(Int(entry.calories)) 千卡")
@@ -116,7 +117,9 @@ struct EntryIngredientsView: View {
                 MicroNutrientRows(micros: ingredients.totalMicros)
             }
         }
+        }
         .navigationTitle("食材成分")
+        .keyboardDoneButton()
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard !loaded else { return }

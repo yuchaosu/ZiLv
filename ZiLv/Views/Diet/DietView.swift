@@ -174,7 +174,7 @@ struct FoodEntryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
                 HStack(spacing: 4) {
-                    Text("\(Int(entry.grams)) g · \(entry.source.title)").font(.caption).foregroundStyle(.secondary)
+                    Text((entry.grams > 0 ? "\(Int(entry.grams)) g · " : "") + entry.source.title).font(.caption).foregroundStyle(.secondary)
                     if outsideWindow { Text("窗口外").font(.caption2).foregroundStyle(.orange) }
                 }
             }
@@ -258,6 +258,8 @@ struct FoodEntryEditView: View {
         }
         .navigationTitle("编辑")
         .navigationBarTitleDisplayMode(.inline)
+        // 子页面（这一锅的食材、食材成分）自带键盘「完成」，这里用下滑收起键盘，避免按钮重复
+        .scrollDismissesKeyboard(.interactively)
     }
 
     /// 从一锅里吃的克数：按这一锅的食材重新换算

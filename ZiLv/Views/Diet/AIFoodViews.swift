@@ -22,9 +22,12 @@ struct PhotoFoodView: View {
     @State private var saveAsRecipe = false
     @State private var error: String?
     @State private var consent = AIConsentPrompter()
+    /// 已保存（防止连点「保存」记两次）
+    @State private var saved = false
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 Section {
                     if let image {
@@ -58,7 +61,7 @@ struct PhotoFoodView: View {
                         TextField("这餐叫什么", text: $dishName)
                         if !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(.secondary) }
                     }
-                    IngredientListEditor(ingredients: $ingredients, title: "识别出的食材（可修改）")
+                    IngredientListEditor(ingredients: $ingredients, title: "识别出的食材（可修改）", scrollProxy: proxy)
                     Section {
                         NutritionLine(n: ingredients.totalNutrition)
                         Picker("餐次", selection: $meal) {
@@ -66,11 +69,15 @@ struct PhotoFoodView: View {
                         }
                         Toggle("合并为一条记录", isOn: $combine)
                         Toggle("同时存为自制菜谱", isOn: $saveAsRecipe)
-                        Button("保存") { save() }.disabled(ingredients.isEmpty)
+                        Button("保存") { save() }.disabled(ingredients.isEmpty || saved)
                     }
                 }
             }
+            }
+            // 识别结果改过或还没保存时不允许下滑关闭（重新识别要再调用一次服务）
+            .interactiveDismissDisabled(recognized && !saved)
             .navigationTitle("拍照识别")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
@@ -102,6 +109,8 @@ struct PhotoFoodView: View {
     }
 
     private func save() {
+        guard !saved else { return }
+        saved = true
         let name = dishName.isEmpty ? "一餐" : dishName
         if combine {
             RecordStore.addFood(FoodEntry(date: date, meal: meal, name: name, ingredients: ingredients, source: .photo),

@@ -185,7 +185,7 @@ struct BatchEditorView: View {
                     Text("下面是这次做饭的食材，克重带出上次的用量；按这次实际用量改，保存后菜谱更新为这次的用量。")
                 }
             }
-            IngredientListEditor(ingredients: $ingredients, title: isEdit ? "这一锅的食材" : "这次做饭的食材")
+            IngredientListEditor(ingredients: $ingredients, title: isEdit ? "这一锅的食材" : "这次做饭的食材", scrollProxy: proxy)
             Section {
                 LabeledContent("整锅熟重（克）") {
                     TextField("\(Int(ingredients.totalGrams))", value: Binding(get: { cookedWeight > 0 ? cookedWeight : nil },
@@ -233,6 +233,7 @@ struct BatchEditorView: View {
         #endif
         }
         .navigationTitle(title)
+        .keyboardDoneButton()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("保存") { save() }
@@ -368,6 +369,7 @@ struct EatFromBatchView: View {
             }
         }
         .navigationTitle(inNavigation ? (batch.recipe?.name ?? "吃这一锅") : "吃这一锅")
+        .keyboardDoneButton()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !inNavigation {

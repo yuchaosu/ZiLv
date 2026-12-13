@@ -305,6 +305,7 @@ struct WorkoutLogView: View {
             }
         }
         .navigationTitle(exercise.name)
+        .keyboardDoneButton()
         .toolbar {
             Button("保存") {
                 let r = WorkoutRecord(date: date, exerciseName: exercise.name, category: exercise.category,

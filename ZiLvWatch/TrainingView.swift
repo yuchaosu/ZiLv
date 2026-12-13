@@ -362,6 +362,7 @@ private struct ExerciseListPage: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 if let t = store.training {
                     ForEach(Array(t.exercises.enumerated()), id: \.element.id) { i, e in
@@ -399,7 +400,17 @@ private struct ExerciseListPage: View {
             }
             .navigationTitle("动作")
             .heartRateToolbar(store.displayHeartRate)
+            // 动作多时列表停在当前动作附近，不用每次从头往下翻
+            .onAppear { scrollToCurrent(proxy, animated: false) }
+            .onChange(of: store.training?.current) { scrollToCurrent(proxy, animated: true) }
+            }
         }
+    }
+
+    private func scrollToCurrent(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let t = store.training, t.exercises.indices.contains(t.current) else { return }
+        let id = t.exercises[t.current].id
+        if animated { withAnimation { proxy.scrollTo(id, anchor: .center) } } else { proxy.scrollTo(id, anchor: .center) }
     }
 }
 

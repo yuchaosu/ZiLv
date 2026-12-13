@@ -144,6 +144,13 @@ struct TravelRange: Codable, Hashable, Identifiable {
         let d = calendar.startOfDay(for: day)
         return d >= calendar.startOfDay(for: start) && d <= calendar.startOfDay(for: end)
     }
+
+    /// 开始日改到结束日之后时，结束日跟着挪到开始日（否则这段出差一天都不算）
+    var normalized: TravelRange {
+        var r = self
+        if r.end < r.start { r.end = r.start }
+        return r
+    }
 }
 
 /// 滚动计划的设置

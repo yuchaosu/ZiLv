@@ -524,6 +524,7 @@ struct BarcodeLookupView: View {
                 }
             }
             .navigationTitle("扫条码")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             .sheet(isPresented: $showForm) {

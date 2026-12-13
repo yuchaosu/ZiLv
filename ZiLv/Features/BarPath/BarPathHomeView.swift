@@ -103,7 +103,8 @@ struct BarPathNewView: View {
     @State private var viewAngle = BarPathViewAngle.side
     @State private var lift = BarPathImplement.barbell.lifts[0]
     @State private var customName = ""
-    @State private var weightKg: Double = 60
+    /// 不预填建议值：从训练进入时带当次重量，否则空着
+    @State private var weightKg: Double = 0
     /// 从训练模式进入时关联的训练
     private var workoutSessionUID = ""
 
@@ -120,7 +121,7 @@ struct BarPathNewView: View {
             _lift = State(initialValue: "其他")
             _customName = State(initialValue: exerciseName)
         }
-        _weightKg = State(initialValue: weightKg > 0 ? weightKg : 60)
+        _weightKg = State(initialValue: max(weightKg, 0))
         self.workoutSessionUID = workoutSessionUID
     }
 
@@ -198,6 +199,7 @@ struct BarPathNewView: View {
                 if video != nil { analyzeSection }
             }
             .navigationTitle("新的轨迹分析")
+            .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -387,6 +387,7 @@ struct CustomExerciseFormView: View {
                 }
             }
             .navigationTitle(existing == nil && prefill == nil ? "新建动作" : "编辑动作")
+            .keyboardDoneButton()
             .aiConsentSheet(consent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -571,6 +572,7 @@ struct WorkoutEditView: View {
             }
         }
         .navigationTitle("编辑运动")
+        .keyboardDoneButton()
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: record.durationMinutes) { _, _ in recalc() }
         .onChange(of: record.distanceKm) { _, _ in recalc() }
