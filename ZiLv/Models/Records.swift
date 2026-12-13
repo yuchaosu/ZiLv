@@ -133,6 +133,12 @@ final class FoodEntry {
     /// 来自某一锅菜时，吃了几份
     var portion: Double = 0
     var batch: RecipeBatch? = nil
+    /// 详情页选的计量方式（EntryAmountMode.rawValue）；空 = 旧记录，按单位推断
+    var amountModeRaw: String = ""
+    /// 菜：1 份的克数（第一次改份量时记下）；0 = 还没设，按当前份量算 1 份
+    var servingGrams: Double = 0
+    /// 手动输入（没有食材明细）：记了几份；0 = 旧记录，按 1 份
+    var servingCount: Double = 0
 
     init(date: Date = .now, meal: MealType, name: String, grams: Double,
          calories: Double, protein: Double, carbs: Double, fat: Double,

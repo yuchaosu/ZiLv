@@ -237,7 +237,7 @@ struct CustomFoodFormView: View {
             }
             .onAppear(perform: load)
             .task {
-                // 调试截图：-debugScrollTo units|more 滚到常用单位 / 更多营养素
+                // 调试截图：-debugScrollTo units|more 滚到常用单位 / 微量营养素
                 guard let target = UserDefaults.standard.string(forKey: "debugScrollTo") else { return }
                 try? await Task.sleep(for: .milliseconds(600))
                 proxy.scrollTo(target, anchor: .top)
@@ -267,8 +267,12 @@ struct CustomFoodFormView: View {
             EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g", placeholder: "未填")
             EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
             EditValueRow(title: "脂肪", value: $edit.fat, unit: "g", placeholder: "未填")
-            DisclosureGroup("更多营养素", isExpanded: $showMore) { moreRows }.id("more")
         } header: { Text(per100Title) }
+        Section {
+            DisclosureGroup(microTitle, isExpanded: $showMore) { moreRows }.id("more")
+        } footer: {
+            Text("按\(per100Title)填写。都可以不填：空着表示没有数据（营养分析里不按 0 算），不影响保存。")
+        }
         Section {
             unitRows($edit.commonUnits, markDefault: true).id("units")
             addUnitControls($edit.commonUnits, chips: Self.commonUnitChips)
@@ -325,6 +329,11 @@ struct CustomFoodFormView: View {
         } header: { Text("营养成分（\(basisTitle)）") } footer: {
             Text("千焦和千卡填一个即可，另一个自动换算（1 千卡 = 4.184 千焦）。")
         }
+        Section {
+            DisclosureGroup(microTitle, isExpanded: $showMore) { additionalRows }.id("more")
+        } footer: {
+            Text("按\(basisTitle)填写（包装上有就填）。都可以不填：空着表示没有数据（营养分析里不按 0 算），不影响保存。")
+        }
         if let k = edit.kcal, k > 0, !edit.perServing || edit.servingGrams > 0 {
             let p = edit.per100Values
             Section("成分分析") {
@@ -363,6 +372,26 @@ struct CustomFoodFormView: View {
         EditValueRow(title: "饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
         EditValueRow(title: "反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
         EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
+        additionalRows
+    }
+
+    private var microTitle: String {
+        let n = filledMicroCount
+        return n > 0 ? "微量营养素（已填 \(n) 项）" : "微量营养素（可不填）"
+    }
+
+    /// 已填的微量营养素项数（成品表单的钠、纤维等在营养成分里，不算在这里）
+    private var filledMicroCount: Int {
+        var n = edit.moreMicros.count + (edit.gi == nil ? 0 : 1)
+        if currentKind == .ingredient {
+            n += [edit.fiber, edit.sugar, edit.addedSugar, edit.sodiumMg, edit.saturatedFat, edit.transFat, edit.cholesterolMg]
+                .compactMap { $0 }.count
+        }
+        return n
+    }
+
+    /// 维生素、矿物质与 GI（食材、成品表单共用）
+    @ViewBuilder private var additionalRows: some View {
         ForEach(Micro.additional) { m in
             EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2, placeholder: "未填")
         }
@@ -482,7 +511,8 @@ struct CustomFoodFormView: View {
         } else if let e = existing {
             edit = LabelEdit(food: e)
             currentKind = e.kind
-            showMore = [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 }
+            // 有数据时展开（成品的钠、纤维等已在营养成分里，只看维生素 / 矿物质 / GI）
+            showMore = (e.kind == .ingredient && [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 })
                 || !e.moreMicros.isEmpty || e.giValue >= 0
         } else if var r = prefill {
             // 条码库 / 示例数据没有逐项的"识别到"标记：三大营养素和热量都算有

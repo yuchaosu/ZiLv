@@ -215,10 +215,12 @@ struct FoodEntryRow: View {
     }
 }
 
+/// 一条饮食记录的详情页：成品只有份量和营养；菜另有「食材」
 struct FoodEntryEditView: View {
     @Bindable var entry: FoodEntry
 
     var body: some View {
+        let kind = entry.detailKind
         Form {
             Section {
                 TextField("名称", text: $entry.name)
@@ -227,48 +229,32 @@ struct FoodEntryEditView: View {
                 }
                 DatePicker("时间", selection: $entry.date)
             }
-            Section {
-                if let b = entry.batch {
-                    // 改这一顿的克数：最多到"这顿原来的 + 锅里还剩的"
-                    let limit = entry.portion + b.gramsLeft
-                    BatchProgress(weight: b.weight, eaten: b.gramsEaten - entry.portion, now: entry.portion)
-                    GramsInput(title: "吃了", grams: Binding(get: { entry.portion },
-                                                           set: { setPortion(min(max($0, 1), max(limit, 1)), batch: b) }),
-                               whole: b.weight)
-                    Text("最多 \(Int(limit)) 克（这一锅剩下的都算上）").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Stepper(value: Binding(get: { entry.grams }, set: { scale(to: $0) }), in: 1...5000, step: 10) {
-                        LabeledContent("份量", value: "\(Int(entry.grams)) g")
-                    }
-                }
-            } header: {
-                Text("份量")
-            } footer: {
-                Text("改份量会按比例换算热量和营养素。")
-            }
-            if let b = entry.batch, let r = b.recipe {
-                Section {
-                    NavigationLink {
-                        BatchEditorView(mode: .editBatch(b), meal: entry.meal, date: entry.date) {}
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(r.name) · 这一锅的食材")
-                            Text(b.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            EntryAmountSection(entry: entry)
+            if kind == .dish {
+                if let b = entry.batch, let r = b.recipe {
+                    Section {
+                        NavigationLink {
+                            BatchEditorView(mode: .editBatch(b), meal: entry.meal, date: entry.date) {}
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(r.name) · 这一锅的食材")
+                                Text(b.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
+                    } footer: {
+                        Text("\(b.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))做的那一锅；改食材会同步到从这一锅记下的每一顿。")
                     }
-                } footer: {
-                    Text("\(b.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))做的那一锅；改食材会同步到从这一锅记下的每一顿。")
-                }
-            } else if entry.ingredientsData != nil, !entry.ingredients.isEmpty {
-                Section {
-                    NavigationLink {
-                        EntryIngredientsView(entry: entry)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("食材成分")
-                            Text(entry.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                } else if !entry.ingredients.isEmpty {
+                    Section {
+                        NavigationLink {
+                            EntryIngredientsView(entry: entry)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("食材")
+                                Text(entry.ingredients.map { "\($0.displayName) \($0.amountText)" }.joined(separator: "、"))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
                     }
                 }
@@ -287,31 +273,90 @@ struct FoodEntryEditView: View {
                 Section("备注") { Text(entry.note).font(.footnote) }
             }
         }
-        .navigationTitle("编辑")
+        .navigationTitle(kind == .dish ? "菜" : "成品")
         .navigationBarTitleDisplayMode(.inline)
-        // 子页面（这一锅的食材、食材成分）自带键盘「完成」，这里用下滑收起键盘，避免按钮重复
+        // 子页面（这一锅的食材、食材）自带键盘「完成」，这里用下滑收起键盘，避免按钮重复
         .scrollDismissesKeyboard(.interactively)
     }
+}
 
-    /// 从一锅里吃的克数：按这一锅的食材重新换算
-    private func setPortion(_ g: Double, batch b: RecipeBatch) {
-        entry.portion = g
-        entry.grams = g
-        entry.ingredients = b.ingredients.map { $0.scaled(g / b.weight) }
+/// 份量：份数 / 固体（克）/ 液体（毫升）三选一，改了营养跟着按比例换算。成品和菜共用
+struct EntryAmountSection: View {
+    @Bindable var entry: FoodEntry
+
+    var body: some View {
+        let modes = entry.availableAmountModes
+        let mode = entry.amountMode
+        let unit = entry.currentServingUnit
+        Section {
+            if modes.count > 1 {
+                Picker("计量", selection: Binding(get: { entry.amountMode }, set: { entry.amountMode = $0 })) {
+                    ForEach(modes) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            if let b = entry.batch {
+                BatchProgress(weight: b.weight, eaten: b.gramsEaten - entry.portion, now: entry.portion)
+            }
+            HStack {
+                Text(mode == .servings ? "份数" : "份量")
+                TextField("", value: Binding(get: { let v = entry.amount(in: mode); return v > 0 ? v : nil },
+                                             set: { if let v = $0 { entry.setAmount(v, in: mode) } }),
+                          format: .number.precision(.fractionLength(0...(mode == .servings ? 2 : 0))).grouping(.never))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                unitLabel(mode: mode, unit: unit)
+                Stepper("", value: Binding(get: { entry.amount(in: mode) },
+                                           set: { entry.setAmount($0, in: mode) }),
+                        in: mode == .servings ? 0.5...100 : 1...100_000, step: mode == .servings ? 0.5 : 10)
+                    .labelsHidden()
+            }
+        } header: {
+            Text("份量")
+        } footer: {
+            Text(footer(modes: modes, mode: mode, unit: unit))
+        }
     }
 
-    private func scale(to grams: Double) {
-        guard entry.grams > 0 else { entry.grams = grams; return }
-        let k = grams / entry.grams
-        let list = entry.ingredients
-        if !list.isEmpty {
-            // 有食材明细：每样食材按比例换算，营养素也跟着变
-            entry.ingredients = list.map { var i = $0; i.amount = i.amount * k; return i }
-            entry.grams = grams
-        } else {
-            entry.grams = grams
-            entry.calories *= k; entry.protein *= k; entry.carbs *= k; entry.fat *= k
+    @ViewBuilder
+    private func unitLabel(mode: EntryAmountMode, unit: FoodUnit?) -> some View {
+        switch mode {
+        case .grams: Text("g").foregroundStyle(.secondary)
+        case .milliliters: Text("mL").foregroundStyle(.secondary)
+        case .servings:
+            let units = entry.servingUnits
+            if units.count > 1, let unit {
+                // 成品的多种份量单位（1 瓶 / 1 片…）：换单位时克数不变
+                Menu {
+                    ForEach(units, id: \.name) { u in
+                        Button("\(u.name)（≈\(u.grams.cleanString) g）") {
+                            entry.setAmount(entry.grams / max(u.grams, 0.01), in: .servings, unit: u)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 2) { Text(unit.name); Image(systemName: "chevron.up.chevron.down").font(.caption2) }
+                }
+            } else {
+                Text(unit?.name ?? "份").foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func footer(modes: [EntryAmountMode], mode: EntryAmountMode, unit: FoodUnit?) -> String {
+        var parts: [String] = []
+        if mode == .servings, let unit, unit.grams > 0, entry.grams > 0 {
+            parts.append(entry.detailKind == .dish && entry.batch == nil && entry.servingGrams <= 0
+                         ? "1 份 = 记录时的份量（约 \(Int(unit.grams.rounded())) 克）"
+                         : "1 \(unit.name) ≈ \(unit.grams.cleanString) 克，共约 \(Int(entry.grams.rounded())) 克")
+        }
+        if mode == .milliliters, entry.detailKind == .dish { parts.append("菜按 1 g ≈ 1 mL 估算。") }
+        if let max = entry.maxGrams { parts.append("最多 \(Int(max)) 克（这一锅剩下的都算上）。") }
+        if !modes.contains(.milliliters), entry.detailKind == .product, entry.ingredients.count == 1 {
+            parts.append("固体没有密度数据，不提供毫升。")
+        }
+        if !modes.contains(.grams) { parts.append("这条记录没有重量，只能按份数改。") }
+        if !modes.contains(.servings) { parts.append("没有份量单位，只能按克 / 毫升改。") }
+        parts.append("改份量会按比例换算热量和营养素。")
+        return parts.joined(separator: "\n")
     }
 }
 
@@ -321,3 +366,36 @@ struct PendingAmount: Identifiable {
     let ingredient: Ingredient
     let date: Date
 }
+
+#if DEBUG
+/// 调试截图：饮食记录详情页（-debugScreen entryproduct | entrydish）
+struct EntryDetailDebugScreen: View {
+    let dish: Bool
+    @State private var container = try! ModelContainer(for: FoodEntry.self, Recipe.self, RecipeBatch.self, CustomFood.self,
+                                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    @State private var entry: FoodEntry?
+
+    var body: some View {
+        NavigationStack {
+            if let entry { FoodEntryEditView(entry: entry) }
+        }
+        .modelContainer(container)
+        .onAppear {
+            guard entry == nil else { return }
+            let e: FoodEntry
+            if dish {
+                let items = [FoodDatabase.named("牛肉（瘦）")?.ingredient(amount: 300, inGrams: true),
+                             FoodDatabase.named("番茄")?.ingredient(amount: 2)].compactMap { $0 }
+                e = FoodEntry(date: .now, meal: .dinner, name: "番茄炖牛肉", ingredients: items, source: .photo)
+            } else {
+                var i = Ingredient(name: "示例 燕麦奶", variant: "", amount: 1, unit: "瓶", unitGrams: 258,
+                                   per100: Per100(kcal: 60, protein: 1, carbs: 7, fat: 3), source: .label, density: 1.03)
+                i.unitOptions = [FoodUnit(name: "瓶", grams: 258), FoodUnit(name: "杯", grams: 206)]
+                e = FoodEntry(date: .now, meal: .breakfast, name: i.name, ingredients: [i], source: .database)
+            }
+            container.mainContext.insert(e)
+            entry = e
+        }
+    }
+}
+#endif
