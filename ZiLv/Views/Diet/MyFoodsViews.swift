@@ -243,7 +243,7 @@ struct CustomFoodFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     // 新建成品保存前问一次：能不能当食材用
-                    Button("保存") { if currentKind == .product && !isEditing { askUsable = true } else { save() } }
+                    Button("保存") { if currentKind == .product && (!isEditing || existing?.kind != .product) { askUsable = true } else { save() } }
                         .disabled(!canSave)
                         .tourAnchor("foodForm.save")
                 }
@@ -385,6 +385,7 @@ struct CustomFoodFormView: View {
     @ViewBuilder private var ingredientSections: some View {
         Section {
             TextField("名称（如：鸡胸肉）", text: $edit.name)
+            TextField("品牌（可选）", text: $edit.brand)
             TextField("状态（可选，如：生、熟、水煮）", text: $edit.variant)
             chips(Self.variantChips, selected: edit.variant) { edit.variant = edit.variant == $0 ? "" : $0 }
         }
@@ -799,6 +800,9 @@ struct CustomFoodRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(food.displayName).foregroundStyle(.primary)
+                    // 品牌：食材、成品都显示成小标签
+                    let brand = food.brand.trimmingCharacters(in: .whitespaces)
+                    if !brand.isEmpty { FoodTag(text: brand, color: .teal) }
                     if showKindTag && food.kind == .product { FoodTag(text: "成品") }
                     if customTag || !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
                     if food.kind == .product { ProductHealthBadge(food: food) }
