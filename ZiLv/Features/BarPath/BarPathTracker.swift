@@ -24,7 +24,7 @@ enum BarPathError: LocalizedError {
     }
 }
 
-/// 用 Vision 逐帧跟踪杠铃端（完全在本机运行）
+/// 用 Vision 逐帧跟踪器械（杠铃片 / 哑铃头 / 壶铃）（完全在本机运行）
 enum BarPathTracker {
     /// 跟踪置信度低于该值时，下一帧改用最近一次可靠的位置重新起跟
     static let reacquireConfidence: Float = 0.15
@@ -106,7 +106,7 @@ enum BarPathTracker {
     /// - Parameters:
     ///   - initialBox: 第一帧中杠铃片的框，归一化显示坐标（左上为原点，y 向下）
     ///   - progress: 进度 0–1，在后台线程回调
-    static func track(url: URL, initialBox: CGRect, exerciseName: String,
+    static func track(url: URL, initialBox: CGRect, exerciseName: String, implement: BarPathImplement = .barbell,
                       progress: @escaping @Sendable (Double) -> Void) async throws -> TrackResult {
         let source = try await openReader(url: url)
         let reader = source.reader, duration = source.duration
@@ -152,7 +152,7 @@ enum BarPathTracker {
                     pose = BarPathPoseDetector.detect(pixelBuffer: pixels, orientation: orientation, t: time)
                     if let pose { poses.append(pose) }
                 }
-                let poseBar = pose.flatMap { BodyCOM.barEstimate($0, exerciseName: exerciseName) }
+                let poseBar = pose.flatMap { BodyCOM.barEstimate($0, exerciseName: exerciseName, implement: implement) }
 
                 if reliable, let box {
                     points.append(BarPathPoint(t: time, x: box.midX, y: 1 - box.midY, c: confidence))

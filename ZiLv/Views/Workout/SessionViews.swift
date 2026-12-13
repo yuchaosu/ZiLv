@@ -416,10 +416,10 @@ struct ExerciseCard: View {
     @State private var analyzing = false
     @State private var viewing: BarPathSession?
 
-    /// 杠铃/史密斯类动作可以分析轨迹
+    /// 杠铃 / 史密斯 / 哑铃 / 壶铃类动作可以分析轨迹
     private var supportsBarPath: Bool {
         guard let e = ExerciseLibrary.named(exercise.name) else { return false }
-        return e.equipment == .barbell || e.equipment == .smith || BarPathLift.all.contains(e.name)
+        return [.barbell, .smith, .dumbbell, .kettlebell].contains(e.equipment) || BarPathLift.all.contains(e.name)
     }
     private var linkedPaths: [BarPathSession] {
         barPaths.filter { $0.workoutSessionUID == sessionUID && $0.exerciseName == exercise.name }
@@ -480,7 +480,7 @@ struct ExerciseCard: View {
                         }
                     }
                     if supportsBarPath {
-                        Button { analyzing = true } label: { Label("分析杠铃轨迹", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
+                        Button { analyzing = true } label: { Label("分析轨迹", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
                     }
                     Menu("组间休息 \(exercise.restSeconds) 秒") {
                         ForEach([0, 30, 60, 90, 120, 180, 240], id: \.self) { s in

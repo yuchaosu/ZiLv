@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - 杠铃轨迹报告：水平稳定度指标 + 本地规则生成的中文总结（视频和手表共用，纯计算，便于测试）
+// MARK: - 轨迹报告：水平稳定度指标 + 本地规则生成的中文总结（视频和手表共用，纯计算，便于测试）
 
 /// 一次动作的水平运动指标。h 为水平位移（主方向，单位与竖直相同），z 为竖直位移；都相对本次动作开始位置
 struct LiftHorizontal: Codable, Hashable, Sendable {
@@ -106,8 +106,11 @@ struct LiftSummary: Sendable {
     var driftReps: [Int]
     /// 次与次之间轨迹是否一致（至少 2 次）
     var consistency: LiftStability?
+    /// 自定义评级标签（正面分析的左右平衡）
+    var badgeOverride: (text: String, rating: LiftStability)? = nil
     /// 卡片右上角的评级标签
     var badge: (text: String, rating: LiftStability)? {
+        if let badgeOverride { return badgeOverride }
         if let stability { return ("水平 " + stability.rawValue, stability) }
         if let consistency { return ("轨迹 " + consistency.consistencyText, consistency) }
         return nil
@@ -170,13 +173,16 @@ enum LiftPathReport {
     /// - Parameters:
     ///   - metres: 长度单位是否为米（视频未标定时为像素）
     ///   - directionKnown: 水平方向的正负是否已知（正 = 向前）
+    ///   - implement: 器械名（杠铃 / 哑铃 / 壶铃），用于总结文字
+    ///   - midfootApplies: 「器械应在脚掌中部上方」是否适用（高脚杯深蹲等器械抱在胸前时不适用，只看重心）
     static func summarize(exerciseName: String, source: Source, metres: Bool, directionKnown: Bool,
-                          reps: [LiftRepMetrics]) -> LiftSummary {
+                          reps: [LiftRepMetrics], implement: String = "杠铃", midfootApplies: Bool = true) -> LiftSummary {
+        let bar = implement
         guard !reps.isEmpty else {
             return LiftSummary(headline: "没有识别到完整的动作", stability: nil,
                                lines: [.init(level: .info, text: source == .watch
                                              ? "开始和结束时保持静止，每次动作的竖直行程至少 10 cm。"
-                                             : "确认杠铃端全程在画面内，且标记点在杠铃片中心。")],
+                                             : "确认\(bar)全程在画面内，且标记点在\(bar == "杠铃" ? "杠铃片" : bar)中心。")],
                                suggestions: [], driftReps: [])
         }
         func len(_ v: Double) -> String { metres ? String(format: "%.1f cm", abs(v) * 100) : String(format: "%.0f px", abs(v)) }
@@ -268,9 +274,9 @@ enum LiftPathReport {
             let straight = reps.map(\.horizontal.straightness).reduce(0, +) / Double(reps.count)
             var text = "轨迹形状：每次水平移动平均 \(len(travel))，笔直度 \(String(format: "%.0f%%", straight * 100))"
             if exerciseName.contains("卧推") {
-                text += "。卧推的杠铃通常从胸口斜向肩部上方推起（J 形），水平移动 5–15 cm 属正常"
+                text += "。卧推的\(bar)通常从胸口斜向肩部上方推起（J 形），水平移动 5–15 cm 属正常"
             } else if exerciseName.contains("推举") {
-                text += "。推举时杠铃需要绕过头部，轨迹略弯属正常"
+                text += "。推举时\(bar)需要绕过头部，轨迹略弯属正常"
             }
             lines.append(.init(level: .info, text: text + "；这类动作不按竖线判断偏移，主要看每次是否一致。"))
             head.append(consistency.map { "轨迹" + $0.consistencyText } ?? "轨迹形状")
@@ -292,19 +298,21 @@ enum LiftPathReport {
                 if midfoot {
                     // 以脚掌中部竖线为参考（由人体姿态估计的脚踝位置推算）
                     let limit = metres ? midfootBarLimit : midfootBarLimitRatio * meanROM
-                    let off = reps.filter { abs($0.barToMidfootMax!) > limit }
+                    let off = midfootApplies ? reps.filter { abs($0.barToMidfootMax!) > limit } : []
                     driftIdx = off.map(\.index)
                     let bottom = reps.map { $0.barToMidfoot! }.reduce(0, +) / Double(reps.count)
-                    if off.isEmpty {
-                        lines.append(.init(level: .good, text: "杠铃每次都在脚掌中部竖线 ±\(len(limit)) 以内（最低点平均在\(side(bottom)) \(len(bottom))）。"))
+                    if !midfootApplies {
+                        // 器械抱在胸前（高脚杯等）本来就在脚掌前方，只看重心
+                    } else if off.isEmpty {
+                        lines.append(.init(level: .good, text: "\(bar)每次都在脚掌中部竖线 ±\(len(limit)) 以内（最低点平均在\(side(bottom)) \(len(bottom))）。"))
                     } else {
                         let worst = off.max { abs($0.barToMidfootMax!) < abs($1.barToMidfootMax!) }!
-                        var text = "\(list(driftIdx))杠铃偏离脚掌中部竖线超过 \(len(limit))（最大第 \(worst.index) 次，在\(side(worst.barToMidfootMax!)) \(len(worst.barToMidfootMax!))）"
+                        var text = "\(list(driftIdx))\(bar)偏离脚掌中部竖线超过 \(len(limit))（最大第 \(worst.index) 次，在\(side(worst.barToMidfootMax!)) \(len(worst.barToMidfootMax!))）"
                         if squat && worst.barToMidfootMax! > 0 { text += "，深蹲时这通常意味着身体前倾过多或起身时臀部先起" }
                         lines.append(.init(level: .warning, text: text + "。"))
                         suggestions.append(squat
-                            ? "让杠铃始终在脚掌中部上方：下蹲时膝盖向前、向外，起身时胸口和臀部同时上升。"
-                            : "杠铃贴近身体、沿脚掌中部上方的竖线移动，必要时稍降重量练习轨迹。")
+                            ? "让\(bar)始终在脚掌中部上方：下蹲时膝盖向前、向外，起身时胸口和臀部同时上升。"
+                            : "\(bar)贴近身体、沿脚掌中部上方的竖线移动，必要时稍降重量练习轨迹。")
                     }
                     let coms = reps.compactMap { r in r.comToMidfoot.map { (r.index, $0) } }
                     if !coms.isEmpty {
@@ -313,15 +321,15 @@ enum LiftPathReport {
                         let backward = coms.filter { $0.1 < -comLimit }.map(\.0)
                         let mean = coms.map(\.1).reduce(0, +) / Double(coms.count)
                         if forward.isEmpty && backward.isEmpty {
-                            lines.append(.init(level: .good, text: "最低点重心（人 + 杠铃）都在脚掌中部 ±\(len(comLimit)) 以内（平均在\(side(mean)) \(len(mean))，由人体姿态估计）。"))
+                            lines.append(.init(level: .good, text: "最低点重心（人 + \(bar)）都在脚掌中部 ±\(len(comLimit)) 以内（平均在\(side(mean)) \(len(mean))，由人体姿态估计）。"))
                         }
                         if !forward.isEmpty {
                             let worst = coms.filter { forward.contains($0.0) }.max { $0.1 < $1.1 }!
                             var text = "\(list(forward))最低点重心前移：在脚掌中部前方超过 \(len(comLimit))（最大第 \(worst.0) 次 \(len(worst.1))）"
-                            if squat { text += "，容易被杠铃带向前、脚跟离地" }
+                            if squat { text += "，容易被\(bar)带向前、脚跟离地" }
                             lines.append(.init(level: .warning, text: text + "（由人体姿态估计）。"))
                             suggestions.append(squat ? "重心前移：下蹲时重量压在整个脚掌，臀部向后坐，保持胸口抬起。"
-                                                     : "重心前移：起始时让杠铃位于脚掌中部上方，肩略在杠前，背部收紧。")
+                                                     : "重心前移：起始时让\(bar)位于脚掌中部上方，肩略在杠前，背部收紧。")
                         }
                         if !backward.isEmpty {
                             let worst = coms.filter { backward.contains($0.0) }.min { $0.1 < $1.1 }!
@@ -333,20 +341,20 @@ enum LiftPathReport {
                     let limit = metres ? driftLimit : driftLimitRatio * meanROM
                     let drift = reps.filter { abs($0.horizontal.maxDeviation) > limit }
                     driftIdx = drift.map(\.index)
-                    let ref = "（未识别到脚的位置，以每次开始时的杠铃位置为参考）"
+                    let ref = "（未识别到脚的位置，以每次开始时的\(bar)位置为参考）"
                     if drift.isEmpty {
-                        lines.append(.init(level: .good, text: "每次水平偏移都在 \(len(limit)) 以内，杠铃基本沿竖线移动\(ref)。"))
+                        lines.append(.init(level: .good, text: "每次水平偏移都在 \(len(limit)) 以内，\(bar)基本沿竖线移动\(ref)。"))
                     } else {
                         let worst = drift.max { abs($0.horizontal.maxDeviation) < abs($1.horizontal.maxDeviation) }!
                         let fwd = directionKnown && drift.allSatisfy { $0.horizontal.maxDeviation > 0 }
                         let bwd = directionKnown && drift.allSatisfy { $0.horizontal.maxDeviation < 0 }
                         let dir = fwd ? "向前" : bwd ? "向后" : ""
-                        var text = "\(list(driftIdx))杠铃\(dir)偏离起始竖线超过 \(len(limit))（最大第 \(worst.index) 次 \(len(worst.horizontal.maxDeviation))）"
+                        var text = "\(list(driftIdx))\(bar)\(dir)偏离起始竖线超过 \(len(limit))（最大第 \(worst.index) 次 \(len(worst.horizontal.maxDeviation))）"
                         if squat && !bwd { text += "，深蹲时这通常意味着身体前倾过多或起身时臀部先起" }
                         lines.append(.init(level: .warning, text: text + ref + "。"))
                         suggestions.append(squat
-                            ? "让杠铃始终在脚掌中部上方：下蹲时膝盖向前、向外，起身时胸口和臀部同时上升。"
-                            : "控制杠铃沿竖直线移动，必要时稍降重量练习轨迹。")
+                            ? "让\(bar)始终在脚掌中部上方：下蹲时膝盖向前、向外，起身时胸口和臀部同时上升。"
+                            : "控制\(bar)沿竖直线移动，必要时稍降重量练习轨迹。")
                     }
                 }
             }

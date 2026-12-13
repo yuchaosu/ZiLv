@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 // MARK: - 历史记录
 
-/// 杠铃轨迹入口：历史分析列表，右上角「+」开始新的分析
+/// 轨迹分析入口：历史分析列表，右上角「+」开始新的分析
 struct BarPathHomeView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BarPathSession.date, order: .reverse) private var sessions: [BarPathSession]
@@ -15,9 +15,9 @@ struct BarPathHomeView: View {
         List {
             if sessions.isEmpty {
                 ContentUnavailableView {
-                    Label("还没有杠铃轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    Label("还没有轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 } description: {
-                    Text("拍一段训练视频，自动画出杠铃轨迹，计算每次动作的行程和速度。全部在本机完成。\n也可以在 Apple Watch 训练时点「轨迹」，用手表加速度计测量腕部轨迹。")
+                    Text("拍一段训练视频，自动画出杠铃 / 哑铃 / 壶铃的轨迹，计算每次动作的行程、速度和水平位移；正面拍摄还能分析左右是否平衡。全部在本机完成。\n也可以在 Apple Watch 训练时点「轨迹」，用手表加速度计测量腕部轨迹。")
                 } actions: {
                     Button("开始分析") { showNew = true }.buttonStyle(.borderedProminent)
                 }
@@ -37,7 +37,7 @@ struct BarPathHomeView: View {
                 }
             }
         }
-        .navigationTitle("杠铃轨迹")
+        .navigationTitle("轨迹分析")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -70,6 +70,9 @@ private struct BarPathSessionRow: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
+                if !session.isWrist, session.implementKind != .barbell || session.angle == .front {
+                    Text("\(session.implementKind.title) · \(session.angle.title)")
+                }
                 Text("\(session.repCount) 次")
                 if session.isCalibrated, session.repCount > 0 {
                     Text("均速 \(session.meanVelocity, specifier: "%.2f") m/s")
@@ -90,13 +93,15 @@ private struct BarPathSessionRow: View {
 
 // MARK: - 新的分析
 
-/// 选视频 → 标记杠铃端并标定尺寸 → 逐帧跟踪 → 结果
+/// 选器械、拍摄角度和视频 → 标记器械并标定尺寸 → 逐帧跟踪 → 结果
 struct BarPathNewView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var profiles: [UserProfile]
 
-    @State private var lift = BarPathLift.all[0]
+    @State private var implement = BarPathImplement.barbell
+    @State private var viewAngle = BarPathViewAngle.side
+    @State private var lift = BarPathImplement.barbell.lifts[0]
     @State private var customName = ""
     @State private var weightKg: Double = 60
     /// 从训练模式进入时关联的训练
@@ -104,9 +109,12 @@ struct BarPathNewView: View {
 
     init() {}
 
-    /// 训练模式中针对某个动作发起分析：预填动作名与重量
+    /// 训练模式中针对某个动作发起分析：预填器械、动作名与重量
     init(exerciseName: String, weightKg: Double, workoutSessionUID: String) {
-        if BarPathLift.all.contains(exerciseName) {
+        let implement = BarPathImplement.guess(from: exerciseName)
+        _implement = State(initialValue: implement)
+        _plateCm = State(initialValue: implement.defaultDiameterCm)
+        if implement.lifts.contains(exerciseName) {
             _lift = State(initialValue: exerciseName)
         } else {
             _lift = State(initialValue: "其他")
@@ -124,7 +132,7 @@ struct BarPathNewView: View {
     /// 圆圈中心（归一化显示坐标）与半径（相对画面宽度）
     @State private var center = CGPoint(x: 0.5, y: 0.5)
     @State private var radius: Double = 0.08
-    @State private var calibrate = true
+    @State private var scaleMode = BarPathScaleMode.size
     @State private var plateCm: Double = 45
     /// 第一帧自动识别杠铃片的状态
     @State private var detection = Detection.idle
@@ -141,6 +149,8 @@ struct BarPathNewView: View {
         var filename: String
         var info: BarPathVideoInfo
         var frame: CGImage
+        /// 在 App 内录像时手机的平均横滚（度）；相册导入为 nil
+        var roll: Double?
         var url: URL { BarPathStorage.url(for: filename) }
     }
 
@@ -148,26 +158,37 @@ struct BarPathNewView: View {
         lift == "其他" ? (customName.trimmingCharacters(in: .whitespaces).isEmpty ? "其他" : customName) : lift
     }
 
-    private var pixelsPerMetre: Double {
-        guard calibrate, plateCm > 0, let video else { return 0 }
-        return 2 * radius * video.info.size.width / (plateCm / 100)
+    private var heightCm: Double { profiles.first?.heightCm ?? 0 }
+
+    /// 自动识别只用于从侧面拍的杠铃片（正面看杠铃片是一条竖边，哑铃 / 壶铃形状各异）
+    private var autoDetect: Bool { implement == .barbell && viewAngle == .side }
+
+    /// 按直径标定的比例；按身高标定要等跟踪完拿到逐帧姿态再算
+    private var sizePixelsPerMetre: Double {
+        guard scaleMode == .size, let video else { return 0 }
+        return BarPathScale.pixelsPerMetre(radius: radius, videoWidth: video.info.size.width, diameterCm: plateCm)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("动作") {
+                    Picker("器械", selection: $implement) {
+                        ForEach(BarPathImplement.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                     Picker("动作", selection: $lift) {
-                        ForEach(BarPathLift.all, id: \.self) { Text($0) }
+                        ForEach(implement.lifts, id: \.self) { Text($0) }
                     }
                     if lift == "其他" { TextField("动作名称", text: $customName) }
                     HStack {
-                        Text("重量")
+                        Text(implement == .dumbbell ? "重量（单只）" : "重量")
                         TextField(WeightUnit.current.symbol, value: $weightKg.inWeightUnit().emptyWhenZero, format: .number)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                         Text(WeightUnit.current.symbol).foregroundStyle(.secondary)
                     }
                 }
+                angleSection
                 videoSection
                 if let video { markSection(video) }
                 if video != nil { analyzeSection }
@@ -188,16 +209,16 @@ struct BarPathNewView: View {
             }
             .interactiveDismissDisabled(video != nil)
             .fullScreenCover(isPresented: $showCamera) {
-                // 自定义相机：固定 1080p · 60 帧（不支持时回退并提示）
-                BarPathCameraView { url in
+                // 自定义相机：固定 1080p · 60 帧（不支持时回退并提示）；带水平仪
+                BarPathCameraView(viewAngle: viewAngle) { url, roll in
                     showCamera = false
-                    if let url { Task { await load { try BarPathStorage.importVideo(from: url) } } }
+                    if let url { Task { await load(roll: roll) { try BarPathStorage.importVideo(from: url) } } }
                 }
             }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 Task {
-                    await load {
+                    await load(roll: nil) {
                         guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
                             throw BarPathError.readFailed("无法从相册读取视频")
                         }
@@ -206,7 +227,36 @@ struct BarPathNewView: View {
                     pickerItem = nil
                 }
             }
+            .onChange(of: implement) { _, new in
+                if !new.lifts.contains(lift) { lift = new.lifts[0] }
+                plateCm = new.defaultDiameterCm
+                recording = nil
+                if autoDetect { detectPlate() } else { detection = .idle }
+            }
+            .onChange(of: viewAngle) { _, new in
+                // 正面看不到杠铃片的圆面，默认按身高标定
+                scaleMode = new == .front && heightCm > 0 ? .height : .size
+                recording = nil
+                if autoDetect { detectPlate() } else { detection = .idle }
+            }
             .errorAlert($error)
+        }
+    }
+
+    // MARK: 拍摄角度
+
+    private var angleSection: some View {
+        Section {
+            Picker("拍摄角度", selection: $viewAngle) {
+                ForEach(BarPathViewAngle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        } header: {
+            Text("拍摄角度")
+        } footer: {
+            Text(viewAngle == .side
+                 ? "侧面：分析\(implement.title)的前后轨迹、速度、脚掌中部与重心、躯干前倾。"
+                 : "正面：分析整个动作中左右是否平衡——肩线 / 髋线倾斜、\(implement == .barbell ? "杠铃倾斜" : "两手高度差")、重心左右偏移、膝内扣。手机要水平、正对身体（录像界面有水平仪）。")
         }
     }
 
@@ -228,17 +278,20 @@ struct BarPathNewView: View {
             }
             .disabled(progress != nil)
             if let info = video?.info {
-                Text(String(format: "%.0f×%.0f · %.0f fps · %.1f 秒", info.size.width, info.size.height, info.fps, info.duration))
+                Text(String(format: "%.0f×%.0f · %.0f fps · %.1f 秒", info.size.width, info.size.height, info.fps, info.duration)
+                     + (video?.roll.map { String(format: " · 手机倾斜 %+.1f°", $0) } ?? ""))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         } header: {
             Text("视频")
         } footer: {
-            Text("拍摄建议：从侧面拍摄，正对杠铃端，全身（含双脚）入镜——用于自动识别、估计重心和脚掌中部；手机固定（三脚架或靠稳），不要跟随移动；杠铃端全程在画面内、不被遮挡；尽量用慢动作（120/240 fps），速度更准。")
+            Text(viewAngle == .side
+                 ? "拍摄建议：从侧面拍摄，手机与\(implement.title)同高，全身（含双脚）入镜——用于自动识别、估计重心和脚掌中部；手机固定（三脚架或靠稳），不要跟随移动；\(implement.markTarget)全程在画面内、不被遮挡；尽量用慢动作（120/240 fps），速度更准。"
+                 : "拍摄建议：站在训练者正前方，手机竖直、水平（看录像界面的水平仪），镜头大约在腰的高度、对准身体中线，全身（含双脚）入镜；手机固定，不要跟随移动。从相册导入的视频没有手机倾斜数据，倾斜角会受手机是否放正影响。")
         }
     }
 
-    private func load(_ importer: @escaping () async throws -> String) async {
+    private func load(roll: Double?, _ importer: @escaping () async throws -> String) async {
         loadingVideo = true
         defer { loadingVideo = false }
         do {
@@ -248,11 +301,11 @@ struct BarPathNewView: View {
                 let info = try await BarPathTracker.info(for: url)
                 let frame = try await BarPathTracker.firstFrame(of: url)
                 if let old = video { BarPathStorage.delete(old.filename) }
-                video = LoadedVideo(filename: filename, info: info, frame: frame)
+                video = LoadedVideo(filename: filename, info: info, frame: frame, roll: roll)
                 recording = nil
                 center = CGPoint(x: 0.5, y: 0.5)
                 radius = 0.08
-                detectPlate()
+                if autoDetect { detectPlate() } else { detection = .idle }
             } catch {
                 BarPathStorage.delete(filename)
                 throw error
@@ -274,7 +327,7 @@ struct BarPathNewView: View {
                 let hint = BarPathPoseDetector.detect(image: frame).flatMap { BodyCOM.barEstimate($0, exerciseName: name) }
                 return PlateDetector.detect(in: frame, hint: hint)
             }.value
-            guard self.video?.filename == video.filename else { return }
+            guard self.video?.filename == video.filename, autoDetect else { return }
             if let found {
                 center = found.center
                 radius = min(max(found.radius, 0.02), 0.35)
@@ -286,7 +339,8 @@ struct BarPathNewView: View {
     }
 
     private func markSection(_ video: LoadedVideo) -> some View {
-        Section {
+        let target = implement.markTarget
+        return Section {
             BarPathMarker(image: video.frame, videoSize: video.info.size, center: $center, radius: $radius)
                 .listRowInsets(EdgeInsets())
             HStack {
@@ -301,10 +355,11 @@ struct BarPathNewView: View {
                     Image(systemName: "questionmark.circle").foregroundStyle(.orange)
                     Text("没有识别到杠铃片，请手动标记")
                 case .idle:
-                    EmptyView()
+                    Image(systemName: "hand.tap").foregroundStyle(.secondary)
+                    Text("点按或拖动，把圆圈放到\(target)上")
                 }
                 Spacer()
-                if detection != .running {
+                if autoDetect, detection != .running {
                     Button("重新识别") { detectPlate() }.font(.caption).buttonStyle(.borderless)
                 }
             }
@@ -314,22 +369,44 @@ struct BarPathNewView: View {
                 Slider(value: $radius, in: 0.02...0.35)
                 Image(systemName: "circle").font(.title3)
             }
-            Toggle("按杠铃片标定尺寸", isOn: $calibrate)
-            if calibrate {
+            Picker("尺寸标定", selection: $scaleMode) {
+                ForEach(BarPathScaleMode.allCases) { Text($0.title).tag($0) }
+            }
+            if scaleMode == .size {
                 HStack {
-                    Text("杠铃片直径")
+                    Text("\(target)直径")
                     TextField("cm", value: $plateCm.emptyWhenZero, format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     Text("cm").foregroundStyle(.secondary)
                 }
+            } else if scaleMode == .height {
+                LabeledContent("身高（个人资料）", value: heightCm > 0 ? String(format: "%.0f cm", heightCm) : "未填写")
             }
         } header: {
-            Text("标记杠铃端")
+            Text("标记\(target)")
         } footer: {
-            Text(calibrate
-                 ? "点按或拖动，把圆圈中心放到杠铃片中心；用滑块让圆圈与杠铃片外缘重合。标准大片直径 45 cm，小片请按实际填写。"
-                 : "点按或拖动，把圆圈中心放到杠铃片中心，圆圈大致框住杠铃片。不标定时距离以像素显示，不计算 m/s 速度。")
+            Text(markFooter)
         }
+    }
+
+    private var markFooter: String {
+        let target = implement.markTarget
+        var s = "点按或拖动，把圆圈中心放到\(target)中心"
+        switch scaleMode {
+        case .size:
+            s += "；用滑块让圆圈与\(target)外缘重合。"
+            switch implement {
+            case .barbell: s += "标准大片直径 45 cm，小片请按实际填写。"
+            case .dumbbell: s += "默认 20 cm（常见圆头哑铃 10–30 kg 约 15–24 cm），请用尺量一下哑铃头的直径。"
+            case .kettlebell: s += "默认 21 cm（竞技壶铃统一尺寸），普通铸铁壶铃请量球体最宽处。"
+            }
+            s += "器械直径与跟踪对象在同一平面，是最准的标定方式。"
+        case .height:
+            s += "，圆圈大致框住\(target)。按身高标定：由人体姿态估计肩到脚踝的长度（约为身高的 78%），需要全身入镜、身体与器械离镜头距离相近，误差约 5–10%。"
+        case .none:
+            s += "，圆圈大致框住\(target)。不标定时距离以像素显示，不计算 m/s 速度。"
+        }
+        return s
     }
 
     // MARK: 分析
@@ -359,21 +436,28 @@ struct BarPathNewView: View {
         // 跟踪框：圆圈的外接正方形（换算到归一化坐标）
         let w = 2 * radius, h = 2 * radius * size.width / max(size.height, 1)
         let box = CGRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h)
-        let url = video.url, fps = video.info.fps, ppm = pixelsPerMetre, name = exerciseName, barKg = weightKg
+        let url = video.url, fps = video.info.fps, name = exerciseName, barKg = weightKg
+        let implement = implement, angle = viewAngle, mode = scaleMode, height = heightCm, sizePPM = sizePixelsPerMetre
         progress = 0
         trackTask = Task {
             defer { progress = nil }
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try await BarPathTracker.track(url: url, initialBox: box, exerciseName: name) { p in
+                    try await BarPathTracker.track(url: url, initialBox: box, exerciseName: name, implement: implement) { p in
                         Task { @MainActor in if progress != nil { progress = p } }
                     }
                 }.value
                 let profile = profiles.first
+                var ppm = sizePPM
+                if mode == .height {
+                    ppm = BarPathScale.pixelsPerMetre(poses: result.poses, heightCm: height, videoSize: size)
+                    if ppm <= 0 { error = "没能由人体姿态按身高标定（需要全身入镜、个人资料里填写身高），先按未标定显示。" }
+                }
                 recording = BarPathRecording(videoURL: url, points: result.points, videoSize: size,
                                              fps: fps, pixelsPerMetre: ppm, exerciseName: name, poses: result.poses,
                                              bodyWeightKg: profile?.weightKg ?? 0, barWeightKg: barKg,
-                                             female: profile?.sex == .female)
+                                             female: profile?.sex == .female,
+                                             implement: implement, viewAngle: angle, deviceRoll: video.roll)
                 showResult = true
             } catch is CancellationError {
             } catch {
@@ -387,9 +471,15 @@ struct BarPathNewView: View {
         let session = BarPathSession(exerciseName: exerciseName, weightKg: weightKg, videoFilename: video.filename,
                                      fps: recording.fps, videoWidth: recording.videoSize.width,
                                      videoHeight: recording.videoSize.height,
-                                     plateDiameterCm: recording.pixelsPerMetre > 0 ? plateCm : 0,
+                                     plateDiameterCm: recording.pixelsPerMetre > 0 && scaleMode == .size ? plateCm : 0,
                                      pixelsPerMetre: recording.pixelsPerMetre, points: recording.rawPoints)
         session.workoutSessionUID = workoutSessionUID
+        session.implement = implement.rawValue
+        session.viewAngle = viewAngle.rawValue
+        if let roll = video.roll {
+            session.deviceRollDeg = roll
+            session.hasDeviceRoll = true
+        }
         session.poseData = PoseFrame.encode(recording.poses)
         session.adjustmentsData = BarPathAdjustments.encode(recording.adjustments)
         session.bodyWeightKg = recording.bodyWeightKg
@@ -401,7 +491,7 @@ struct BarPathNewView: View {
     }
 }
 
-// MARK: - 标记杠铃端（第一帧 + 可拖动圆圈）
+// MARK: - 标记器械（第一帧 + 可拖动圆圈）
 
 struct BarPathMarker: View {
     let image: CGImage
@@ -482,7 +572,7 @@ struct BarPathVideoRecorder: UIViewControllerRepresentable {
 }
 
 #if DEBUG
-#Preview("杠铃轨迹") {
+#Preview("轨迹分析") {
     let container = try! ModelContainer(for: BarPathSession.self,
                                         configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     let points = (0..<300).map { i -> BarPathPoint in

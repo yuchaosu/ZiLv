@@ -42,7 +42,7 @@ struct BarPathPoint: Codable, Hashable, Sendable {
     }
 }
 
-/// 一次杠铃轨迹分析记录
+/// 一次轨迹分析记录（杠铃 / 哑铃 / 壶铃）
 @Model
 final class BarPathSession {
     var date: Date
@@ -80,6 +80,13 @@ final class BarPathSession {
     var adjustmentsData: Data = Data()
     /// 分析时的体重（kg），用于人 + 杠铃系统重心；0 = 未记录，用个人资料里的体重
     var bodyWeightKg: Double = 0
+    /// 器械 `BarPathImplement.rawValue`（旧记录都是杠铃）
+    var implement: String = "barbell"
+    /// 拍摄角度 `BarPathViewAngle.rawValue`：side = 侧面（轨迹），front = 正面（左右平衡）
+    var viewAngle: String = "side"
+    /// 录像时手机的平均横滚（度，顺时针为正），用于修正倾斜；只有在 App 内录像时有
+    var deviceRollDeg: Double = 0
+    var hasDeviceRoll: Bool = false
 
     init(date: Date = .now, exerciseName: String, weightKg: Double, videoFilename: String,
          fps: Double, videoWidth: Double, videoHeight: Double, plateDiameterCm: Double,
@@ -114,6 +121,8 @@ final class BarPathSession {
     }
 
     var isWrist: Bool { source == "watch" }
+    var implementKind: BarPathImplement { BarPathImplement(stored: implement) }
+    var angle: BarPathViewAngle { BarPathViewAngle(stored: viewAngle) }
     var wristPayload: WatchBarPathPayload? { isWrist ? WatchCoding.decode(WatchBarPathPayload.self, from: wristData) : nil }
 
     /// 原始跟踪轨迹（未调整）
@@ -149,9 +158,9 @@ final class BarPathSession {
     }
 }
 
-/// 常见杠铃动作
+/// 常见动作（三种器械合并，训练模式里判断能否分析轨迹）
 enum BarPathLift {
-    static let all = ["深蹲", "卧推", "硬拉", "推举", "杠铃划船", "罗马尼亚硬拉", "其他"]
+    static let all = BarPathImplement.allCases.flatMap(\.lifts).filter { $0 != "其他" }
 }
 
 /// 视频文件存放在 Documents/BarPath/，随 App 数据一起保留

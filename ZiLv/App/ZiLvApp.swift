@@ -222,7 +222,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -395,6 +395,30 @@ private struct DebugScreen: ViewModifier {
                                        pixelsPerMetre: 900, points: pts)
                 let _ = c.mainContext.insert(s)
                 NavigationStack { BarPathSessionDetailView(session: s) }.modelContainer(c)
+            case "barpathfront":
+                // 合成的正面杠铃深蹲：右肩低、髋向左移、右膝内扣（没有视频文件，叠加画中间一帧的姿态）
+                let c = try! ModelContainer(for: BarPathSession.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                let s = BarPathSamples.frontSession()
+                let _ = c.mainContext.insert(s)
+                NavigationStack { BarPathSessionDetailView(session: s) }.modelContainer(c)
+            case "barpathdumbbell":
+                // 合成的侧面哑铃深蹲：看水平位移曲线、哑铃文字
+                let c = try! ModelContainer(for: BarPathSession.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                let s = BarPathSamples.dumbbellSideSession()
+                let _ = c.mainContext.insert(s)
+                NavigationStack { BarPathSessionDetailView(session: s) }.modelContainer(c)
+            case "barpathnew":
+                BarPathNewView(exerciseName: "哑铃推举", weightKg: 16, workoutSessionUID: "")
+            case "barpathlevel":
+                // 录像界面的水平仪（模拟器没有陀螺仪，用固定数值）
+                ZStack {
+                    Color.black.ignoresSafeArea()
+                    VStack(spacing: 24) {
+                        BarPathLevelIndicator(roll: 0.6, pitch: -1.2, screenAngle: 0.6, hint: BarPathViewAngle.front.recordingHint)
+                        BarPathLevelIndicator(roll: -4.3, pitch: 2.8, screenAngle: -4.3, hint: BarPathViewAngle.side.recordingHint)
+                        BarPathLevelIndicator(roll: nil, pitch: nil, screenAngle: 0, hint: BarPathViewAngle.side.recordingHint)
+                    }
+                }
             case "weightdata":
                 // 60 天体重，前 3 周和最近 2 周有体脂（中间断档画灰色虚线）
                 let c = try! ModelContainer(for: WeightRecord.self, UserProfile.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))

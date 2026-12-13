@@ -18,16 +18,28 @@ struct BarPathRecording {
     var bodyWeightKg: Double { didSet { if bodyWeightKg != oldValue { recompute() } } }
     var barWeightKg: Double
     var female: Bool { didSet { if female != oldValue { recompute() } } }
+    var implement: BarPathImplement
+    var viewAngle: BarPathViewAngle
+    /// 录像时手机的平均横滚（度）；nil = 没有记录（相册导入）
+    var deviceRoll: Double?
 
     /// 应用调整后的轨迹与分析
     private(set) var points: [BarPathPoint] = []
     private(set) var analysis = BarPathMetrics.Result()
+    /// 侧面：重心、脚掌中部、前倾
     private(set) var body = BarPathBodyAnalysis()
+    /// 正面：左右平衡
+    private(set) var frontal = BarPathFrontal.Result()
+    var isFront: Bool { viewAngle == .front }
 
     init(videoURL: URL, points: [BarPathPoint], videoSize: CGSize, fps: Double, pixelsPerMetre: Double,
          exerciseName: String = "", poses: [PoseFrame] = [], adjustments: BarPathAdjustments = BarPathAdjustments(),
-         bodyWeightKg: Double = 0, barWeightKg: Double = 0, female: Bool = false) {
+         bodyWeightKg: Double = 0, barWeightKg: Double = 0, female: Bool = false,
+         implement: BarPathImplement = .barbell, viewAngle: BarPathViewAngle = .side, deviceRoll: Double? = nil) {
         self.exerciseName = exerciseName
+        self.implement = implement
+        self.viewAngle = viewAngle
+        self.deviceRoll = deviceRoll
         self.videoURL = videoURL
         self.rawPoints = points
         self.videoSize = videoSize
@@ -46,7 +58,9 @@ struct BarPathRecording {
                   videoSize: CGSize(width: session.videoWidth, height: session.videoHeight),
                   fps: session.fps, pixelsPerMetre: session.pixelsPerMetre, exerciseName: session.exerciseName,
                   poses: session.poses, adjustments: session.adjustments,
-                  bodyWeightKg: session.bodyWeightKg, barWeightKg: session.weightKg)
+                  bodyWeightKg: session.bodyWeightKg, barWeightKg: session.weightKg,
+                  implement: session.implementKind, viewAngle: session.angle,
+                  deviceRoll: session.hasDeviceRoll ? session.deviceRollDeg : nil)
     }
 
     /// 归一化 x → 物理单位（米或像素）
@@ -60,10 +74,19 @@ struct BarPathRecording {
     private mutating func recompute() {
         points = adjustments.apply(to: rawPoints)
         analysis = BarPathMetrics.analyze(points: points, videoSize: videoSize, pixelsPerMetre: pixelsPerMetre)
-        body = BarPathBodyAnalysis.compute(analysis: analysis, poses: poses, exerciseName: exerciseName,
-                                           videoSize: videoSize, xUnit: xUnit,
-                                           bodyKg: bodyWeightKg > 0 ? bodyWeightKg : 70, barKg: barWeightKg,
-                                           female: female, comKeys: adjustments.com)
+        if isFront {
+            body = BarPathBodyAnalysis()
+            frontal = BarPathFrontal.compute(poses: poses, analysis: analysis, videoSize: videoSize,
+                                             pixelsPerMetre: pixelsPerMetre, roll: deviceRoll,
+                                             implement: implement, exerciseName: exerciseName)
+        } else {
+            frontal = BarPathFrontal.Result()
+            body = BarPathBodyAnalysis.compute(analysis: analysis, poses: poses, exerciseName: exerciseName,
+                                               videoSize: videoSize, xUnit: xUnit,
+                                               bodyKg: bodyWeightKg > 0 ? bodyWeightKg : 70,
+                                               barKg: implement.loadKg(weightKg: barWeightKg, exerciseName: exerciseName),
+                                               female: female, comKeys: adjustments.com)
+        }
     }
 }
 
@@ -131,16 +154,7 @@ struct BarPathResultView: View {
     private var videoExists: Bool { FileManager.default.fileExists(atPath: recording.videoURL.path) }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                LiftSummaryCard(summary: liftSummary, analyzingPose: analyzingPose, poseProgress: poseProgress)
-                videoSection
-                summaryCard
-                if !analysis.reps.isEmpty { repsCard }
-                chartCard
-            }
-            .padding()
-        }
+        ScrollView { content }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
@@ -154,7 +168,7 @@ struct BarPathResultView: View {
         }
         .task {
             // 旧记录没有逐帧姿态：补做一次人体姿态识别（估计重心、脚掌位置、躯干前倾和朝向）
-            guard recording.poses.isEmpty, !poseTried, videoExists, !analysis.reps.isEmpty else { return }
+            guard recording.poses.isEmpty, !poseTried, videoExists, !analysis.reps.isEmpty || recording.isFront else { return }
             poseTried = true
             analyzingPose = true
             let url = recording.videoURL
@@ -171,6 +185,28 @@ struct BarPathResultView: View {
             BarPathAdjustView(recording: $recording)
         }
         .onDisappear { playback?.stop(); playback = nil }
+    }
+
+    private var content: some View {
+        VStack(spacing: 16) {
+            // 总结在前，细节在后
+            LiftSummaryCard(summary: liftSummary, analyzingPose: analyzingPose, poseProgress: poseProgress)
+            videoSection
+            summaryCard
+            if recording.isFront {
+                if !recording.frontal.isEmpty {
+                    BarPathBalanceCard(frontal: recording.frontal, implement: recording.implement) { i in
+                        if let r = analysis.reps.first(where: { $0.index == i }) { playback?.seek(to: r.start) }
+                    }
+                    BarPathTiltChart(frontal: recording.frontal, analysis: analysis, time: playback?.time)
+                }
+            } else if !analysis.reps.isEmpty {
+                repsCard
+            }
+            horizontalChartCard
+            chartCard
+        }
+        .padding()
     }
 
     // MARK: 视频与轨迹叠加
@@ -201,7 +237,8 @@ struct BarPathResultView: View {
             legend
             if videoExists, !recording.rawPoints.isEmpty {
                 Button { showAdjust = true } label: {
-                    Label(recording.adjustments.isEmpty ? "调整杠铃 / 重心位置" : "调整杠铃 / 重心位置（已调整）",
+                    let what = recording.isFront ? recording.implement.title + "位置" : recording.implement.title + " / 重心位置"
+                    Label(recording.adjustments.isEmpty ? "调整" + what : "调整\(what)（已调整）",
                           systemImage: "hand.draw")
                         .frame(maxWidth: .infinity)
                 }
@@ -210,15 +247,34 @@ struct BarPathResultView: View {
         }
     }
 
-    private func overlay(time: Double) -> BarPathOverlay {
-        BarPathOverlay(analysis: analysis, time: time, com: bodyAnalysis.com, midfootX: bodyAnalysis.midfootX,
-                       points: recording.points)
+    private func overlay(time: Double) -> some View {
+        ZStack {
+            if recording.isFront {
+                BarPathFrontalOverlay(pose: pose(at: time), feetMidX: recording.frontal.feetMidX)
+            }
+            BarPathOverlay(analysis: analysis, time: time, com: bodyAnalysis.com, midfootX: bodyAnalysis.midfootX,
+                           points: recording.points)
+        }
+    }
+
+    /// 离 t 最近的姿态帧（0.2 秒以内）；t 为无穷大（没有视频）时取中间一帧
+    private func pose(at t: Double) -> PoseFrame? {
+        let poses = recording.poses
+        guard !poses.isEmpty else { return nil }
+        if !t.isFinite { return poses[poses.count / 2] }
+        guard let f = poses.min(by: { abs($0.t - t) < abs($1.t - t) }), abs(f.t - t) <= 0.2 else { return nil }
+        return f
     }
 
     private var legend: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                legendItem(Circle().fill(BarPathFormat.color(forRep: 1)), "杠铃（按次着色）")
+                legendItem(Circle().fill(BarPathFormat.color(forRep: 1)), "\(recording.implement.title)（按次着色）")
+                if recording.isFront {
+                    legendItem(Capsule().fill(BarPathFrontalOverlay.shoulderColor), "肩线")
+                    legendItem(Capsule().fill(BarPathFrontalOverlay.hipColor), "髋线")
+                    legendItem(Capsule().fill(BarPathFrontalOverlay.handColor), "两手")
+                }
                 if !bodyAnalysis.com.isEmpty {
                     legendItem(Rectangle().fill(BarPathOverlay.comColor).rotationEffect(.degrees(45)), "重心（人+杠铃）")
                 }
@@ -232,6 +288,9 @@ struct BarPathResultView: View {
             .font(.caption2)
             if !bodyAnalysis.com.isEmpty {
                 Text("重心由画面中的人体关节按节段质量比例（de Leva 1996）估计，再与杠铃按重量合成（体重 \(Int(recording.bodyWeightKg > 0 ? recording.bodyWeightKg : 70)) kg、杠铃 \(Int(recording.barWeightKg)) kg）。需要从侧面拍摄、全身可见，结果为估计值；可点「调整」手动修正。")
+                    .font(.caption2).foregroundStyle(.tertiary)
+            } else if recording.isFront {
+                Text("虚线为两脚中点竖线和身体中线（两髋中点 → 两脚中点）。")
                     .font(.caption2).foregroundStyle(.tertiary)
             } else if BodyCOM.applies(to: recording.exerciseName), !recording.poses.isEmpty {
                 Text("没有识别到完整的人体（需要侧面拍摄、全身入镜），无法估计重心。")
@@ -254,8 +313,13 @@ struct BarPathResultView: View {
     }
 
     private var liftSummary: LiftSummary {
-        LiftPathReport.summarize(exerciseName: recording.exerciseName, source: .video, metres: analysis.calibrated,
-                                 directionKnown: pose.forwardSign != nil, reps: metrics)
+        if recording.isFront {
+            return BarPathFrontal.summarize(recording.frontal, analysis: analysis, implement: recording.implement)
+        }
+        return LiftPathReport.summarize(exerciseName: recording.exerciseName, source: .video, metres: analysis.calibrated,
+                                        directionKnown: pose.forwardSign != nil, reps: metrics,
+                                        implement: recording.implement.title,
+                                        midfootApplies: recording.implement.midfootApplies(exerciseName: recording.exerciseName))
     }
 
     /// 已知朝向时让「向前」为正
@@ -275,7 +339,7 @@ struct BarPathResultView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 stat("次数", "\(analysis.reps.count)")
                 stat("竖直总行程", format.length(analysis.totalROM))
-                stat("最大水平偏移", format.length(analysis.maxHorizontalDeviation))
+                stat(recording.isFront ? "最大左右移动" : "最大水平偏移", format.length(analysis.maxHorizontalDeviation))
                 stat("平均速度", format.velocity(analysis.meanVelocity))
                 stat("最快一次", format.velocity(analysis.bestMeanVelocity))
                 stat("速度损失", BarPathFormat.percent(analysis.velocityLossFromBest))
@@ -289,7 +353,7 @@ struct BarPathResultView: View {
                     .font(.caption).foregroundStyle(.orange)
             }
             if recording.fallbackRatio > 0.01 {
-                Label(String(format: "有 %.0f%% 的帧杠铃片跟踪不可靠，改用人体姿态估计的杠铃位置（橙色点），精度较低", recording.fallbackRatio * 100),
+                Label(String(format: "有 %.0f%% 的帧%@跟踪不可靠，改用人体姿态估计的位置（橙色点），精度较低", recording.fallbackRatio * 100, recording.implement.markTarget),
                       systemImage: "figure.stand")
                     .font(.caption).foregroundStyle(.orange)
             }
@@ -299,7 +363,7 @@ struct BarPathResultView: View {
                     .font(.caption).foregroundStyle(.orange)
             }
             if analysis.reps.isEmpty {
-                Text("没有识别到完整的动作次数。请确认杠铃端全程在画面内，且标记点在杠铃片中心。")
+                Text("没有识别到完整的动作次数。请确认\(recording.implement.markTarget)全程在画面内，且标记点在\(recording.implement.markTarget)中心。" + (recording.isFront ? "左右平衡仍按整个动作分析。" : ""))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text(String(format: "%.0f×%.0f · %.0f fps · %d 帧", recording.videoSize.width, recording.videoSize.height,
@@ -395,6 +459,62 @@ struct BarPathResultView: View {
         }
         if !pose.torsoAngles.isEmpty { s += "前倾：最低点躯干与竖直的夹角（人体姿态估计）。" }
         return s
+    }
+
+    // MARK: 水平位移曲线
+
+    /// 参考线与方向：侧面相对脚掌中部（正 = 向前），没有脚的位置时相对起点；正面相对起点（正 = 本人左侧）
+    private var horizontalReference: (x: Double?, sign: Double, title: String, note: String) {
+        if recording.isFront {
+            // 跟踪的是器械一端（杠铃片 / 一只哑铃），不在身体中线上：相对起点看左右移动
+            let f = recording.frontal
+            return (nil, f.leftSign ?? 1, "左右位移（相对起点）",
+                    f.leftSign != nil ? "正 = 训练者的左侧。" : "正 = 画面右侧。")
+        }
+        if let m = bodyAnalysis.midfootX, kind != .freePath {
+            return (m, pose.forwardSign ?? 1, "水平位移（相对脚掌中部）", "正 = 向前。")
+        }
+        return (nil, pose.forwardSign ?? 1, "水平位移（相对起点）", pose.forwardSign != nil ? "正 = 向前。" : "正 = 画面右侧。")
+    }
+
+    private var horizontalPoints: [ChartPoint] {
+        let ref = horizontalReference
+        let series = analysis.horizontalSeries(referenceX: ref.x, sign: ref.sign, xUnit: recording.xUnit)
+        let scale = analysis.calibrated ? 100.0 : 1   // 米 → 厘米
+        let step = max(1, series.count / 600)
+        var run = 0, lastRep: Int?? = .none
+        return stride(from: 0, to: series.count, by: step).map { i in
+            let rep = analysis.rep(at: series[i].t)?.index
+            if let last = lastRep, last != rep { run += 1 }
+            lastRep = .some(rep)
+            return ChartPoint(id: i, t: series[i].t, v: series[i].h * scale, run: run, rep: rep)
+        }
+    }
+
+    private var horizontalChartCard: some View {
+        let ref = horizontalReference
+        return Card {
+            Text(ref.title + (analysis.calibrated ? "（cm）" : "（像素）")).font(.headline)
+            Chart {
+                ForEach(analysis.reps) { r in
+                    RuleMark(x: .value("开始", r.start))
+                        .foregroundStyle(BarPathFormat.color(forRep: r.index).opacity(0.5))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                }
+                ForEach(horizontalPoints) { p in
+                    LineMark(x: .value("时间", p.t), y: .value("位移", p.v), series: .value("段", p.run))
+                        .foregroundStyle(BarPathFormat.color(forRep: p.rep))
+                }
+                RuleMark(y: .value("参考", 0)).foregroundStyle(.secondary.opacity(0.5))
+                if let playback {
+                    RuleMark(x: .value("当前", playback.time)).foregroundStyle(.primary.opacity(0.6))
+                }
+            }
+            .chartXAxisLabel("秒")
+            .frame(height: 180)
+            Text("\(recording.implement.title)的\(recording.isFront ? "左右" : "水平")位置随时间变化，\(ref.note)彩色段为各次动作，虚线为每次开始。" + (!recording.isFront && recording.deviceRoll.map { abs($0) > BarPathLevel.tolerance } == true ? String(format: "录像时手机倾斜 %.1f°，水平位移会混入一部分竖直运动。", recording.deviceRoll!) : ""))
+                .font(.caption2).foregroundStyle(.tertiary)
+        }
     }
 
     // MARK: 速度曲线

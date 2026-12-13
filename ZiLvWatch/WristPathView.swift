@@ -120,7 +120,7 @@ struct WristPathView: View {
                 if let c = summary.consistency { row("轨迹一致性", c.consistencyText) }
             }
             if sent {
-                Label("已发送到 iPhone，可在「杠铃轨迹」中查看轨迹图", systemImage: "iphone")
+                Label("已发送到 iPhone，可在「轨迹分析」中查看轨迹图", systemImage: "iphone")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             if !r.reps.isEmpty {

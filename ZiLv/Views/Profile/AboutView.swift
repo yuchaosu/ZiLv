@@ -34,7 +34,7 @@ struct AboutView: View {
             Section {
                 NavigationLink("营养数据与食物配图") { ImageCreditsView() }
                 source("动作库与动作说明", "动作名称和分类参考了常见训练叫法；动作要点、注意事项为本 App 自己编写，不含第三方配图。")
-                source("杠铃轨迹 · 人体重心", "身体各节段质量与重心位置采用 de Leva (1996) 对 Zatsiorsky-Seluyanov 人体惯性参数的修正值。")
+                source("轨迹分析 · 人体重心", "身体各节段质量与重心位置采用 de Leva (1996) 对 Zatsiorsky-Seluyanov 人体惯性参数的修正值。")
                 source("快餐菜单", "营养数据来自各餐厅官网公开的营养信息，版权归各餐厅所有；菜品图片使用时才从官网加载，只缓存在本机。")
                 source("条码查询", "Open Food Facts（ODbL 开放数据库许可）。只在扫条码时发送条码号。",
                        link: "https://world.openfoodfacts.org")
@@ -49,7 +49,7 @@ struct AboutView: View {
             }
 
             Section {
-                permission("相机", "camera", camera, "拍食物、营养成分表、条码，或录训练视频分析杠铃轨迹。")
+                permission("相机", "camera", camera, "拍食物、营养成分表、条码，或录训练视频分析动作轨迹。")
                 permission("麦克风", "mic", microphone, "录训练视频时同时录音；轨迹分析只用画面。")
                 permission("照片", "photo.on.rectangle", photos, "从相册选食物照片、成分表或训练视频。使用系统选择器时，只读取你选中的那几张。")
                 permission("位置", "location", location, "户外模式记录轨迹、显示位置和路线进度、查询当地天气。位置只保存在本机。")

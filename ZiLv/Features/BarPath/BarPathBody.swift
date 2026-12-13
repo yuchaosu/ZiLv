@@ -3,7 +3,7 @@ import CoreGraphics
 
 // MARK: - 人体姿态与重心：纯计算部分（不依赖 Vision，便于单元测试）
 //
-// 坐标约定：与杠铃轨迹相同，归一化显示坐标（左上为原点，x 向右、y 向下）。
+// 坐标约定：与器械轨迹相同，归一化显示坐标（左上为原点，x 向右、y 向下）。
 // x、y 分别相对画面宽、高归一化，不是等比例的；但加权平均、线段插值都是仿射运算，结果与像素坐标下一致。
 // 需要长度（厘米 / 像素）时再乘以画面尺寸换算。
 
@@ -172,10 +172,10 @@ enum BodyCOM {
         return CGPoint(x: (body.x * bodyKg + bar.x * barKg) / total, y: (body.y * bodyKg + bar.y * barKg) / total)
     }
 
-    /// 由人体姿态粗略估计杠铃位置：深蹲 ≈ 两肩（上背）中点，其他动作 ≈ 两手腕中点。
+    /// 由人体姿态粗略估计杠铃位置：杠铃深蹲 ≈ 两肩（上背）中点，其他动作和哑铃 / 壶铃 ≈ 两手腕中点。
     /// 与杠铃片中心有固定偏差，跟踪时用可靠帧学到的偏差校正（见 medianOffset）
-    static func barEstimate(_ f: PoseFrame, exerciseName: String) -> CGPoint? {
-        if LiftPathReport.kind(of: exerciseName) == .squat {
+    static func barEstimate(_ f: PoseFrame, exerciseName: String, implement: BarPathImplement = .barbell) -> CGPoint? {
+        if implement == .barbell, LiftPathReport.kind(of: exerciseName) == .squat {
             return mid([f.point(.leftShoulder), f.point(.rightShoulder)].compactMap { $0 })
         }
         return mid([f.point(.leftWrist), f.point(.rightWrist)].compactMap { $0 })
@@ -233,7 +233,7 @@ struct COMSample: Hashable, Sendable {
     var point: CGPoint { CGPoint(x: x, y: y) }
 }
 
-/// 每次动作的身体相关指标（单位与杠铃轨迹相同：已标定为米，否则为像素；正 = 向前）
+/// 每次动作的身体相关指标（单位与器械轨迹相同：已标定为米，否则为像素；正 = 向前）
 struct BodyRepMetrics: Hashable, Sendable {
     var barToMidfoot: Double
     var barToMidfootMax: Double
@@ -393,7 +393,7 @@ struct BarPathAdjustments: Codable, Hashable, Sendable {
         (target == .bar ? bar : com).contains { abs($0.t - t) <= Self.sameFrame }
     }
 
-    /// 对杠铃轨迹应用调整。关键帧所在的帧由用户确认过，置信度设为 1
+    /// 对器械轨迹应用调整。关键帧所在的帧由用户确认过，置信度设为 1
     func apply(to points: [BarPathPoint]) -> [BarPathPoint] {
         guard !bar.isEmpty else { return points }
         return points.map { p in

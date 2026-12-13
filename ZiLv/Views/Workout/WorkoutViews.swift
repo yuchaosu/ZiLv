@@ -71,7 +71,7 @@ struct WorkoutListView: View {
                         Label("部位训练统计", systemImage: "chart.bar.xaxis")
                     }
                     NavigationLink { BarPathHomeView() } label: {
-                        Label("杠铃轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                        Label("轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                     }
                 }
                 weekSummary

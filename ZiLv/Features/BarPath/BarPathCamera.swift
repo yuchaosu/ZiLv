@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - 相机控制
 
-/// 杠铃轨迹专用相机：后置广角，固定 1080p · 60 帧，录到临时 .mov
+/// 轨迹分析专用相机：后置广角，固定 1080p · 60 帧，录到临时 .mov
 ///
 /// - 不加音频输入：轨迹分析只用画面，也就不需要麦克风权限。
 /// - 防抖关闭：防抖会裁切并逐帧扭曲画面，杠铃端的像素位置随之漂移，测出的位移和速度会失真。
@@ -237,18 +237,20 @@ extension BarPathCameraController: AVCaptureFileOutputRecordingDelegate {
 
 // MARK: - 界面
 
-/// 全屏录像界面；结束时通过 onFinish 返回临时文件 URL（取消返回 nil）
+/// 全屏录像界面；结束时通过 onFinish 返回临时文件 URL（取消返回 nil）和录制期间手机的平均横滚（度，读不到为 nil）
 struct BarPathCameraView: View {
-    var onFinish: (URL?) -> Void
+    var viewAngle: BarPathViewAngle = .side
+    var onFinish: (URL?, Double?) -> Void
 
     @State private var camera = BarPathCameraController()
+    @State private var level = BarPathLevelMonitor()
     @State private var useSystemCamera = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         if useSystemCamera {
             // 自定义相机无法配置时的退路：系统相机（≈1080p · 30 帧）
-            BarPathVideoRecorder(onFinish: onFinish).ignoresSafeArea()
+            BarPathVideoRecorder { url in onFinish(url, nil) }.ignoresSafeArea()
         } else {
             cameraBody
         }
@@ -294,6 +296,10 @@ struct BarPathCameraView: View {
                         .background(.red.opacity(0.85), in: Capsule())
                         .foregroundStyle(.white)
                 }
+                if camera.state != .unauthorized {
+                    BarPathLevelIndicator(roll: level.roll, pitch: level.pitch, screenAngle: level.screenAngle,
+                                          hint: viewAngle.recordingHint)
+                }
                 Spacer()
                 recordButton
                     .padding(.bottom, 24)
@@ -302,12 +308,14 @@ struct BarPathCameraView: View {
         }
         .statusBarHidden()
         .onAppear {
-            camera.onFinish = onFinish
+            camera.onFinish = { [level] url in onFinish(url, url == nil ? nil : level.endRecording()) }
             camera.start()
+            level.start()
             UIApplication.shared.isIdleTimerDisabled = true
         }
         .onDisappear {
             camera.stop()
+            level.stop()
             UIApplication.shared.isIdleTimerDisabled = false
         }
     }
@@ -355,7 +363,12 @@ struct BarPathCameraView: View {
         let recording = camera.state == .recording
         return VStack(spacing: 8) {
             Button {
-                if recording { camera.stopRecording() } else { camera.startRecording() }
+                if recording {
+                    camera.stopRecording()
+                } else {
+                    level.beginRecording()
+                    camera.startRecording()
+                }
             } label: {
                 ZStack {
                     Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
@@ -368,7 +381,7 @@ struct BarPathCameraView: View {
             .disabled(camera.state != .ready && camera.state != .recording)
             .accessibilityLabel(recording ? "停止录制" : "开始录制")
 
-            Text(recording ? "最长 3 分钟" : "固定手机，从侧面拍摄杠铃端")
+            Text(recording ? "最长 3 分钟" : viewAngle == .side ? "固定手机，从侧面拍摄，器械全程在画面内" : "固定手机，正面拍摄，全身（含双脚）入镜")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.8))
                 .shadow(radius: 2)

@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-/// 杠铃轨迹的纯计算部分：补帧、平滑、速度、分次与各项指标。不依赖 UI 和 Vision，便于单元测试。
+/// 轨迹（杠铃 / 哑铃 / 壶铃）的纯计算部分：补帧、平滑、速度、分次与各项指标。不依赖 UI 和 Vision，便于单元测试。
 ///
 /// 坐标约定：输入为归一化画面坐标（y 向下）；计算时换成物理单位并让 y 向上——
 /// 已标定时单位为米，未标定时为像素。所有时间都取自视频帧时间戳，慢动作视频同样适用。
@@ -84,6 +84,17 @@ enum BarPathMetrics {
         }
 
         func rep(at t: Double) -> Rep? { reps.first { t >= $0.start && t <= $0.end } }
+
+        /// 水平位移曲线（平滑后）：相对参考竖线的水平位移（物理单位）。
+        /// - Parameters:
+        ///   - referenceX: 参考竖线（归一化 x，如脚掌中部）；nil = 起点位置
+        ///   - sign: 乘到结果上的方向（侧面拍摄时让「向前」为正）
+        ///   - xUnit: 归一化 x → 物理单位（米或像素）
+        func horizontalSeries(referenceX: Double? = nil, sign: Double = 1, xUnit: Double) -> [(t: Double, h: Double)] {
+            guard let first = samples.first else { return [] }
+            let ref = referenceX ?? first.nx
+            return samples.map { (t: $0.t, h: sign * ($0.nx - ref) * xUnit) }
+        }
 
         /// 生成总结用的指标。
         /// - Parameters:

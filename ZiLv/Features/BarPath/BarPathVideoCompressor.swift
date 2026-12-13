@@ -7,7 +7,7 @@ import UIKit
 
 // MARK: - 设置：视频保存方式
 
-/// 杠铃轨迹分析保存后，视频怎么存
+/// 轨迹分析保存后，视频怎么存
 enum BarPathVideoSaveMode: String, CaseIterable, Identifiable, Sendable {
     /// 后台转成 720p / 30 fps，只用来回看轨迹叠加
     case compressed
@@ -34,7 +34,7 @@ enum BarPathVideoSaveMode: String, CaseIterable, Identifiable, Sendable {
 
 // MARK: - 压缩
 
-/// 把杠铃轨迹视频压缩成「够看轨迹」的版本。
+/// 把轨迹分析视频压缩成「够看轨迹」的版本。
 ///
 /// 参数选择：短边 720（720p）。轨迹叠加用的是按原始精度保存的归一化坐标，与视频分辨率无关；
 /// 结果页的人体姿态估计本来就把画面缩到 720 以内再识别，所以 720p 不影响重新打开时的前倾角分析，
@@ -314,7 +314,7 @@ final class BarPathVideoCompression {
             // 切到后台时向系统申请一点时间把当前这个做完；超时就放弃，原视频不受影响，下次可再压缩
             var bgTask = UIBackgroundTaskIdentifier.invalid
             let job = Task.detached(priority: .utility) { try await BarPathStorage.compressInPlace(name) }
-            bgTask = UIApplication.shared.beginBackgroundTask(withName: "压缩杠铃轨迹视频") {
+            bgTask = UIApplication.shared.beginBackgroundTask(withName: "压缩轨迹分析视频") {
                 job.cancel()
                 UIApplication.shared.endBackgroundTask(bgTask)
                 bgTask = .invalid
@@ -329,7 +329,7 @@ final class BarPathVideoCompression {
 
 // MARK: - 设置界面
 
-/// 「我的」里的杠铃轨迹视频设置
+/// 「我的」里的轨迹分析视频设置
 struct BarPathVideoSettingsSection: View {
     @AppStorage(BarPathVideoSaveMode.defaultsKey) private var modeRaw = BarPathVideoSaveMode.compressed.rawValue
     @Query private var sessions: [BarPathSession]
@@ -354,7 +354,7 @@ struct BarPathVideoSettingsSection: View {
                 Button("压缩已保存的视频") { compression.enqueue(videoFiles) }
             }
         } header: {
-            Text("杠铃轨迹")
+            Text("轨迹分析")
         } footer: {
             Text("压缩保存：分析完成并保存后，在后台把视频转成 720p、30 fps，通常只占原来的几分之一；轨迹和数据按原始精度保存，不受影响。保留原视频：不压缩。只保留数据：保存后删除视频，回看时只显示轨迹和数据。")
         }

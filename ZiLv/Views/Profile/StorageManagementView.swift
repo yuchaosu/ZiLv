@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 存储管理：占用总览、杠铃轨迹视频、照片缓存、地图缓存、备份
+/// 存储管理：占用总览、轨迹分析视频、照片缓存、地图缓存、备份
 struct StorageManagementView: View {
     @State private var photoBytes = 0
     @State private var usage: StorageUsage?
@@ -19,7 +19,7 @@ struct StorageManagementView: View {
                 if let usage {
                     LabeledContent("记录数据", value: usage.database.byteText)
                     LabeledContent("体态照片", value: usage.bodyPhotos.byteText)
-                    LabeledContent("杠铃轨迹视频", value: usage.barPathVideos.byteText)
+                    LabeledContent("轨迹分析视频", value: usage.barPathVideos.byteText)
                     LabeledContent("照片缓存", value: photoBytes.byteText)
                     LabeledContent("地图缓存", value: usage.maps.byteText)
                     LabeledContent("合计", value: (usage.total + photoBytes).byteText).bold()
@@ -29,7 +29,7 @@ struct StorageManagementView: View {
             } header: {
                 Text("占用空间")
             } footer: {
-                Text("记录数据、体态照片和杠铃轨迹视频是你自己的数据，只能在对应记录里删除；缓存可以随时清理，需要时会重新下载。")
+                Text("记录数据、体态照片和轨迹分析视频是你自己的数据，只能在对应记录里删除；缓存可以随时清理，需要时会重新下载。")
             }
             .selectionDisabled()
 
