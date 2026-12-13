@@ -69,7 +69,7 @@ struct PhotoFoodView: View {
                         }
                         Toggle("合并为一条记录", isOn: $combine)
                         Toggle("同时存为自制菜谱", isOn: $saveAsRecipe)
-                        Button("保存") { save() }.disabled(ingredients.isEmpty || saved)
+                        Button("保存") { save() }.disabled(ingredients.isEmpty || !ingredients.allHaveAmounts || saved)
                     }
                 }
             }

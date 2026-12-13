@@ -96,9 +96,10 @@ enum GlycemicIndex {
 }
 
 extension Ingredient {
-    /// 内置食物的 GI（自建食物、快餐等没有）
+    /// GI：记录里带了（自建食物 / 复制的内置食物）用记录的；内置食物查表；快餐等没有
     var glycemic: GlycemicIndex.Value? {
-        source == .database ? GlycemicIndex.value(name: name, variant: variant) : nil
+        if let gi { return GlycemicIndex.Value(gi: gi, reference: giReference ?? "自定义") }
+        return source == .database ? GlycemicIndex.value(name: name, variant: variant) : nil
     }
 
     /// 这份的可利用碳水（克）= 碳水 − 膳食纤维（有纤维数据时）

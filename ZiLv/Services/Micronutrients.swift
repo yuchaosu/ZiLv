@@ -46,6 +46,13 @@ enum Micro: Int, CaseIterable, Identifiable {
         return String(format: "%.1f", v)
     }
 
+    /// 存储用的稳定键（自建食物的 microsData）
+    var key: String { String(describing: self) }
+    /// 自建食物上有单独字段的几项（其余存在 microsData）
+    static let dedicatedOnCustomFood: Set<Micro> = [.fiber, .sugar, .saturatedFat, .cholesterol, .sodium]
+    /// 自建食物表单「更多营养素」里另外列出的项（维生素、矿物质）
+    static let additional: [Micro] = allCases.filter { !dedicatedOnCustomFood.contains($0) }
+
     /// 首页 / 饮食页优先显示的几项
     static let highlights: [Micro] = [.fiber, .sodium, .calcium, .iron, .potassium, .vitaminC]
 }

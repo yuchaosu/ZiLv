@@ -245,7 +245,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -563,9 +563,17 @@ private struct DebugScreen: ViewModifier {
                 VLCDWarningView(profile: profile)
             case "dietinfo":
                 NavigationStack { DietModeInfoView(mode: DietMode(rawValue: UserDefaults.standard.string(forKey: "debugDietInfo") ?? "") ?? .timeRestricted) }
-            case "myfoods", "myproducts", "ingredientform", "productform", "builtinfood", "picker":
+            case "myfoods", "myproducts", "ingredientform", "unitsform", "productform", "builtinfood", "picker":
                 // 我的食材 / 成品（内存数据库里的示例，不写入真实数据）
                 MyFoodsDebugScreen(screen: screen ?? "")
+            case "copyfood":
+                // 从内置「米饭·熟」复制的自定义食材（带全部营养素与 GI），记一餐 150 g
+                FoodAmountView(ingredient: {
+                    let rice = FoodDatabase.named("米饭")!
+                    var i = LabelEdit(builtIn: rice, variant: rice.variant("熟")!).makeFood(kind: .ingredient, source: .custom).ingredient(for: .recipe)
+                    i.amount = 150
+                    return i
+                }(), meal: .lunch, date: .now)
             case "food":
                 FoodAmountView(ingredient: FoodDatabase.named("鸡腿")!.ingredient(), meal: .lunch, date: .now)
             default:

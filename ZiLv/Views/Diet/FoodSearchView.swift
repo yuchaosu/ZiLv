@@ -50,13 +50,12 @@ struct FoodAmountView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        let entry = FoodEntry(date: date, meal: meal, name: ingredient.displayName,
-                                              ingredients: [ingredient], source: .database)
+                        guard let entry = FoodEntry.logging(ingredient, date: date, meal: meal) else { return }
                         RecordStore.addFood(entry, context: context, health: health)
                         onSaved()
                         dismiss()
                     }
-                    .disabled(ingredient.grams <= 0)
+                    .disabled(!ingredient.hasAmount)
                 }
             }
         }

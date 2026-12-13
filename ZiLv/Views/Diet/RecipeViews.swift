@@ -237,7 +237,7 @@ struct BatchEditorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("保存") { save() }
-                .disabled(ingredients.isEmpty || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(ingredients.isEmpty || !ingredients.allHaveAmounts || (isNew && name.trimmingCharacters(in: .whitespaces).isEmpty)
                           || (!isEdit && eatNow > weight + 1))
         }
         .onAppear(perform: load)

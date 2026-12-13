@@ -103,6 +103,8 @@ struct IngredientRow: View {
         let u = food.map { $0.unit(for: $0.variant(item.variant) ?? $0.defaultVariant) }
             ?? (Ingredient.isMetric(item.unit) ? item.altUnit : item.unit)
         if let u, !Ingredient.isMetric(u) { list.append(u) }
+        // 自建食物的全部常用单位 / 份量单位
+        for o in item.unitOptions ?? [] where !list.contains(o.name) { list.append(o.name) }
         if !list.contains(item.unit) { list.append(item.unit) }
         // 美制单位：液体用液量盎司，固体用盎司 / 磅
         if item.isLiquid {
@@ -199,7 +201,7 @@ struct FoodPickerView: View {
                                     Button("编辑") { editing = c }.tint(.brand)
                                 }
                         }
-                        Button { pick(f.ingredient()) } label: {
+                        Button { pick(f.pickedIngredient()) } label: {
                             row(f.name, detail: f.hasVariants ? f.variants.map(\.label).joined(separator: " / ") : f.servingText,
                                 kcal: f.kcal, liquidDensity: f.density, builtInTag: copies.byName[f.name] != nil)
                         }

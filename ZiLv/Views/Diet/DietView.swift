@@ -13,6 +13,9 @@ struct DietView: View {
     @Query(sort: \FoodEntry.date) private var foods: [FoodEntry]
     @State private var date = Date.now
     @State private var mode: AddFoodMode?
+    /// 扫成分表 / 条码存好的食物：扫描页关掉后再弹出数量页（数量留空，填了才记录）
+    @State private var pendingAmount: PendingAmount?
+    @State private var amountToLog: PendingAmount?
     @State private var meal = MealType.suggested()
     @State private var showMyFoods = false
 
@@ -131,7 +134,13 @@ struct DietView: View {
                 }
             }
             .navigationDestination(isPresented: $showMyFoods) { MyFoodsView() }
-            .sheet(item: $mode) { mode in
+            .sheet(item: $amountToLog) { p in
+                FoodAmountView(ingredient: p.ingredient, meal: meal, date: p.date)
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $mode, onDismiss: {
+                if let p = pendingAmount { pendingAmount = nil; amountToLog = p }
+            }) { mode in
                 let logDate = date.withCurrentTime()
                 switch mode {
                 case .search: FoodSearchView(meal: meal, date: logDate)
@@ -146,10 +155,9 @@ struct DietView: View {
         }
     }
 
+    /// 扫描存好的食物不直接记 1 份：先弹数量页（单位菜单列出它的全部单位，数量留空）
     private func addCustom(_ food: CustomFood, _ date: Date) {
-        let i = food.ingredient()
-        RecordStore.addFood(FoodEntry(date: date, meal: meal, name: i.displayName, ingredients: [i], source: .database),
-                            context: context, health: health)
+        pendingAmount = PendingAmount(ingredient: food.ingredient(for: .meal), date: date)
     }
 
     @ViewBuilder
@@ -286,4 +294,11 @@ struct FoodEntryEditView: View {
             entry.calories *= k; entry.protein *= k; entry.carbs *= k; entry.fat *= k
         }
     }
+}
+
+/// 等待填数量的一条食物
+struct PendingAmount: Identifiable {
+    let id = UUID()
+    let ingredient: Ingredient
+    let date: Date
 }

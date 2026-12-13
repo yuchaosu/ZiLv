@@ -16,15 +16,17 @@ extension LabelEdit {
         perServing = f.kind == .product && f.labelPerServing && servingGrams > 0
         hiddenPerServing = f.kind == .ingredient && f.labelPerServing && servingGrams > 0
         usableAsIngredient = f.usableAsIngredient
-        if let c = f.effectiveCommonUnit {
-            commonUnit = c.unit
-            commonAmount = c.grams / (liquid ? density : 1)
-        }
+        let d = liquid ? density : 1
+        commonUnits = f.commonUnits.map { UnitDraft(name: $0.name, amount: $0.grams / d) }
+        extraServingUnits = FoodUnit.decode(f.extraServingUnitsData).map { UnitDraft(name: $0.name, amount: $0.grams / d) }
         let k = printFactor
         func o(_ v: Double) -> Double? { v < 0 ? nil : v * k }
         kcal = f.kcal * k; protein = f.protein * k; carbs = f.carbs * k; fat = f.fat * k
         sugar = o(f.sugar); sodiumMg = o(f.sodiumMg); saturatedFat = o(f.saturatedFat); transFat = o(f.transFat)
         cholesterolMg = o(f.cholesterolMg); fiber = o(f.fiber); addedSugar = o(f.addedSugar)
+        moreMicros = f.moreMicros.mapValues { $0 * k }
+        gi = f.giValue >= 0 ? f.giValue : nil
+        giReference = f.giReference
     }
 
     /// 所有数值乘以 k（未填的保持未填）
@@ -32,6 +34,7 @@ extension LabelEdit {
         func s(_ v: inout Double?) { v = v.map { $0 * k } }
         s(&kcal); s(&protein); s(&carbs); s(&fat); s(&sugar); s(&sodiumMg); s(&saturatedFat)
         s(&transFat); s(&cholesterolMg); s(&fiber); s(&addedSugar)
+        moreMicros = moreMicros.mapValues { $0 * k }
     }
 
     /// 改"数值按"的基准。keepNutrition：数值跟着换算（编辑已保存的食物）；否则数字不变，只是告诉 App 标签按什么标注
@@ -78,9 +81,13 @@ extension LabelEdit {
         f.unitGrams = servingGrams > 0 ? max(servingGrams * d, 0.1) : 100
         f.labelPerServing = perServing || hiddenPerServing
         f.usableAsIngredient = usableAsIngredient
-        let cu = commonUnit.trimmingCharacters(in: .whitespaces)
-        f.commonUnit = commonAmount > 0 ? cu : ""
-        f.commonUnitGrams = commonAmount > 0 && !cu.isEmpty ? commonAmount * d : 0
+        f.commonUnits = commonUnits.map { FoodUnit(name: $0.name, grams: $0.amount * d) }
+        f.extraServingUnitsData = FoodUnit.encode(FoodUnit.cleaned(extraServingUnits.map { FoodUnit(name: $0.name, grams: $0.amount * d) })
+            .filter { $0.name != f.unit })
+        let k = printFactor
+        f.moreMicros = moreMicros.mapValues { $0 / k }
+        f.giValue = gi.map { max($0, 0) } ?? -1
+        f.giReference = gi == nil ? "" : giReference
         f.kind = kind
     }
 
@@ -90,13 +97,18 @@ extension LabelEdit {
         name = f.name; variant = v.label
         liquid = f.density != nil
         density = f.density ?? 1
-        commonUnit = f.unit(for: v)
-        commonAmount = f.unitGrams(for: v) / density
+        commonUnits = [UnitDraft(name: f.unit(for: v), amount: f.unitGrams(for: v) / density)]
         let k = density
         kcal = v.per100.kcal * k; protein = v.per100.protein * k; carbs = v.per100.carbs * k; fat = v.per100.fat * k
+        // 全部营养素（膳食纤维、钠、维生素、矿物质…）和 GI 一并带过来，分析时和内置那条一样
         let row = MicronutrientTable.per100[CustomFood.builtInKey(f.name, v.label)]
         func m(_ x: Micro) -> Double? { row.flatMap { x.rawValue < $0.count ? $0[x.rawValue] * k : nil } }
         fiber = m(.fiber); sugar = m(.sugar); saturatedFat = m(.saturatedFat); cholesterolMg = m(.cholesterol); sodiumMg = m(.sodium)
+        for x in Micro.additional { if let val = m(x) { moreMicros[x] = val } }
+        if let g = GlycemicIndex.value(name: f.name, variant: v.label) {
+            gi = g.gi
+            giReference = g.reference
+        }
     }
 
     func makeFood(kind: FoodKind, source: IngredientSource) -> CustomFood {
@@ -154,6 +166,7 @@ struct CustomFoodFormView: View {
 
     var body: some View {
         NavigationStack {
+          ScrollViewReader { proxy in
             Form {
                 if let basedOnText {
                     Section {
@@ -218,6 +231,13 @@ struct CustomFoodFormView: View {
                 save()
             }
             .onAppear(perform: load)
+            .task {
+                // 调试截图：-debugScrollTo units|more 滚到常用单位 / 更多营养素
+                guard let target = UserDefaults.standard.string(forKey: "debugScrollTo") else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                proxy.scrollTo(target, anchor: .top)
+            }
+          }
         }
         .interactiveDismissDisabled(hasChanges)
     }
@@ -238,15 +258,13 @@ struct CustomFoodFormView: View {
             EditValueRow(title: "蛋白质", value: $edit.protein, unit: "g", placeholder: "未填")
             EditValueRow(title: "碳水化合物", value: $edit.carbs, unit: "g", placeholder: "未填")
             EditValueRow(title: "脂肪", value: $edit.fat, unit: "g", placeholder: "未填")
-            DisclosureGroup("更多营养素", isExpanded: $showMore) { moreRows }
+            DisclosureGroup("更多营养素", isExpanded: $showMore) { moreRows }.id("more")
         } header: { Text(per100Title) }
         Section {
-            TextField("单位（可选，如：个、勺）", text: $edit.commonUnit)
-            chips(Self.commonUnitChips, selected: edit.commonUnit) { edit.commonUnit = edit.commonUnit == $0 ? "" : $0 }
-            EditValueRow(title: "1 \(edit.commonUnit.isEmpty ? "单位" : edit.commonUnit) =",
-                         value: commonAmountBinding, unit: amountUnit, placeholder: "未填")
+            unitRows($edit.commonUnits, markDefault: true).id("units")
+            addUnitControls($edit.commonUnits, chips: Self.commonUnitChips)
         } header: { Text("常用单位") } footer: {
-            Text("如 1 个鸡蛋 = 50 g、1 勺 = 15 mL。记一餐时默认用这个单位；做菜谱时默认按\(edit.liquid ? "毫升" : "克")，单位菜单里也能选它。")
+            Text("可以加多个，如 1 个 = 50 g、1 勺 = 15 mL、1 碗 = 200 g；按住拖动排序，左滑删除。记一餐时默认用第一个；做菜谱时默认按\(edit.liquid ? "毫升" : "克")。所有单位都在单位菜单里可选。")
         }
     }
 
@@ -269,6 +287,8 @@ struct CustomFoodFormView: View {
             TextField("每份的单位（如：瓶、袋）", text: $edit.unit)
             chips(Self.servingUnitChips, selected: edit.unit) { edit.unit = $0 }
             EditValueRow(title: "1 \(unitName) =", value: servingBinding, unit: amountUnit, placeholder: "未填")
+            unitRows($edit.extraServingUnits, markDefault: false)
+            addUnitControls($edit.extraServingUnits, chips: Self.servingUnitChips + Self.commonUnitChips, title: "添加其他单位")
             Toggle("也可作为食材", isOn: $edit.usableAsIngredient)
             Picker("标签数值按", selection: perServingBinding) {
                 Text(per100Title).tag(false)
@@ -276,7 +296,7 @@ struct CustomFoodFormView: View {
             }
             .pickerStyle(.segmented)
         } header: { Text("份量与标注基准") } footer: {
-            Text("按包装上营养成分表的标注基准填写，下面的数字和包装逐行一致；App 会自动换算成\(per100Title)保存。记一餐时默认按「\(unitName)」。打开「也可作为食材」后，做菜谱时它也出现在「我的食材」里（如番茄罐头、生抽、豆腐）。")
+            Text("按包装上营养成分表的标注基准填写，下面的数字和包装逐行一致；App 会自动换算成\(per100Title)保存。记一餐时默认按「\(unitName)」；其他单位（如 1 片、1 小包）在单位菜单里可选。打开「也可作为食材」后，做菜谱时它也出现在「我的食材」里（如番茄罐头、生抽、豆腐）。")
         }
         Section {
             EditValueRow(title: "能量", value: $edit.kJ, unit: "kJ", decimals: 0, placeholder: "未填")
@@ -332,6 +352,63 @@ struct CustomFoodFormView: View {
         EditValueRow(title: "饱和脂肪", value: $edit.saturatedFat, unit: "g", placeholder: "未填")
         EditValueRow(title: "反式脂肪", value: $edit.transFat, unit: "g", placeholder: "未填")
         EditValueRow(title: "胆固醇", value: $edit.cholesterolMg, unit: "mg", decimals: 0, placeholder: "未填")
+        ForEach(Micro.additional) { m in
+            EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2, placeholder: "未填")
+        }
+        EditValueRow(title: "血糖生成指数 GI", value: giBinding, unit: "", decimals: 0, placeholder: "未填",
+                     note: edit.gi != nil && !edit.giReference.isEmpty ? "参考：\(edit.giReference)" : nil)
+    }
+
+    /// 单位列表：1 [名称] = [数量] g / mL；第一个标「默认」。拖动排序、左滑删除
+    @ViewBuilder private func unitRows(_ list: Binding<[UnitDraft]>, markDefault: Bool) -> some View {
+        ForEach(list) { $u in
+            HStack(spacing: 6) {
+                Text("1")
+                TextField("单位", text: $u.name).frame(maxWidth: 80)
+                if markDefault, u.id == list.wrappedValue.first?.id, list.wrappedValue.count > 1 { FoodTag(text: "默认", color: .brand) }
+                Spacer()
+                Text("=").foregroundStyle(.secondary)
+                TextField("未填", value: amountBinding($u), format: .number.precision(.fractionLength(0...1)).grouping(.never))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 80)
+                Text(amountUnit).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
+            }
+            .contextMenu {
+                if markDefault, u.id != list.wrappedValue.first?.id {
+                    Button { moveToFront(list, id: u.id) } label: { Label("设为默认", systemImage: "star") }
+                }
+                Button(role: .destructive) { list.wrappedValue.removeAll { $0.id == u.id } } label: { Label("删除", systemImage: "trash") }
+            }
+        }
+        .onDelete { list.wrappedValue.remove(atOffsets: $0) }
+        .onMove { list.wrappedValue.move(fromOffsets: $0, toOffset: $1) }
+    }
+
+    /// 添加单位：点常用名直接加一行（已有同名的不重复加），或加一行空白自己填
+    @ViewBuilder private func addUnitControls(_ list: Binding<[UnitDraft]>, chips names: [String], title: String = "添加单位") -> some View {
+        let existing = Set(list.wrappedValue.map(\.name))
+        chips(names.filter { !existing.contains($0) }, selected: "") { list.wrappedValue.append(UnitDraft(name: $0)) }
+        Button { list.wrappedValue.append(UnitDraft()) } label: { Label(title, systemImage: "plus.circle") }
+    }
+
+    private func moveToFront(_ list: Binding<[UnitDraft]>, id: UUID) {
+        guard let i = list.wrappedValue.firstIndex(where: { $0.id == id }) else { return }
+        let u = list.wrappedValue.remove(at: i)
+        list.wrappedValue.insert(u, at: 0)
+    }
+
+    /// 单位数量：液体按设置显示毫升 / fl oz，内部毫升
+    private func amountBinding(_ u: Binding<UnitDraft>) -> Binding<Double?> {
+        let v = VolumeUnit.current
+        return Binding(get: { u.wrappedValue.amount > 0 ? (edit.liquid ? v.fromML(u.wrappedValue.amount) : u.wrappedValue.amount) : nil },
+                       set: { u.wrappedValue.amount = ($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 } })
+    }
+
+    private func microBinding(_ m: Micro) -> Binding<Double?> {
+        Binding(get: { edit.moreMicros[m] }, set: { edit.moreMicros[m] = $0.map { max($0, 0) } })
+    }
+
+    private var giBinding: Binding<Double?> {
+        Binding(get: { edit.gi }, set: { edit.gi = $0.map { min(max($0, 0), 150) } })
     }
 
     private func chips(_ list: [String], selected: String, tap: @escaping (String) -> Void) -> some View {
@@ -371,12 +448,6 @@ struct CustomFoodFormView: View {
                        set: { edit.setServing(($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 }, keepNutrition: isEditing) })
     }
 
-    private var commonAmountBinding: Binding<Double?> {
-        let v = VolumeUnit.current
-        return Binding(get: { edit.commonAmount > 0 ? (edit.liquid ? v.fromML(edit.commonAmount) : edit.commonAmount) : nil },
-                       set: { edit.commonAmount = ($0 ?? 0).map { edit.liquid ? v.toML($0) : $0 } })
-    }
-
     /// 密度：标签按体积标注的数不变，换算出的每 100 g 跟着变
     private var densityBinding: Binding<Double?> {
         Binding(get: { edit.density == 1 ? nil : edit.density }, set: { edit.density = max($0 ?? 1, 0.01) })
@@ -400,6 +471,7 @@ struct CustomFoodFormView: View {
             edit = LabelEdit(food: e)
             currentKind = e.kind
             showMore = [e.fiber, e.sugar, e.addedSugar, e.sodiumMg, e.saturatedFat, e.transFat, e.cholesterolMg].contains { $0 >= 0 }
+                || !e.moreMicros.isEmpty || e.giValue >= 0
         } else if var r = prefill {
             // 条码库 / 示例数据没有逐项的"识别到"标记：三大营养素和热量都算有
             if r.found.isEmpty { r.found = ["energy", "protein", "fat", "carbs"] }
@@ -452,6 +524,8 @@ struct CustomFoodRow: View {
             if let c = food.effectiveCommonUnit {
                 parts.append(food.isLiquid ? "1\(c.unit) ≈ \(VolumeUnit.current.text(c.grams / max(food.density, 0.01)))" : "1\(c.unit) ≈ \(Int(c.grams)) g")
             }
+            let more = food.commonUnits.count - 1
+            if more > 0 { parts.append("另 \(more) 个单位") }
             if food.isLiquid { parts.append("液体") }
         }
         return parts.joined(separator: " · ")
@@ -632,7 +706,8 @@ struct MyFoodsDebugScreen: View {
         let c = try! ModelContainer(for: CustomFood.self, UserProfile.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let ctx = c.mainContext
         let egg = CustomFood(name: "土鸡蛋", variant: "水煮", per100: Per100(kcal: 151, protein: 12.8, carbs: 1.3, fat: 10.5))
-        egg.kind = .ingredient; egg.commonUnit = "个"; egg.commonUnitGrams = 50; egg.fiber = 0; egg.sodiumMg = 131
+        egg.kind = .ingredient; egg.fiber = 0; egg.sodiumMg = 131
+        egg.commonUnits = [FoodUnit(name: "个", grams: 50), FoodUnit(name: "盒", grams: 600), FoodUnit(name: "碗", grams: 200)]
         let oil = CustomFood(name: "山茶油", per100: Per100(kcal: 899, protein: 0, carbs: 0, fat: 99.9))
         oil.kind = .ingredient; oil.isLiquid = true; oil.density = 0.92; oil.commonUnit = "勺"; oil.commonUnitGrams = 13.8
         let bar = CustomFood(name: "蛋白棒", brand: "示例", barcode: "6901234567892",
@@ -648,7 +723,11 @@ struct MyFoodsDebugScreen: View {
         // 从内置「鸡蛋·水煮」复制的自定义食材
         let copy = CustomFood(name: "鸡蛋", variant: "水煮", per100: Per100(kcal: 143, protein: 13, carbs: 1, fat: 9.5))
         copy.kind = .ingredient; copy.basedOnBuiltInKey = "鸡蛋|水煮"; copy.commonUnit = "颗"; copy.commonUnitGrams = 55
-        [egg, oil, bar, tomato, milk, copy].forEach(ctx.insert)
+        // 多个常用单位（液体按毫升显示）
+        let soy = CustomFood(name: "自酿酱油", per100: Per100(kcal: 63, protein: 5.6, carbs: 10, fat: 0.1))
+        soy.kind = .ingredient; soy.isLiquid = true; soy.density = 1.15
+        soy.commonUnits = [FoodUnit(name: "勺", grams: 15 * 1.15), FoodUnit(name: "茶匙", grams: 5 * 1.15), FoodUnit(name: "碗", grams: 200 * 1.15)]
+        [egg, oil, bar, tomato, milk, copy, soy].forEach(ctx.insert)
         return c
     }()
 
@@ -657,6 +736,8 @@ struct MyFoodsDebugScreen: View {
             switch screen {
             case "ingredientform":
                 CustomFoodFormView(existing: fetch("土鸡蛋"))
+            case "unitsform":
+                CustomFoodFormView(existing: fetch("自酿酱油"))
             case "productform":
                 CustomFoodFormView(existing: fetch("蛋白棒"))
             case "picker":

@@ -166,6 +166,12 @@ final class FoodEntry {
         }
     }
 
+    /// 记一样食物：没填数量时不记录（nil）
+    static func logging(_ i: Ingredient, date: Date, meal: MealType) -> FoodEntry? {
+        guard i.hasAmount else { return nil }
+        return FoodEntry(date: date, meal: meal, name: i.displayName, ingredients: [i], source: .database)
+    }
+
     /// 由食材明细创建一条饮食记录
     convenience init(date: Date, meal: MealType, name: String, ingredients: [Ingredient],
                      source: FoodSource, note: String = "") {

@@ -120,7 +120,8 @@ struct RestaurantItemSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
-    @State private var servings: Double = 1
+    /// 份数留空（0），选了才能记录
+    @State private var servings: Double = 0
 
     var body: some View {
         NavigationStack {
@@ -134,8 +135,8 @@ struct RestaurantItemSheet: View {
                     Picker("餐次", selection: $meal) {
                         ForEach(MealType.allCases) { Text($0.title).tag($0) }
                     }
-                    Stepper("\(servings.cleanString) 份" + (item.serving.map { "（每份 \($0)）" } ?? ""),
-                            value: $servings, in: 0.5...10, step: 0.5)
+                    Stepper((servings > 0 ? "\(servings.cleanString) 份" : "份数未选") + (item.serving.map { "（每份 \($0)）" } ?? ""),
+                            value: $servings, in: 0...10, step: 0.5)
                     LabeledContent("热量", value: "\(Int(item.calories * servings)) 千卡")
                     NutritionLine(n: item.nutrition.scaled(servings))
                 }
@@ -157,6 +158,7 @@ struct RestaurantItemSheet: View {
                         dismiss()
                         onDone()
                     }
+                    .disabled(servings <= 0)
                 }
             }
         }

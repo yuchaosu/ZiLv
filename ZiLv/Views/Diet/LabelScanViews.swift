@@ -196,13 +196,29 @@ struct LabelEdit: Equatable {
     var unit = "份"
     /// 液体密度（g/mL）；扫描页按 1
     var density: Double = 1
-    /// 食材的常用单位与数量（固体克、液体毫升）；0 = 没设
-    var commonUnit = ""
-    var commonAmount: Double = 0
+    /// 食材的常用单位（数量：固体克、液体毫升）；第一个是默认
+    var commonUnits: [UnitDraft] = []
+    /// 成品除每份之外的其他份量单位（数量：固体克、液体毫升）
+    var extraServingUnits: [UnitDraft] = []
+    /// 钾、钙、铁、维生素等（按标注基准，同其他数值）
+    var moreMicros: [Micro: Double] = [:]
+    /// 血糖生成指数（不随基准换算）与来源
+    var gi: Double?
+    var giReference = ""
     /// 成品也能当食材用
     var usableAsIngredient = true
     /// 成品切到食材表单时暂存的"按每份标注"（食材表单只显示每 100），切回成品 / 保存时还原
     var hiddenPerServing = false
+
+    /// 第一个常用单位（兼容只有一个常用单位时的写法）
+    var commonUnit: String {
+        get { commonUnits.first?.name ?? "" }
+        set { if commonUnits.isEmpty { commonUnits = [UnitDraft(name: newValue)] } else { commonUnits[0].name = newValue } }
+    }
+    var commonAmount: Double {
+        get { commonUnits.first?.amount ?? 0 }
+        set { if commonUnits.isEmpty { commonUnits = [UnitDraft(amount: newValue)] } else { commonUnits[0].amount = newValue } }
+    }
 
     /// 千焦与千卡联动
     var kJ: Double? {
@@ -254,6 +270,13 @@ struct LabelEdit: Equatable {
                 NutrientExtras(sugar: o(sugar), sodiumMg: o(sodiumMg), saturatedFat: o(saturatedFat), transFat: o(transFat),
                                cholesterolMg: o(cholesterolMg), fiber: o(fiber), addedSugar: o(addedSugar)))
     }
+}
+
+/// 表单里的一个单位：名称 + 数量（固体克、液体毫升）
+struct UnitDraft: Equatable, Identifiable {
+    var id = UUID()
+    var name = ""
+    var amount: Double = 0
 }
 
 /// 一行可修改的识别结果：没识别到的显示灰色"未识别"，直接填

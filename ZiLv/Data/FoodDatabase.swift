@@ -66,6 +66,9 @@ struct FoodItem: Identifiable, Hashable {
                           unitGrams: unitGrams(for: v), per100: v.per100, source: .database, density: density)
     }
 
+    /// 选中时的食材：默认单位，数量留空（由用户填，不预填 1 份）
+    func pickedIngredient(variant: FoodVariant? = nil) -> Ingredient { ingredient(variant: variant, amount: 0) }
+
     // 兼容：以默认状态计
     var kcal: Double { defaultVariant.per100.kcal }
     var protein: Double { defaultVariant.per100.protein }

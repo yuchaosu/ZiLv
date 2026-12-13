@@ -25,6 +25,11 @@ struct Ingredient: Codable, Identifiable, Hashable {
     var density: Double? = nil
     /// 数量单位是克 / 毫升时，单位菜单里另外提供的份量单位（自建食物的"1 瓶""1 个"，1 个 = unitGrams 克）
     var altUnit: String? = nil
+    /// 自建食物的全部常用单位 / 份量单位（1 个 = 50 g、1 勺 = 15 g…），单位菜单里都列出；旧记录没有（nil），沿用 unit / altUnit
+    var unitOptions: [FoodUnit]? = nil
+    /// 自建食物（复制自内置或手填）的 GI 与来源说明；nil = 没有（内置食物仍查 GI 表）
+    var gi: Double? = nil
+    var giReference: String? = nil
 
     /// 毫升单位
     static let ml = "mL"
@@ -46,6 +51,7 @@ struct Ingredient: Codable, Identifiable, Hashable {
         if u == Ingredient.ml { return density ?? 1 }
         if u == "fl oz" { return Ingredient.flOzML * (density ?? 1) }
         if let us = Ingredient.usUnits[u] { return us }
+        if let o = unitOptions?.first(where: { $0.name == u }) { return o.grams }
         return unitGrams
     }
     /// 克 / 毫升这类"连续"单位：数量取整、步进按 5/10
@@ -53,6 +59,8 @@ struct Ingredient: Codable, Identifiable, Hashable {
     /// 体积单位（毫升 / 液量盎司）
     static func isVolume(_ u: String) -> Bool { u == ml || u == "fl oz" }
     var nutrition: Nutrition { per100.nutrition(grams: grams) }
+    /// 填了数量（选食物时数量留空，保存前必须填）
+    var hasAmount: Bool { amount > 0 && grams > 0 }
     var displayName: String { variant.isEmpty ? name : "\(name)·\(variant)" }
     var amountText: String { "\(amount.cleanString) \(unit)" }
 
@@ -82,6 +90,31 @@ struct Ingredient: Codable, Identifiable, Hashable {
 extension Array where Element == Ingredient {
     var totalNutrition: Nutrition { reduce(Nutrition()) { $0 + $1.nutrition } }
     var totalGrams: Double { reduce(0) { $0 + $1.grams } }
+    /// 每样都填了数量
+    var allHaveAmounts: Bool { allSatisfy(\.hasAmount) }
+}
+
+/// 一个常用单位：名称 + 1 个单位的克数（液体也存克，编辑时按密度显示毫升）
+struct FoodUnit: Codable, Hashable {
+    var name: String
+    var grams: Double
+
+    static func encode(_ list: [FoodUnit]) -> Data { list.isEmpty ? Data() : ((try? JSONEncoder().encode(list)) ?? Data()) }
+    static func decode(_ data: Data) -> [FoodUnit] {
+        guard !data.isEmpty else { return [] }
+        return (try? JSONDecoder().decode([FoodUnit].self, from: data)) ?? []
+    }
+    /// 去掉空名、克数为 0、和 g / mL 等计量单位重名的，同名只留第一个
+    static func cleaned(_ list: [FoodUnit]) -> [FoodUnit] {
+        var seen = Set<String>(), out: [FoodUnit] = []
+        let reserved: Set<String> = ["g", Ingredient.ml, "fl oz", "oz", "lb", "克", "毫升"]
+        for u in list {
+            let n = u.name.trimmingCharacters(in: .whitespaces)
+            guard !n.isEmpty, u.grams > 0, !reserved.contains(n), seen.insert(n).inserted else { continue }
+            out.append(FoodUnit(name: n, grams: u.grams))
+        }
+        return out
+    }
 }
 
 /// 自建食物用在哪里：记一餐 / 做菜谱。两种都可以用任何自建食物，只影响默认单位和列表顺序
@@ -135,6 +168,16 @@ final class CustomFood {
     var usableAsIngredient: Bool = true
     /// 非空 = 从内置食物（"名称|状态"）复制出来改过的自定义食材；内置那条原样保留，两条都能选
     var basedOnBuiltInKey: String = ""
+    /// 食材的全部常用单位（[FoodUnit] JSON）；空 = 旧数据，读取时由 commonUnit / commonUnitGrams 迁移。
+    /// 写入时第一个同步回 commonUnit / commonUnitGrams（兼容旧版本）
+    var commonUnitsData: Data = Data()
+    /// 成品除每份（unit / unitGrams）之外的其他份量单位（[FoodUnit] JSON）
+    var extraServingUnitsData: Data = Data()
+    /// 每 100 g 的其他营养素（钾、钙、铁、维生素…，键见 Micro.key）；没有的项不存
+    var microsData: Data = Data()
+    /// 血糖生成指数；-1 = 没有。giReference：来源（复制内置时为原表名称）
+    var giValue: Double = -1
+    var giReference: String = ""
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,
@@ -220,22 +263,80 @@ final class CustomFood {
 
     /// 食材的常用单位（名称、克数）。旧数据没有单独的常用单位：沿用 unit / unitGrams（默认的"份"不算）
     var effectiveCommonUnit: (unit: String, grams: Double)? {
-        if !commonUnit.isEmpty, commonUnitGrams > 0 { return (commonUnit, commonUnitGrams) }
-        if kindRaw.isEmpty, unit != "份", !unit.isEmpty, unitGrams > 0 { return (unit, unitGrams) }
-        return nil
+        commonUnits.first.map { ($0.name, $0.grams) }
+    }
+
+    /// 食材的全部常用单位（第一个 = 记一餐的默认单位）。旧数据只有一个：commonUnit / commonUnitGrams，
+    /// 再早的只有 unit / unitGrams（默认的"份"不算）
+    var commonUnits: [FoodUnit] {
+        get {
+            let list = FoodUnit.decode(commonUnitsData)
+            if !list.isEmpty { return list }
+            if !commonUnit.isEmpty, commonUnitGrams > 0 { return [FoodUnit(name: commonUnit, grams: commonUnitGrams)] }
+            if kindRaw.isEmpty, unit != "份", !unit.isEmpty, unitGrams > 0 { return [FoodUnit(name: unit, grams: unitGrams)] }
+            return []
+        }
+        set {
+            let list = FoodUnit.cleaned(newValue)
+            commonUnitsData = FoodUnit.encode(list)
+            commonUnit = list.first?.name ?? ""
+            commonUnitGrams = list.first?.grams ?? 0
+        }
+    }
+
+    /// 成品的份量单位：每份（unit / unitGrams，营养成分表的"每份"）在前，其余在后
+    var servingUnits: [FoodUnit] {
+        get { FoodUnit.cleaned([FoodUnit(name: unit.isEmpty ? "份" : unit, grams: max(unitGrams, 1))] + FoodUnit.decode(extraServingUnitsData)) }
+        set {
+            let list = FoodUnit.cleaned(newValue)
+            if let first = list.first { unit = first.name; unitGrams = first.grams }
+            extraServingUnitsData = FoodUnit.encode(Array(list.dropFirst()).filter { $0.name != unit })
+        }
+    }
+
+    /// 按种类的全部单位：成品 = 份量单位，食材 = 常用单位
+    var unitOptions: [FoodUnit] { kind == .product ? servingUnits : commonUnits }
+
+    /// 钾、钙、铁、维生素等（每 100 g），只含有数据的项
+    var moreMicros: [Micro: Double] {
+        get {
+            guard !microsData.isEmpty, let d = try? JSONDecoder().decode([String: Double].self, from: microsData) else { return [:] }
+            var out: [Micro: Double] = [:]
+            for m in Micro.allCases { if let v = d[m.key], v >= 0 { out[m] = v } }
+            return out
+        }
+        set {
+            var d: [String: Double] = [:]
+            for (m, v) in newValue where v >= 0 && !Micro.dedicatedOnCustomFood.contains(m) { d[m.key] = v }
+            microsData = d.isEmpty ? Data() : ((try? JSONEncoder().encode(d)) ?? Data())
+        }
+    }
+
+    /// 全部营养素（每 100 g，顺序见 Micro）：五项有单独的字段，其余在 moreMicros
+    var allMicros: [Double?] {
+        var pairs: [(Micro, Double?)] = [(.sugar, sugar), (.sodium, sodiumMg), (.saturatedFat, saturatedFat),
+                                         (.cholesterol, cholesterolMg), (.fiber, fiber)]
+        for (m, v) in moreMicros where !Micro.dedicatedOnCustomFood.contains(m) { pairs.append((m, v)) }
+        return Micros.partial(pairs)
+    }
+
+    var glycemic: GlycemicIndex.Value? {
+        giValue >= 0 ? GlycemicIndex.Value(gi: giValue, reference: giReference.isEmpty ? "自定义" : giReference) : nil
     }
 
     /// 按使用场景给出默认单位（数量留空，由用户填）：
     /// 记一餐的成品 → 每份（1 瓶 / 1 份）；记一餐的食材 → 常用单位，没有就按克（液体毫升）；
     /// 菜谱里用（不论食材还是成品）→ 克（液体毫升）。份量 / 常用单位仍在单位菜单里可选
     func ingredient(for use: FoodUse) -> Ingredient {
-        let serving: (unit: String, grams: Double)? = kind == .product ? (unit.isEmpty ? "份" : unit, max(unitGrams, 1)) : effectiveCommonUnit
+        let options = unitOptions
+        let serving = options.first
         var i = ingredient(amount: 0)
+        i.unitOptions = options.isEmpty ? nil : options
         let metric = isLiquid ? Ingredient.ml : "g"
         if let serving {
             i.unitGrams = serving.grams
-            i.unit = use == .meal ? serving.unit : metric
-            i.altUnit = use == .meal ? nil : serving.unit
+            i.unit = use == .meal ? serving.name : metric
+            i.altUnit = use == .meal ? nil : serving.name
         } else {
             i.unit = metric
             i.unitGrams = 100
@@ -245,10 +346,8 @@ final class CustomFood {
 
     func ingredient(amount: Double = 1) -> Ingredient {
         Ingredient(name: displayName, variant: variant, amount: amount, unit: unit, unitGrams: unitGrams,
-                   per100: per100, source: source,
-                   extras: Micros.partial([(.sugar, sugar), (.sodium, sodiumMg), (.saturatedFat, saturatedFat),
-                                           (.cholesterol, cholesterolMg), (.fiber, fiber)]),
-                   density: liquidDensity)
+                   per100: per100, source: source, extras: allMicros, density: liquidDensity,
+                   gi: glycemic?.gi, giReference: glycemic?.reference)
     }
 }
 
