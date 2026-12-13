@@ -330,9 +330,10 @@ struct FoodPickerSearch {
     let custom: SmartResult<CustomFood>
     let query: String
 
-    init(query: String, customFoods: [CustomFood]) {
+    /// hidden：在管理食物库里隐藏的内置食物，不出现在搜索和列表里
+    init(query: String, customFoods: [CustomFood], hidden: Set<String> = HiddenBuiltInFoods.names()) {
         self.query = query
-        builtIn = FoodSearch.builtIn(query)
+        builtIn = FoodSearch.builtIn(query).excludingHidden(hidden)
         custom = FoodSearch.run(query, index: FoodSearch.customIndex(customFoods), facts: FoodFacts.custom, embedText: \.name)
     }
 

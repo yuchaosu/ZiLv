@@ -24,7 +24,7 @@ extension TourChapter {
                      .go(.close(form))),
             TourStep("close", anchor: "barcode.cancel", "再点这里关闭", "也可以向下滑关闭",
                      .go(.close(screen))),
-            TourStep("where", tab: 2, anchor: "diet.add", "存好的在＋菜单里", "「管理我的食材 / 成品」"),
+            TourStep("where", tab: 2, anchor: "diet.add", "存好的在＋菜单里", "「管理食物库」"),
         ])
             // 第一次打开这个功能时提示，从当前页面开始
             .triggered(by: .open(screen), startingAt: "scan")

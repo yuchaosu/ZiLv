@@ -773,6 +773,8 @@ struct CustomFoodRow: View {
     let food: CustomFood
     /// 在食材列表里出现的成品：名字旁加「成品」小标签
     var showKindTag = false
+    /// 管理食物库里和内置食物排在一起时：自己的食物都标「自定义」（否则只有复制自内置的标）
+    var customTag = false
 
     private var detail: String {
         var parts: [String] = []
@@ -798,7 +800,7 @@ struct CustomFoodRow: View {
                 HStack(spacing: 4) {
                     Text(food.displayName).foregroundStyle(.primary)
                     if showKindTag && food.kind == .product { FoodTag(text: "成品") }
-                    if !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
+                    if customTag || !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
                     if food.kind == .product { ProductHealthBadge(food: food) }
                 }
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -840,7 +842,7 @@ struct CustomFoodSections: View {
                     HStack {
                         Text("我的\(kind.title)")
                         Spacer()
-                        NavigationLink("管理") { MyFoodsView(initialKind: kind) }
+                        NavigationLink("管理食物库") { MyFoodsView(initialKind: kind) }
                             .font(.caption).textCase(nil)
                     }
                 }
@@ -848,8 +850,11 @@ struct CustomFoodSections: View {
     }
 }
 
-// MARK: - 管理我的食材 / 成品
+// MARK: - 管理食物库
 
+/// 管理食物库：内置食物 + 自己的食材 / 成品，全部可以编辑。
+/// 食材栏 = 自己的食材（含可作食材的成品）+ 内置库（按拼音首字母分节）；成品栏 = 自己的成品（快餐店的菜品不在这里）。
+/// 内置食物点开 = 内置模式的表单（改了营养另存一条「自定义」，只换图片不复制）；内置的不删除，只能「隐藏」，在最下面恢复
 struct MyFoodsView: View {
     var initialKind: FoodKind = .ingredient
     /// 使用指南：显示这些示例食物（内存里的，不保存），不显示自己的
@@ -859,26 +864,30 @@ struct MyFoodsView: View {
     private var shownDemo: [CustomFood]? { demoFoods ?? tourDemoFoods }
     @Environment(\.modelContext) private var context
     @Query(sort: \CustomFood.createdAt, order: .reverse) private var foods: [CustomFood]
+    @AppStorage(HiddenBuiltInFoods.key) private var hiddenRaw = ""
     @State private var kind: FoodKind?
     @State private var query = ""
     @State private var editing: CustomFood?
+    @State private var builtInEdit: BuiltInEditTarget?
     @State private var creating: FoodKind?
     @State private var createLiquid = false
     /// 「常用」排名（打开时算一次，见 FrequentFoods）
     @State private var frequent: [FoodRef] = []
 
     private var current: FoodKind { kind ?? initialKind }
+    private var withBuiltIn: Bool { current == .ingredient }
 
     var body: some View {
         let foods = shownDemo ?? foods
-        let search = FoodSearch.run(query, index: FoodSearch.customIndex(CustomFood.managed(foods, tab: current)),
-                                    facts: FoodFacts.custom, embedText: \.name)
-        let list = search.elements
+        let hidden = HiddenBuiltInFoods.parse(hiddenRaw)
+        let mine = CustomFood.managed(foods, tab: current)
+        let search = FoodLibrarySearch(query: query, custom: mine, tab: current, hidden: hidden)
+        let copyAnchorID = shownDemo != nil ? mine.first { !$0.basedOnBuiltInKey.isEmpty }?.id : nil
         List {
             Section {
                 Picker("种类", selection: Binding(get: { current }, set: { kind = $0 })) {
                     ForEach(FoodKind.allCases) { k in
-                        Text("\(k.title)（\(CustomFood.managed(foods, tab: k).count)）").tag(k)
+                        Text("\(k.title)（\(CustomFood.managed(foods, tab: k).count + FoodLibrary.builtInCount(tab: k, hidden: hidden))）").tag(k)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -900,48 +909,67 @@ struct MyFoodsView: View {
                 }
             }
             IntentChipsRow(chips: search.chips, query: $query)
-            Section {
-                ForEach(search.hits, id: \.element.persistentModelID) { h in
-                    let f = h.element
-                    Button { editing = f } label: {
-                        HStack {
-                            CustomFoodRow(food: f, showKindTag: current == .ingredient)
-                            SearchReasonTag(text: h.kind == .name && !search.showsSimilarHeader ? nil : h.reason)
+            if search.isEmptyQuery {
+                Section {
+                    ForEach(mine) { f in customRow(f, reason: nil, anchor: f.id == copyAnchorID) }
+                    if mine.isEmpty {
+                        Button { creating = current } label: {
+                            Label("还没有自己的\(current.title)，点这里新建", systemImage: "plus.circle")
                         }
                     }
-                        .tourAnchor(shownDemo != nil && f.id == list.first { !$0.basedOnBuiltInKey.isEmpty }?.id ? "myFoods.copy" : nil)
+                } header: {
+                    if withBuiltIn { Text("我的\(current.title)（\(mine.count)）") }
+                } footer: {
+                    if !withBuiltIn { Text(Self.footer(builtIn: false)) }
                 }
-                .onDelete { idx in
-                    guard shownDemo == nil else { return }
-                    for i in idx { list[i].remove(from: current, in: context) }
+                if withBuiltIn {
+                    // 几百条：按首字母分节，List 只画屏幕上的；排序预先算好
+                    ForEach(FoodLibrary.visibleSections(hidden: hidden)) { sec in
+                        Section(sec.id == FoodLibrary.builtInSections.first?.id ? "内置食物 · \(sec.letter)" : sec.letter) {
+                            ForEach(sec.foods) { f in builtInRow(f, reason: nil) }
+                        }
+                    }
+                    Section {
+                        NavigationLink { HiddenBuiltInFoodsView() } label: {
+                            HStack {
+                                Label("已隐藏的内置食物", systemImage: "eye.slash")
+                                Spacer()
+                                Text("\(hidden.count)").foregroundStyle(.secondary)
+                            }
+                        }
+                    } footer: { Text(Self.footer(builtIn: true)) }
                 }
-                if list.isEmpty && query.isEmpty {
-                    Button { creating = current } label: {
-                        Label("还没有\(current.title)，点这里新建", systemImage: "plus.circle")
+            } else if search.showsSimilar {
+                // 没有字面匹配：自己的和内置的放在一起，按相似程度排
+                Section(search.headerText) {
+                    ForEach(search.custom.hits, id: \.element.persistentModelID) { h in customRow(h.element, reason: h.reason, anchor: false) }
+                    ForEach(search.builtIn.hits, id: \.element.id) { h in builtInRow(h.element, reason: h.reason) }
+                }
+                createSection(search)
+            } else {
+                if !search.custom.hits.isEmpty {
+                    Section {
+                        ForEach(search.custom.hits, id: \.element.persistentModelID) { h in
+                            customRow(h.element, reason: h.kind == .name ? nil : h.reason, anchor: h.element.id == copyAnchorID)
+                        }
+                    } header: { if withBuiltIn { Text("我的\(current.title)") } }
+                }
+                if !search.builtIn.hits.isEmpty {
+                    Section("内置食物") {
+                        ForEach(search.builtIn.hits, id: \.element.id) { h in builtInRow(h.element, reason: h.kind == .name ? nil : h.reason) }
                     }
                 }
-                if list.isEmpty && !query.isEmpty && !search.suggestions.isEmpty {
-                    SearchSuggestionsRow(suggestions: search.suggestions.map(\.displayName), query: $query)
+                if search.isEmpty && !search.suggestions.isEmpty {
+                    Section { SearchSuggestionsRow(suggestions: search.suggestions, query: $query) }
                 }
-                if search.offersCreate && shownDemo == nil {
-                    SearchCreateRow(query: query, subtitle: "新建\(current.title)，营养数据由你填写") {
-                        let p = FoodSearch.prefill(name: query, similar: search.hits.first.map { FoodFacts.custom($0.element) },
-                                                   intent: FoodIntent.parse(query), context: current)
-                        createLiquid = p.isLiquid
-                        creating = current
-                    }
-                }
-            } header: {
-                if search.showsSimilarHeader { Text(search.headerText) }
-            } footer: {
-                Text(current == .ingredient
-                     ? "食材页也列出标了「也可作为食材」的成品（带成品标签），它们和成品页里是同一条。点一下编辑，左滑删除。修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。"
-                     : "点一下编辑，左滑删除。修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。")
+                if search.offersCreate { createSection(search) }
             }
         }
-        .searchable(text: $query, prompt: "搜索我的\(current.title)")
-        .task(id: foods.count) { await SemanticEmbedder.prewarmInBackground(foods.map(\.name)) }
-        .navigationTitle("我的食材 / 成品")
+        .searchable(text: $query, prompt: withBuiltIn ? "搜索食物库" : "搜索我的成品")
+        .task(id: foods.count) {
+            await SemanticEmbedder.prewarmInBackground(FoodDatabase.all.map(\.name) + foods.map(\.name))
+        }
+        .navigationTitle("管理食物库")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu {
@@ -952,12 +980,163 @@ struct MyFoodsView: View {
             .accessibilityLabel("新建")
         }
         .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }
+        .sheet(item: $builtInEdit) { t in CustomFoodFormView(builtIn: t.food, builtInVariant: t.variant) }
         .sheet(item: $creating) { k in
             CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { f in kind = f.kind }
         }
         .onAppear { if shownDemo == nil && !TutorialCenter.isActive { frequent = FrequentFoods.ranked(context: context) } }
         .tourScreen("myFoods")
         .onTourRequest("myFoods.useDemo") { tourDemoFoods = TourDemo.myFoods }
+    }
+
+    static func footer(builtIn: Bool) -> String {
+        let keep = "修改不会改动已经记下的饮食和菜谱：它们保存的是记录当时的营养数据。"
+        guard builtIn else { return "点一下编辑，左滑删除。" + keep }
+        return "全部都能点开编辑。内置食物改了营养会另存一条「自定义」（内置那条不变），只换图片不会复制；"
+            + "内置的不能删除，左滑可「隐藏」，在上面「已隐藏的内置食物」里恢复。"
+            + "食材里也列出标了「也可作为食材」的成品（带成品标签），和成品页里是同一条；自己的左滑删除。" + keep
+    }
+
+    /// 自己的食物一行：点一下编辑，左滑删除（只从当前一栏移走，规则见 CustomFood.remove）
+    private func customRow(_ f: CustomFood, reason: String?, anchor: Bool) -> some View {
+        Button { editing = f } label: {
+            HStack {
+                CustomFoodRow(food: f, showKindTag: current == .ingredient, customTag: withBuiltIn)
+                SearchReasonTag(text: reason)
+            }
+        }
+        .swipeActions {
+            Button("删除", role: .destructive) { delete(f) }
+            Button("编辑") { editing = f }.tint(.brand)
+        }
+        .contextMenu {
+            Button { editing = f } label: { Label("编辑", systemImage: "pencil") }
+            Button(role: .destructive) { delete(f) } label: { Label("删除", systemImage: "trash") }
+        }
+        .tourAnchor(anchor ? "myFoods.copy" : nil)
+    }
+
+    /// 内置食物一行：点一下按默认状态编辑，长按选状态；左滑「隐藏」（不删除，可恢复）
+    private func builtInRow(_ f: FoodItem, reason: String?) -> some View {
+        Button { builtInEdit = BuiltInEditTarget(food: f, variant: f.defaultVariant.label) } label: {
+            HStack { BuiltInFoodRow(food: f); SearchReasonTag(text: reason) }
+        }
+        .swipeActions {
+            Button("隐藏") { HiddenBuiltInFoods.hide(f.name) }.tint(.gray)
+            Button("编辑") { builtInEdit = BuiltInEditTarget(food: f, variant: f.defaultVariant.label) }.tint(.brand)
+        }
+        .contextMenu {
+            ForEach(f.variants, id: \.label) { v in
+                Button { builtInEdit = BuiltInEditTarget(food: f, variant: v.label) } label: {
+                    Label(v.label.isEmpty ? "编辑" : "编辑「\(v.label)」", systemImage: "pencil")
+                }
+            }
+            Button { HiddenBuiltInFoods.hide(f.name) } label: { Label("隐藏", systemImage: "eye.slash") }
+        }
+    }
+
+    private func delete(_ f: CustomFood) {
+        guard shownDemo == nil, !TutorialCenter.isActive else { return }
+        f.remove(from: current, in: context)
+    }
+
+    /// 「新建『…』」：只带名字和是否液体，营养留空
+    private func createSection(_ search: FoodLibrarySearch) -> some View {
+        Section {
+            if shownDemo == nil {
+                SearchCreateRow(query: query, subtitle: "新建\(current.title)，营养数据由你填写") {
+                    let p = search.prefill(context: current)
+                    createLiquid = p.isLiquid
+                    creating = current
+                }
+            }
+        }
+    }
+}
+
+/// 管理食物库的搜索：自己的（当前一栏）和内置库各搜各的（同一个模糊搜索引擎），成品栏不含内置
+struct FoodLibrarySearch {
+    let custom: SmartResult<CustomFood>
+    let builtIn: SmartResult<FoodItem>
+    let query: String
+
+    init(query: String, custom foods: [CustomFood], tab: FoodKind, hidden: Set<String>) {
+        self.query = query
+        let empty = query.trimmingCharacters(in: .whitespaces).isEmpty
+        custom = FoodSearch.run(query, index: FoodSearch.customIndex(foods), facts: FoodFacts.custom, embedText: \.name)
+        if tab == .ingredient && !empty {
+            builtIn = FoodSearch.builtIn(query).excludingHidden(hidden)
+        } else {
+            var r = SmartResult<FoodItem>()
+            r.query = query
+            builtIn = r
+        }
+    }
+
+    var isEmptyQuery: Bool { custom.isEmptyQuery }
+    var chips: [IntentChip] { builtIn.chips.isEmpty ? custom.chips : builtIn.chips }
+    var headerText: String { builtIn.chips.isEmpty && !custom.chips.isEmpty ? custom.headerText : builtIn.headerText }
+    var showsSimilar: Bool { !isEmptyQuery && !custom.hasLiteral && !builtIn.hasLiteral && !(builtIn.hits.isEmpty && custom.hits.isEmpty) }
+    var offersCreate: Bool { !isEmptyQuery && !builtIn.hasExact && !custom.hasExact }
+    var isEmpty: Bool { !isEmptyQuery && builtIn.hits.isEmpty && custom.hits.isEmpty }
+    var suggestions: [String] { (custom.suggestions.map(\.displayName) + builtIn.suggestions.map(\.name)).prefix(3).map { $0 } }
+
+    func prefill(context: FoodKind) -> FoodSearch.Prefill {
+        let similar = custom.hits.first.map { FoodFacts.custom($0.element) } ?? builtIn.hits.first.map { FoodFacts.builtIn($0.element) }
+        return FoodSearch.prefill(name: query, similar: similar, intent: FoodIntent.parse(query), context: context)
+    }
+}
+
+/// 内置食物一行（带「内置」标签）：状态或份量；热量按每 100 g（液体每 100 mL / 8 fl oz）
+struct BuiltInFoodRow: View {
+    let food: FoodItem
+
+    var body: some View {
+        HStack {
+            FoodThumbnail(foodName: food.name, source: .database, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(food.name).foregroundStyle(.primary)
+                    FoodTag(text: "内置")
+                }
+                Text(food.hasVariants ? food.variants.map(\.label).joined(separator: " / ") : food.servingText)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Text(food.density.map {
+                let v = VolumeUnit.current
+                return "\(Int((food.kcal * $0 * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)"
+            } ?? "\(Int(food.kcal)) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 已隐藏的内置食物：恢复后重新出现在食物库和搜索里
+struct HiddenBuiltInFoodsView: View {
+    @AppStorage(HiddenBuiltInFoods.key) private var hiddenRaw = ""
+
+    var body: some View {
+        let list = FoodLibrary.hiddenFoods(HiddenBuiltInFoods.parse(hiddenRaw))
+        List {
+            if list.isEmpty {
+                Text("没有隐藏的内置食物。在管理食物库里左滑内置食物可以隐藏。").foregroundStyle(.secondary)
+            } else {
+                Section {
+                    ForEach(list) { f in
+                        HStack {
+                            BuiltInFoodRow(food: f)
+                            Button("恢复") { HiddenBuiltInFoods.restore(f.name) }
+                                .buttonStyle(.borderless).tint(.brand)
+                        }
+                    }
+                } footer: {
+                    Text("隐藏的内置食物不出现在食物库、选择食材和搜索里；已经记下的饮食和菜谱不受影响。")
+                }
+                Section { Button("全部恢复") { HiddenBuiltInFoods.restore(nil) } }
+            }
+        }
+        .navigationTitle("已隐藏的内置食物")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

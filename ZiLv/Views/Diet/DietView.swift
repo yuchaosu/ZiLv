@@ -22,7 +22,7 @@ struct DietView: View {
     @State private var amountToLog: PendingAmount?
     @State private var meal = MealType.suggested()
     @State private var showMyFoods = false
-    /// 使用指南：管理页显示示例食材（不保存）
+    /// 使用指南：管理食物库显示示例食材（不保存）
     @State private var myFoodsDemo = false
 
     private var dayFoods: [FoodEntry] { foods.filter { Calendar.current.isDate($0.date, inSameDayAs: date) } }
@@ -134,7 +134,7 @@ struct DietView: View {
                 Menu {
                     addButtons(for: MealType.suggested())
                     Divider()
-                    Button { showMyFoods = true } label: { Label("管理我的食材 / 成品", systemImage: "list.bullet.rectangle") }
+                    Button { showMyFoods = true } label: { Label("管理食物库", systemImage: "list.bullet.rectangle") }
                 } label: {
                     Image(systemName: "plus")
                 }

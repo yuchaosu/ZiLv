@@ -2,18 +2,18 @@ import Foundation
 import SwiftData
 
 extension TourChapter {
-    /// 管理我的食材 / 成品：＋ → 管理页（示例食物）→ 食材｜成品 → 打开一条复制自内置的自定义食材 → 种类、多个单位 → 保存（被拦下）→ 退出
+    /// 管理食物库：＋ → 管理食物库（示例食物 + 内置食物）→ 食材｜成品 → 打开一条复制自内置的自定义食材 → 种类、多个单位 → 保存（被拦下）→ 退出
     static func myFoods(_ c: Context) -> TourChapter? {
         let screen = "myFoods", form = "foodForm"
         let inForm: [TourEvent: String] = [.close(form): "open", .close(screen): "add"]
-        return TourChapter(id: "myFoods", title: "管理我的食材 / 成品", symbol: "list.bullet.rectangle", steps: [
-            TourStep("add", tab: 2, anchor: "diet.add", "点＋，管理我的食材", "在菜单最下面",
+        return TourChapter(id: "myFoods", title: "管理食物库", symbol: "list.bullet.rectangle", steps: [
+            TourStep("add", tab: 2, anchor: "diet.add", "点＋，管理食物库", "在菜单最下面",
                      .tap("diet.openMyFoodsDemo")),
-            TourStep("kind", anchor: "myFoods.kind", "食材｜成品在这切换", "下面是几条示例",
+            TourStep("kind", anchor: "myFoods.kind", "食材｜成品在这切换", "下面是示例和内置食物",
                      retreat: [.close(screen): "add"]),
             TourStep("open", anchor: "myFoods.copy", "点开这条自定义食材", nil,
                      .go(.open(form)), retreat: [.close(screen): "add"]),
-            TourStep("basedOn", anchor: "foodForm.basedOn", "它复制自内置食物", "食物库里长按就能复制",
+            TourStep("basedOn", anchor: "foodForm.basedOn", "它复制自内置食物", "内置食物点开就能改",
                      retreat: inForm),
             TourStep("formKind", anchor: "foodForm.kind", "顶部切换食材/成品", "填的内容都保留",
                      retreat: inForm),
@@ -40,7 +40,7 @@ extension TourDemo {
         } catch { fatalError("示例数据库：\(error)") }
     }()
 
-    /// 管理页的示例食物：一条复制自内置「鸡蛋·水煮」的自定义食材（多个单位）、一种液体食材、两个成品
+    /// 管理食物库的示例食物：一条复制自内置「鸡蛋·水煮」的自定义食材（多个单位）、一种液体食材、两个成品
     @MainActor static let myFoods: [CustomFood] = {
         let egg = CustomFood(name: "示例鸡蛋", variant: "水煮", per100: Per100(kcal: 143, protein: 13, carbs: 1, fat: 9.5))
         egg.kind = .ingredient

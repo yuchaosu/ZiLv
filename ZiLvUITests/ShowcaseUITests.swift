@@ -278,9 +278,9 @@ final class ShowcaseUITests: XCTestCase {
             pause(2)
             typeInto(app.textFields.firstMatch, "350", after: 2.5)
         }
-        if scene("管理我的食材 / 成品", tab: 2) {
+        if scene("管理食物库：内置 + 自己的，全部可编辑", tab: 2) {
             navPlus(after: 1.5)
-            if tap("管理我的食材", after: 2.5) {
+            if tap("管理食物库", after: 2.5) {
                 seg("食材 / 成品分开管理")
                 segment("成品", after: 2); segment("食材", after: 2)
                 close()

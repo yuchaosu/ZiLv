@@ -277,7 +277,7 @@ final class CustomFood {
         }
     }
 
-    /// 管理页每个标签页列出的：食材页 = 食材 + 可作食材的成品；成品页 = 全部成品
+    /// 管理食物库每个标签页列出的自己的食物：食材页 = 食材 + 可作食材的成品；成品页 = 全部成品
     static func managed(_ foods: [CustomFood], tab: FoodKind) -> [CustomFood] {
         tab == .ingredient ? foods.filter(\.showsAsIngredient) : foods.filter { $0.kind == .product }
     }

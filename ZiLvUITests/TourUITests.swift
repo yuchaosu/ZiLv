@@ -149,7 +149,7 @@ final class TourUITests: XCTestCase {
 
         waitText("点这里退出")
         tapTopmost("取消")
-        waitText("存好的在＋→管理食材/成品")
+        waitText("存好的在＋→管理食物库")
         next()
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
@@ -331,7 +331,7 @@ final class TourUITests: XCTestCase {
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
     }
 
-    // MARK: c1：扫条码、自制菜谱、管理我的食材 / 成品、快餐店
+    // MARK: c1：扫条码、自制菜谱、管理食物库、快餐店
 
     private func startChapter(_ id: String) {
         launch(["-debugScreen", "tour", "-debugTourChapter", id, "-startTab", "2"])
@@ -444,7 +444,7 @@ final class TourUITests: XCTestCase {
     func testMyFoodsChapterSavesNothing() {
         startChapter("myFoods")
         let before = counts
-        waitText("点＋，管理我的食材")
+        waitText("点＋，管理食物库")
         tapPlus()
         waitText("食材｜成品在这切换")
         shot("c1-myfoods-kind")
@@ -463,7 +463,7 @@ final class TourUITests: XCTestCase {
         waitText("点这里退出")
         tapTopmost("取消")
         waitText("点这里返回")
-        tapBack("我的食材")
+        tapBack("管理食物库")
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
     }
@@ -738,7 +738,7 @@ final class TourUITests: XCTestCase {
         next()
         waitText("点这里退出")
         tapTopmost("取消")
-        waitText("存好的在＋→管理食材/成品")
+        waitText("存好的在＋→管理食物库")
         next()
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")

@@ -622,7 +622,7 @@ private struct DebugScreen: ViewModifier {
             case "dietinfo":
                 NavigationStack { DietModeInfoView(mode: DietMode(rawValue: UserDefaults.standard.string(forKey: "debugDietInfo") ?? "") ?? .timeRestricted) }
             case "myfoods", "myproducts", "ingredientform", "unitsform", "productform", "builtinfood", "picker":
-                // 我的食材 / 成品（内存数据库里的示例，不写入真实数据）
+                // 管理食物库（内存数据库里的示例，不写入真实数据）
                 MyFoodsDebugScreen(screen: screen ?? "")
             case "copyfood":
                 // 从内置「米饭·熟」复制的自定义食材（带全部营养素与 GI），记一餐 150 g
