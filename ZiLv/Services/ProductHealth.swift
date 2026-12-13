@@ -264,7 +264,11 @@ enum ProductHealth {
 
     // MARK: 营养声称（“低 / 无 / 高”）
 
-    /// 中国：GB 28050-2025 附录 C（每 100 g / mL）。“无 / 低饱和脂肪”只按饱和脂肪（2011 版的“饱和 + 反式之和”注已删去）
+    /// 中国：GB 28050-2025 附录 C 表 C.1 含量声称（每 100 g / mL）。“无 / 低饱和脂肪”只按饱和脂肪（2011 版的“饱和 + 反式之和”注已删去）。
+    /// 2025 版删去了“低蛋白质”（本应用从未提供）；新增的 n-3 多不饱和脂肪酸声称需要 α-亚麻酸 / EPA + DHA 数据，本应用没有这些数据，不判断。
+    /// 表 C.2 比较声称（“减少 / 增加”≥25%）要和同类参考食品比较，单个产品无法判断，不做。
+    /// 胆固醇、乳糖、“瘦”“脱脂”、维生素 / 矿物质声称不在这里（缺数据或只适用于特定类别）。
+    /// 成品营养分析（LabelAnalysisView）和成分健康度卡片都用这一个函数，显示的条件文字见 chinaClaimCondition。
     static func chinaClaims(_ n: HealthNutrition) -> [String] {
         var out: [String] = []
         let l = n.perML, half = l ? 0.5 : 1.0
@@ -280,13 +284,59 @@ enum ProductHealth {
             let energyOK = n.kcal.map { $0 <= 0 || sf * 9 / $0 <= 0.1 + 1e-9 } ?? true
             if sf <= 0.1 { out.append("无饱和脂肪") } else if sf <= 1.5 * half, energyOK { out.append("低饱和脂肪") }
         }
+        // 无或不含反式脂肪酸 ≤0.3 g/100 g（mL）
+        if let t = n.transFat, t <= 0.3 + 1e-9 { out.append("无反式脂肪酸") }
         if let s = n.sugar { if s <= 0.5 { out.append("无糖") } else if s <= 5 { out.append("低糖") } }
         if let na = n.sodiumMg {
             if na <= 5 { out.append("无钠") } else if na <= 40 { out.append("极低钠") } else if na <= 120 { out.append("低钠") }
         }
-        if let p = n.protein { if p >= 12 * half { out.append("高蛋白") } else if p >= 6 * half { out.append("蛋白质来源") } }
-        if let f = n.fiber { if f >= 6 * half { out.append("高膳食纤维") } else if f >= 3 * half { out.append("膳食纤维来源") } }
+        // 蛋白质、膳食纤维也可按每 420 kJ 判断（表 C.1：蛋白质来源 ≥5% NRV = 3 g、高蛋白 ≥10% NRV = 6 g；
+        // 膳食纤维来源 ≥1.5 g、高膳食纤维 ≥3 g）。含量和能量都在“0”界限值（0.5 g、17 kJ）以上才按能量折算，免得近乎 0 的数被放大
+        func per420(_ v: Double) -> Double {
+            guard v > 0.5, let kJ = n.kJ, kJ > 17 else { return 0 }
+            return v / kJ * 420
+        }
+        if let p = n.protein {
+            let e = per420(p)
+            if p >= 12 * half - 1e-9 || e >= 6 - 1e-9 { out.append("高蛋白") }
+            else if p >= 6 * half - 1e-9 || e >= 3 - 1e-9 { out.append("蛋白质来源") }
+        }
+        if let f = n.fiber {
+            let e = per420(f)
+            if f >= 6 * half - 1e-9 || e >= 3 - 1e-9 { out.append("高膳食纤维") }
+            else if f >= 3 * half - 1e-9 || e >= 1.5 - 1e-9 { out.append("膳食纤维来源") }
+        }
         return out
+    }
+
+    /// 中国含量声称的条件文字（成品营养分析里跟在声称后面），与 chinaClaims 的判断一致
+    static func chinaClaimCondition(_ claim: String, liquid: Bool) -> String {
+        let u = liquid ? "100 mL" : "100 g", half = liquid ? 0.5 : 1.0
+        func g(_ v: Double) -> String {
+            var t = String(format: "%.2f", v)
+            while t.hasSuffix("0") { t.removeLast() }
+            if t.hasSuffix(".") { t.removeLast() }
+            return "\(t) g/\(u)"
+        }
+        switch claim {
+        case "无能量": return "≤17 kJ/\(u)，脂肪供能 ≤50%"
+        case "低能量": return "≤\(liquid ? 80 : 170) kJ/\(u)，脂肪供能 ≤50%"
+        case "无脂": return "≤\(g(0.5))"
+        case "低脂": return "≤\(g(3 * half))"
+        case "无饱和脂肪": return "≤\(g(0.1))"
+        case "低饱和脂肪": return "≤\(g(1.5 * half))，供能 ≤10%"
+        case "无反式脂肪酸": return "≤\(g(0.3))"
+        case "无糖": return "≤\(g(0.5))"
+        case "低糖": return "≤\(g(5))"
+        case "无钠": return "≤5 mg/\(u)"
+        case "极低钠": return "≤40 mg/\(u)"
+        case "低钠": return "≤120 mg/\(u)"
+        case "高蛋白": return "≥\(g(12 * half)) 或 ≥6 g/420 kJ"
+        case "蛋白质来源": return "≥\(g(6 * half)) 或 ≥3 g/420 kJ"
+        case "高膳食纤维": return "≥\(g(6 * half)) 或 ≥3 g/420 kJ"
+        case "膳食纤维来源": return "≥\(g(3 * half)) 或 ≥1.5 g/420 kJ"
+        default: return ""
+        }
     }
 
     /// FDA：21 CFR 101.54 / 60 / 61 / 62，按每份（标签份量近似参考份量）。没有份量返回空

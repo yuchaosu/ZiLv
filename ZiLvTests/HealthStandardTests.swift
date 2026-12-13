@@ -67,7 +67,7 @@ final class HealthStandardTests: XCTestCase {
     func testChinaSaturatedFatIgnoresTrans2025() {
         // GB 28050-2025 删去了 2011 版“饱和脂肪指饱和 + 反式之和”的注：只按饱和脂肪判断
         let n = food(fat: 3, sat: 1.4, kcal: 300, trans: 0.2)
-        XCTAssertEqual(ProductHealth.chinaClaims(n), ["低脂", "低饱和脂肪"], "1.4 ≤ 1.5，反式 0.2 不计入")
+        XCTAssertEqual(ProductHealth.chinaClaims(n), ["低脂", "低饱和脂肪", "无反式脂肪酸"], "1.4 ≤ 1.5，反式 0.2 不计入")
         XCTAssertEqual(ProductHealth.chinaLights(n).first { $0.nutrient == "饱和脂肪" }?.level, .low)
         XCTAssertTrue(ProductHealth.chinaClaims(food(fat: 1, sat: 0.1, kcal: 300, trans: 0.1)).contains("无饱和脂肪"))
         XCTAssertFalse(ProductHealth.chinaClaims(food(fat: 1, sat: 0.11, kcal: 300)).contains("无饱和脂肪"))
@@ -449,5 +449,130 @@ final class HealthStandardTests: XCTestCase {
         let n = food(sugar: 8, na: 400)
         XCTAssertEqual(lv(n, .china, "钠"), .high)
         XCTAssertEqual(lv(n, .eu, "盐"), .medium)
+    }
+
+    // MARK: GB 28050-2025 声称与标示要求
+
+    func testChinaTransFreeClaim() {
+        XCTAssertTrue(ProductHealth.chinaClaims(food(trans: 0.3)).contains("无反式脂肪酸"), "≤0.3 g/100 g")
+        XCTAssertFalse(ProductHealth.chinaClaims(food(trans: 0.31)).contains("无反式脂肪酸"))
+        XCTAssertFalse(ProductHealth.chinaClaims(food(fat: 5)).contains("无反式脂肪酸"), "不知道反式脂肪时不判断")
+    }
+
+    func testChinaProteinFiberPer420kJ() {
+        // 50 kcal = 209.2 kJ：蛋白质 4 g → 8.0 g/420 kJ ≥6 → 高蛋白；2 g → 4.0 g/420 kJ ≥3 → 蛋白质来源
+        XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 50, protein: 4)).contains("高蛋白"))
+        XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 50, protein: 2)).contains("蛋白质来源"))
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 300, protein: 2)), [], "2 g/100 g、2.8 g/420 kJ 都不够")
+        // 60 kcal = 251 kJ：膳食纤维 1 g → 1.67 g/420 kJ ≥1.5 → 膳食纤维来源
+        XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 60, fiber: 1)).contains("膳食纤维来源"))
+        XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 60, fiber: 2)).contains("高膳食纤维"))
+        // “0”界限值以下不按能量折算（0.5 g 蛋白质、4 kcal 的饮料不算高蛋白）
+        XCTAssertFalse(ProductHealth.chinaClaims(food(kcal: 4, protein: 0.5, ml: true)).contains { $0.contains("蛋白") })
+        XCTAssertFalse(ProductHealth.chinaClaims(food(kcal: 3, protein: 1)).contains { $0.contains("蛋白") }, "能量 ≤17 kJ 不折算")
+    }
+
+    func testChinaNoLowProteinClaim2025() {
+        // 2025 版删去了“低蛋白质”；所有声称里都不应出现
+        for p in [0.0, 0.3, 1, 5] {
+            XCTAssertFalse(ProductHealth.chinaClaims(food(kcal: 300, protein: p)).contains { $0.contains("低蛋白") })
+        }
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低蛋白质", liquid: false), "")
+    }
+
+    func testChinaClaimConditionsMatchClaims() {
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: false), "≤3 g/100 g")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: true), "≤1.5 g/100 mL")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("无能量", liquid: false), "≤17 kJ/100 g，脂肪供能 ≤50%")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低饱和脂肪", liquid: true), "≤0.75 g/100 mL，供能 ≤10%")
+        // 每个可能出现的声称都有条件文字
+        let all = ProductHealth.chinaClaims(food(fat: 0, sugar: 0.5, na: 5, kcal: 4, protein: 12, fiber: 6, trans: 0))
+            + ProductHealth.chinaClaims(food(fat: 3, sat: 1.5, sugar: 5, na: 40, kcal: 300, protein: 6, fiber: 3))
+            + ProductHealth.chinaClaims(food(fat: 0, na: 120, kcal: 40))
+            + ProductHealth.chinaClaims(food(fat: 1, sat: 0.1))
+        XCTAssertEqual(Set(all).count, 16, "\(Set(all))")
+        for c in all { XCTAssertFalse(ProductHealth.chinaClaimCondition(c, liquid: false).isEmpty, c) }
+    }
+
+    /// 成品营养分析（LabelAnalysisView）与成分健康度卡片用同一套中国规则
+    func testLabelAnalysisUsesSharedChinaRules() {
+        func texts(_ p: Per100, _ e: NutrientExtras = NutrientExtras(), density: Double? = nil) -> [String] {
+            LabelAnalysisView.chinaClaimTexts(LabelAnalysisView.chinaNutrition(per100: p, extras: e, liquidDensity: density, servingGrams: 100))
+        }
+        // 固体也能“无能量”（旧版只对液体判断）
+        XCTAssertTrue(texts(Per100(kcal: 4, protein: 0, carbs: 1, fat: 0)).contains("无能量（≤17 kJ/100 g，脂肪供能 ≤50%）"))
+        // 脂肪供能 > 50% 不算低能量（旧版没有这一条）
+        XCTAssertFalse(texts(Per100(kcal: 40, protein: 0, carbs: 4, fat: 2.3)).contains { $0.hasPrefix("低能量") })
+        XCTAssertTrue(texts(Per100(kcal: 40, protein: 0, carbs: 4, fat: 2.26)).contains { $0.hasPrefix("低能量") })
+        // 钠分无钠 / 极低钠 / 低钠三档（旧版只有低钠）
+        XCTAssertTrue(texts(Per100(kcal: 200, protein: 0, carbs: 50, fat: 0), NutrientExtras(sodiumMg: 30)).contains("极低钠（≤40 mg/100 g）"))
+        // 液体按每 100 mL（密度换算）
+        let milk = texts(Per100(kcal: 60, protein: 3.1, carbs: 4.8, fat: 1.4), NutrientExtras(sugar: 4.8, sodiumMg: 40), density: 1.03)
+        XCTAssertTrue(milk.contains("低脂（≤1.5 g/100 mL）"))
+        XCTAssertTrue(milk.contains { $0.hasPrefix("蛋白质来源") }, "3.19 g/100 mL ≥3（液体高蛋白要 ≥6）；每 420 kJ 5.2 g 不到 6")
+
+        // 与 LabelEdit → 成分健康度卡片的判断一致
+        var edit = LabelEdit()
+        edit.kcal = 40; edit.protein = 1; edit.fat = 2.3; edit.carbs = 5; edit.saturatedFat = 0.2; edit.sugar = 3; edit.sodiumMg = 30
+        edit.fiber = 2; edit.transFat = 0
+        let p = edit.per100Values
+        let fromView = LabelAnalysisView.chinaNutrition(per100: Per100(kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat),
+                                                        extras: p.extras, liquidDensity: nil, servingGrams: 100)
+        XCTAssertEqual(ProductHealth.chinaClaims(fromView), ProductHealth.chinaClaims(edit.healthNutrition!))
+        XCTAssertEqual(ProductHealth.chinaLights(fromView).map(\.level), ProductHealth.chinaLights(edit.healthNutrition!).map(\.level))
+        let report = edit.healthReport(standard: .china)
+        let claimTitle = report.reasons.first { $0.id == "claims" }?.title ?? ""
+        for c in ProductHealth.chinaClaims(fromView) { XCTAssertTrue(claimTitle.contains(c), c) }
+
+        // “偏高”与卡片一致：每 100 g 达到参考量 20%
+        let cautions = LabelAnalysisView.chinaCautions(ProductHealth.chinaLights(food(fat: 12, sugar: 9, na: 400)))
+        XCTAssertEqual(cautions.count, 2)
+        XCTAssertTrue(cautions[0].hasPrefix("脂肪偏高（参考值 20%）"))
+        XCTAssertTrue(cautions[1].hasPrefix("钠偏高（参考值 20%）"))
+    }
+
+    func testChinaMandatoryNutrients2025() {
+        XCTAssertEqual(ChinaLabelRules.mandatory, ["能量", "蛋白质", "脂肪", "饱和脂肪", "碳水化合物", "糖", "钠"], "GB 28050-2025 4.1：1+6")
+        var e = LabelEdit()
+        XCTAssertEqual(ChinaLabelRules.missingMandatory(e), ChinaLabelRules.mandatory)
+        e.kcal = 0; e.protein = 8; e.fat = 8.9; e.carbs = 66; e.sodiumMg = 320
+        XCTAssertEqual(ChinaLabelRules.missingMandatory(e), ["饱和脂肪", "糖"], "数值 0 算已填")
+        let hint = ChinaLabelRules.missingHint(e) ?? ""
+        XCTAssertTrue(hint.contains("还空着：饱和脂肪、糖"))
+        XCTAssertTrue(hint.hasPrefix("中国标准"), "设置、关于以外只用短名")
+        XCTAssertFalse(hint.contains("GB"), "不写标准编号")
+        e.saturatedFat = 1; e.sugar = 0
+        XCTAssertNil(ChinaLabelRules.missingHint(e))
+        // 只对中国大陆格式提示
+        XCTAssertTrue(ChinaLabelRules.appliesTo(format: "中国营养成分表", rawLines: ["营养成分表", "能量 100千焦"]))
+        XCTAssertFalse(ChinaLabelRules.appliesTo(format: "美国 Nutrition Facts", rawLines: ["Nutrition Facts"]))
+        XCTAssertFalse(ChinaLabelRules.appliesTo(format: "中国营养成分表", rawLines: ["營養標示", "熱量 100大卡"]), "台湾标示的强制项不同")
+    }
+
+    func testSaltOilSugarStatementOnlyInSettings() {
+        // 4.5 对所有须标营养标签的预包装食品都要求，不随产品高低：只写进标准说明
+        XCTAssertEqual(ChinaLabelRules.saltOilSugarStatement, "儿童青少年应避免过量摄入盐油糖")
+        XCTAssertTrue(ChinaLabelRules.settingsNote.contains("“儿童青少年应避免过量摄入盐油糖”"))
+        XCTAssertTrue(ChinaLabelRules.settingsNote.hasPrefix("GB 28050-2025 "))
+        XCTAssertTrue(ChinaLabelRules.settingsNote.contains("低蛋白质"))
+        let r = ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 30, sugar: 40, na: 2000, kcal: 500), standard: .china)
+        XCTAssertFalse(r.reasons.contains { ($0.title + $0.detail).contains("盐油糖") }, "不当作产品提示")
+    }
+
+    func testShortNamesOutsideSettings() {
+        // 卡片、成品营养分析用短名，不写标准编号
+        for s in HealthStandard.allCases {
+            XCTAssertFalse(s.method.contains("GB"), s.title)
+            XCTAssertFalse(s.method.contains("食品安全国家标准"))
+        }
+        let r = ProductHealth.analyze(ingredients: "配料：小麦粉、白砂糖、食用盐、山梨酸钾", nutrition: food(fat: 3, sat: 1, sugar: 5, na: 100, kcal: 300, protein: 12),
+                                      standard: .china)
+        for reason in r.reasons { XCTAssertFalse((reason.title + reason.detail).contains("GB"), reason.title) }
+        for c in ProductHealth.chinaClaims(food(fat: 3, sugar: 5, na: 100, kcal: 40)) {
+            XCTAssertFalse(ProductHealth.chinaClaimCondition(c, liquid: false).contains("GB"))
+        }
+        // 设置里的完整名称不带“食品安全国家标准”
+        XCTAssertEqual(ChinaNRV.fullName, "GB 28050-2025《预包装食品营养标签通则》")
+        XCTAssertFalse(HealthStandard.china.fullTitle.contains("食品安全国家标准"))
     }
 }

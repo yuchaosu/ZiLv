@@ -6,13 +6,16 @@ import Foundation
 //   版本：直接采用 GB 28050-2025《预包装食品营养标签通则》（2025-03-16 发布、2027-03-16 实施，替代 2011 版）。
 //     与 2011 版相比：营养声称阈值不变；NRV 维生素 D 5 → 10 µg、锌 15 → 11 mg、碘 150 → 120 µg、硒 50 → 60 µg、
 //     铜 1.5 → 0.8 mg、生物素 30 → 40 µg、胆碱 450 → 500 mg，取消胆固醇 NRV；饱和脂肪、糖改为强制标示；
-//     新增“儿童青少年应避免过量摄入盐油糖”提示语。
+//     新增“儿童青少年应避免过量摄入盐油糖”提示语（所有须标营养标签的预包装食品都印，见 ChinaLabelRules）。
+//     声称：删去“低蛋白质”；新增 n-3 多不饱和脂肪酸含量声称（本应用无 n-3 数据，不判断）；比较声称新增“减少饱和脂肪”、
+//     删去“减少蛋白质”“减少胆固醇”（比较声称要有参考食品，本应用不判断）；豁免范围改为最大表面积 ≤40 cm² 等。
 //     2011 版附录 C 注“无 / 低饱和脂肪中的饱和脂肪指饱和脂肪与反式脂肪之和”在 2025 版删去：本应用只按饱和脂肪判断。
 //   “低 / 无”：附录 C 营养声称条件——
 //     无脂 ≤0.5 g；低脂 ≤3 g（液体 ≤1.5 g）；无饱和脂肪 ≤0.1 g；低饱和脂肪 ≤1.5 g（液体 ≤0.75 g）且供能 ≤10%；
 //     无糖 ≤0.5 g；低糖 ≤5 g；无钠 ≤5 mg；极低钠 ≤40 mg；低钠 ≤120 mg；
-//     蛋白质来源 ≥10% NRV（6 g，液体 3 g）、高蛋白 ≥20% NRV（12 g，液体 6 g）；
-//     膳食纤维来源 ≥3 g（液体 1.5 g）、高膳食纤维 ≥6 g（液体 3 g）；
+//     蛋白质来源 ≥10% NRV（6 g，液体 3 g）或每 420 kJ ≥3 g、高蛋白 ≥20% NRV（12 g，液体 6 g）或每 420 kJ ≥6 g；
+//     膳食纤维来源 ≥3 g（液体 1.5 g）或每 420 kJ ≥1.5 g、高膳食纤维 ≥6 g（液体 3 g）或每 420 kJ ≥3 g；
+//     无反式脂肪酸 ≤0.3 g；
 //     无能量 ≤17 kJ（固体每 100 g、液体每 100 mL 都适用）；低能量 ≤170 kJ/100 g（液体 ≤80 kJ/100 mL）；
 //     无能量、低能量都还要求脂肪供能 ≤ 总能量的 50%（脂肪 g × 37 / kJ ≤ 0.5；不知道脂肪时不判断这一条）。
 //   “高”：GB 28050 只规定“低 / 无”，没有“高”。本应用的方法：每 100 g（mL）达到每日参考量的 20% 记为“高”。
@@ -128,6 +131,44 @@ enum ChinaNRV {
         .calcium: 800, .phosphorus: 700, .potassium: 2000, .magnesium: 300, .iron: 15, .zinc: 11,
         .iodine: 120, .selenium: 60, .copper: 0.8, .fluoride: 1, .manganese: 3,
     ]
+}
+
+// MARK: - 中国营养标签的标示要求（GB 28050-2025）
+
+/// GB 28050-2025 第 4 章强制标示内容。核对：标准正文 4.1、4.5（FAOLEX chn233855）与澎湃 / 网易解读文章。
+enum ChinaLabelRules {
+    /// 4.1：能量 + 蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠（“1+6”，2011 版是“1+4”，新增饱和脂肪和糖）
+    static let mandatory = ["能量", "蛋白质", "脂肪", "饱和脂肪", "碳水化合物", "糖", "钠"]
+
+    /// 4.5：营养成分表下方的提示语。对所有须标营养标签的预包装食品都要求，与产品本身盐油糖高低无关，所以只在标准说明里提到
+    static let saltOilSugarStatement = "儿童青少年应避免过量摄入盐油糖"
+
+    /// 扫描页还空着的强制标示项（按 mandatory 的顺序）。数值 0 算已填
+    static func missingMandatory(_ e: LabelEdit) -> [String] {
+        let values: [Double?] = [e.kcal, e.protein, e.fat, e.saturatedFat, e.carbs, e.sugar, e.sodiumMg]
+        return zip(mandatory, values).filter { $0.1 == nil }.map(\.0)
+    }
+
+    /// 只对中国大陆格式的营养成分表提示（美国 Nutrition Facts、台湾「營養標示」的强制项不同）
+    static func appliesTo(format: String, rawLines: [String]) -> Bool {
+        guard !format.contains("美国") else { return false }
+        let traditional = ["營養標示", "營養成分", "熱量", "蛋白質"]
+        return !rawLines.contains { line in traditional.contains { line.contains($0) } }
+    }
+
+    /// 扫描页的中性提示（没印的项可以留空）；都填了返回 nil
+    static func missingHint(_ e: LabelEdit) -> String? {
+        let m = missingMandatory(e)
+        guard !m.isEmpty else { return nil }
+        return "中国标准要求营养成分表标示能量和蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠。还空着：\(m.joined(separator: "、"))。包装上有就补上，没印的可以留空。"
+    }
+
+    /// 设置 → 标准说明里的标示要求（可以写标准编号）
+    static var settingsNote: String {
+        "\(ChinaNRV.code) 要求营养成分表强制标示能量和蛋白质、脂肪、饱和脂肪、碳水化合物、糖、钠（“1+6”，比 2011 版新增饱和脂肪和糖），"
+            + "并在营养成分表下方标示“\(saltOilSugarStatement)”——这句提示语所有须标营养标签的预包装食品都要印，不代表这个产品盐油糖偏高。"
+            + "2025 版还删去了“低蛋白质”声称，新增 n-3 多不饱和脂肪酸声称和“减少饱和脂肪”比较声称；本应用没有 n-3 数据，比较声称需要同类参考食品，这两类不判断。"
+    }
 }
 
 // MARK: - Nutri-Score（2023 更新算法）

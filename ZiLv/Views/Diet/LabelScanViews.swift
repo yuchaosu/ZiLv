@@ -117,8 +117,15 @@ struct NutritionLabelScanView: View {
                     } header: {
                         Text("识别结果（\(edit.basisTitle)，可逐行对照包装修改）")
                     } footer: {
-                        Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 mL" : "每 100 g")。千焦和千卡改一个，另一个跟着换算。"
-                                             : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
+                        VStack(alignment: .leading, spacing: 6) {
+                            // 中国营养成分表的强制标示项（1+6）还空着：中性提示，不拦保存
+                            if ChinaLabelRules.appliesTo(format: r.format, rawLines: rawLines), let hint = ChinaLabelRules.missingHint(edit) {
+                                Label(hint, systemImage: "info.circle")
+                                    .accessibilityIdentifier("label.mandatoryHint")
+                            }
+                            Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 mL" : "每 100 g")。千焦和千卡改一个，另一个跟着换算。"
+                                                 : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
+                        }
                     }
                     microSection(r)
                     ProductIngredientsSections(edit: $edit)
@@ -426,13 +433,13 @@ struct EditValueRow: View {
 
 // MARK: - 成分分析
 
-/// 成品营养分析：按设置显示中国标准（GB 28050 / 中国居民膳食指南）和/或美国标准（FDA %DV / 营养声称）
+/// 成品营养分析：按设置显示中国标准（与成分健康度卡片共用 ProductHealth.chinaLights / chinaClaims）和/或美国标准（FDA %DV / 营养声称）
 struct LabelAnalysisView: View {
     let per100: Per100
     var extras = NutrientExtras()
     var servingGrams: Double = 100
     var unit: String = "份"
-    /// 液体（g/mL）：中国标准按每 100 mL 判断（GB 28050 对液体另有阈值），份量显示毫升
+    /// 液体（g/mL）：中国标准按每 100 mL 判断（液体另有阈值），份量显示毫升
     var liquidDensity: Double? = nil
     @Query private var profiles: [UserProfile]
     @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
@@ -441,14 +448,14 @@ struct LabelAnalysisView: View {
     private var serving: Double { max(servingGrams, 1) }
     private func perServing(_ v: Double) -> Double { v * serving / 100 }
     private var isLiquid: Bool { liquidDensity != nil }
-    /// 每 100 g → 中国标准的判断基准（液体每 100 mL）
-    private var basisK: Double { liquidDensity ?? 1 }
-    private var b100: Per100 {
-        Per100(kcal: per100.kcal * basisK, protein: per100.protein * basisK, carbs: per100.carbs * basisK, fat: per100.fat * basisK)
+    /// 中国标准的判断数据（每 100 g，液体每 100 mL）：和成分健康度卡片用同一套规则（ProductHealth.chinaLights / chinaClaims）
+    private var chinaNutrition: HealthNutrition {
+        LabelAnalysisView.chinaNutrition(per100: per100, extras: extras, liquidDensity: liquidDensity, servingGrams: servingGrams)
     }
-    private var bSugar: Double { extras.sugar < 0 ? -1 : extras.sugar * basisK }
-    private var bSodium: Double { extras.sodiumMg < 0 ? -1 : extras.sodiumMg * basisK }
-    private var bFiber: Double { extras.fiber < 0 ? -1 : extras.fiber * basisK }
+    static func chinaNutrition(per100: Per100, extras: NutrientExtras, liquidDensity: Double?, servingGrams: Double) -> HealthNutrition {
+        HealthNutrition(per100g: per100.fat, extras: extras, liquidDensity: liquidDensity,
+                        kcal: per100.kcal, protein: per100.protein, servingGrams: servingGrams)
+    }
     private var unitWord: String { isLiquid ? "100 mL" : "100 g" }
     /// 份量文字：330 mL / 30 g
     private var servingText: String {
@@ -473,48 +480,44 @@ struct LabelAnalysisView: View {
     // MARK: 中国标准（每 100 g）
 
     private var chinaSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let n = chinaNutrition
+        let lights = ProductHealth.chinaLights(n)
+        return VStack(alignment: .leading, spacing: 8) {
             Text("中国标准（每 \(unitWord)）").font(.subheadline.bold())
-            // 液体的高低阈值减半（脂肪、糖；参考 GB 28050 对液体的声称阈值）
-            let half = isLiquid ? 0.5 : 1.0
             HStack(spacing: 8) {
-                light("热量", level(b100.kcal, isLiquid ? 20 : 150, isLiquid ? 80 : 400), "\(Int(b100.kcal))千卡")
-                light("脂肪", level(b100.fat, 3 * half, 17.5 * half), String(format: "%.1fg", b100.fat))
-                if bSugar >= 0 { light("糖", level(bSugar, 5 * half, 22.5 * half), String(format: "%.1fg", bSugar)) }
-                if bSodium >= 0 { light("钠", level(bSodium, 120, 600), "\(Int(bSodium))mg") }
+                light("热量", .secondary, "\(Int((n.kcal ?? 0).rounded()))千卡")
+                ForEach(lights) { l in
+                    light(l.nutrient, color(l.level), l.unit == "g" ? String(format: "%.1fg", l.value) : "\(Int(l.value.rounded()))mg")
+                }
             }
             Text("绿色=低、黄色=中、红色=高").font(.caption2).foregroundStyle(.secondary)
-            ForEach(chinaClaims, id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
-            ForEach(chinaCautions, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
+            ForEach(Self.chinaClaimTexts(n), id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
+            ForEach(Self.chinaCautions(lights), id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
         }
     }
 
-    /// GB 28050 营养声称；液体按每 100 mL，蛋白质、脂肪、纤维阈值是固体的一半
-    private var chinaClaims: [String] {
-        var out: [String] = []
-        let u = unitWord, half = isLiquid ? 0.5 : 1.0
-        func n(_ v: Double) -> String { v.cleanString }
-        if b100.protein >= 12 * half { out.append("高蛋白（≥\(n(12 * half)) g/\(u)）") }
-        else if b100.protein >= 6 * half { out.append("蛋白质来源（≥\(n(6 * half)) g/\(u)）") }
-        if isLiquid && b100.kcal <= 4 { out.append("无能量（≤4 千卡/100 mL）") }
-        else if isLiquid && b100.kcal <= 20 { out.append("低能量（≤20 千卡/100 mL）") }
-        if b100.fat <= 0.5 { out.append("无脂（≤0.5 g/\(u)）") } else if b100.fat <= 3 * half { out.append("低脂（≤\(n(3 * half)) g/\(u)）") }
-        if bSugar >= 0 && bSugar <= 0.5 { out.append("无糖（≤0.5 g/\(u)）") }
-        else if bSugar >= 0 && bSugar <= 5 { out.append("低糖（≤5 g/\(u)）") }
-        if bSodium >= 0 && bSodium <= 120 { out.append("低钠（≤120 mg/\(u)）") }
-        if bFiber >= 6 * half { out.append("高膳食纤维（≥\(n(6 * half)) g/\(u)）") }
-        else if bFiber >= 3 * half { out.append("膳食纤维来源（≥\(n(3 * half)) g/\(u)）") }
-        return out
+    /// 中国营养声称 + 条件（与成分健康度卡片同一判断）
+    static func chinaClaimTexts(_ n: HealthNutrition) -> [String] {
+        ProductHealth.chinaClaims(n).map { c in
+            let cond = ProductHealth.chinaClaimCondition(c, liquid: n.perML)
+            return cond.isEmpty ? c : "\(c)（\(cond)）"
+        }
     }
 
-    private var chinaCautions: [String] {
-        var out: [String] = []
-        let half = isLiquid ? 0.5 : 1.0
-        if b100.kcal > (isLiquid ? 80 : 400) { out.append("能量密度高，注意控制份量") }
-        if b100.fat > 17.5 * half { out.append("高脂肪") }
-        if bSugar > 22.5 * half { out.append(isLiquid ? "高糖（含糖饮料，注意控制）" : "高糖") }
-        if bSodium > 600 { out.append("高钠（中国膳食指南建议每天食盐 < 5 g，约钠 2000 mg）") }
-        return out
+    /// 达到“高”（每日参考量 20%）的项，与成分健康度卡片的“偏高”一致
+    static func chinaCautions(_ lights: [NutrientLight]) -> [String] {
+        lights.filter { $0.level == .high }.map { l in
+            let base = "\(l.nutrient)偏高（\(l.caption ?? "")）"
+            return l.nutrient == "钠" ? base + "，中国居民膳食指南建议每天食盐不超过 5 g" : base
+        }
+    }
+
+    private func color(_ l: TrafficLevel) -> Color {
+        switch l {
+        case .low: return .brand
+        case .medium: return .yellow
+        case .high: return .red
+        }
     }
 
     // MARK: 美国标准（每份，FDA）
@@ -618,10 +621,6 @@ struct LabelAnalysisView: View {
             }
         }
         .font(.footnote)
-    }
-
-    private func level(_ v: Double, _ low: Double, _ high: Double) -> Color {
-        v <= low ? .brand : (v > high ? .red : .yellow)
     }
 
     private func light(_ title: String, _ c: Color, _ v: String) -> some View {

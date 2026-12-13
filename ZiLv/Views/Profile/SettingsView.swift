@@ -444,6 +444,7 @@ struct NutritionStandardsInfoView: View {
                 Section {
                     Text(s.fullTitle)
                     Text(s.method).font(.footnote).foregroundStyle(.secondary)
+                    if s == .china { Text(ChinaLabelRules.settingsNote).font(.footnote).foregroundStyle(.secondary) }
                     Text(Self.additiveSource(s)).font(.footnote).foregroundStyle(.secondary)
                 } header: {
                     Text("成分健康度 · \(s.title)")
