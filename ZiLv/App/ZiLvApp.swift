@@ -219,7 +219,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -337,7 +337,7 @@ private struct DebugScreen: ViewModifier {
             case "watchlive":
                 NavigationStack { WatchLiveSessionView() }
             case "cache":
-                NavigationStack { CacheSettingsView() }
+                NavigationStack { StorageManagementView() }
             case "exerciseedit":
                 CustomExerciseFormView(existing: nil, prefill: ExerciseLibrary.named("深蹲"))
             case "variantedit":
@@ -392,6 +392,16 @@ private struct DebugScreen: ViewModifier {
                                        pixelsPerMetre: 900, points: pts)
                 let _ = c.mainContext.insert(s)
                 NavigationStack { BarPathSessionDetailView(session: s) }.modelContainer(c)
+            case "weightdata":
+                // 60 天体重，前 3 周和最近 2 周有体脂（中间断档画灰色虚线）
+                let c = try! ModelContainer(for: WeightRecord.self, UserProfile.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+                let _ = (0..<30).forEach { i in
+                    let day = 60 - i * 2
+                    let r = WeightRecord(date: .now.addingTimeInterval(-Double(day) * 86400), weightKg: 78 - Double(i) * 0.1 + (i % 3 == 0 ? 0.4 : -0.2))
+                    if i < 10 || i > 22 { r.bodyFatPercent = 24 - Double(i) * 0.12 }
+                    c.mainContext.insert(r)
+                }
+                NavigationStack { WeightDataView(profile: profile) }.modelContainer(c)
             case "labelscan":
                 NutritionLabelScanView(onSave: { _ in }, debugReading: {
                     var r = LabelReading(name: "", brand: "",
@@ -416,6 +426,12 @@ private struct DebugScreen: ViewModifier {
                 if let r = RestaurantMenus.all.first(where: { $0.id == (UserDefaults.standard.string(forKey: "debugRestaurant") ?? "popeyes") }) {
                     NavigationStack { RestaurantMenuView(restaurant: r, meal: .lunch, date: .now) {} }
                 }
+            case "settings":
+                NavigationStack { SettingsView(profile: profile) }
+            case "notifications":
+                NavigationStack { NotificationSettingsView(profile: profile) }
+            case "about":
+                NavigationStack { AboutView() }
             case "credits":
                 NavigationStack { ImageCreditsView() }
             case "palette":

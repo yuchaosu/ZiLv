@@ -342,7 +342,7 @@ struct BarPathVideoSettingsSection: View {
                 ForEach(BarPathVideoSaveMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
             if let usage {
-                LabeledContent("视频占用", value: ByteCountFormatter.string(fromByteCount: usage, countStyle: .file))
+                LabeledContent("视频占用", value: Int(usage).byteText)
             }
             if compression.isBusy {
                 HStack {

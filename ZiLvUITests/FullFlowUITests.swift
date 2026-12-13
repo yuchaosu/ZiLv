@@ -149,8 +149,15 @@ final class FullFlowUITests: XCTestCase {
             tap("完成", contains: false, scroll: false, timeout: 1)
             tap("取消", contains: false, scroll: false)
         }
-        for item in ["记体重", "日历圆环配色", "AI", "动作库"] {
+        for item in ["记体重", "动作库"] {
             if tap(item) { sleep(1); closeSheet(); back() }
+        }
+        // 设置及其二级菜单
+        if tap("设置", contains: false) {
+            for item in ["通知提醒", "Apple 健康", "单位与营养标准", "日历圆环配色", "AI 设置", "存储管理", "备份与导出", "关于紫律"] {
+                if tap(item) { sleep(1); closeSheet(); back() }
+            }
+            back()
         }
         app.swipeUp(); app.swipeUp(); app.swipeDown()
         alive("我的流程结束")

@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// 缓存管理：照片缓存一键删除；地图缓存可逐个选择删除
-struct CacheSettingsView: View {
+/// 存储管理：占用总览、杠铃轨迹视频、照片缓存、地图缓存、备份
+struct StorageManagementView: View {
     @State private var photoBytes = 0
+    @State private var usage: StorageUsage?
     @State private var packs: [MapTileStore.Pack] = []
     @State private var browse: (count: Int, bytes: Int) = (0, 0)
     @State private var selection = Set<String>()
@@ -14,6 +15,27 @@ struct CacheSettingsView: View {
 
     var body: some View {
         List(selection: $selection) {
+            Section {
+                if let usage {
+                    LabeledContent("记录数据", value: usage.database.byteText)
+                    LabeledContent("体态照片", value: usage.bodyPhotos.byteText)
+                    LabeledContent("杠铃轨迹视频", value: usage.barPathVideos.byteText)
+                    LabeledContent("照片缓存", value: photoBytes.byteText)
+                    LabeledContent("地图缓存", value: usage.maps.byteText)
+                    LabeledContent("合计", value: (usage.total + photoBytes).byteText).bold()
+                } else {
+                    HStack { ProgressView(); Text("正在统计…").foregroundStyle(.secondary) }
+                }
+            } header: {
+                Text("占用空间")
+            } footer: {
+                Text("记录数据、体态照片和杠铃轨迹视频是你自己的数据，只能在对应记录里删除；缓存可以随时清理，需要时会重新下载。")
+            }
+            .selectionDisabled()
+
+            BarPathVideoSettingsSection()
+                .selectionDisabled()
+
             Section {
                 LabeledContent("照片缓存", value: photoBytes.byteText)
                 Button("一键删除照片缓存", role: .destructive) { confirmPhotos = true }
@@ -65,9 +87,17 @@ struct CacheSettingsView: View {
             } footer: {
                 Text("点「选择」勾选要删除的项目，没勾选的保留。多条路线共用的图块只在都删除后才会清除。")
             }
+
+            Section {
+                NavigationLink("备份与导出") { BackupView() }
+            } footer: {
+                Text("数据只保存在本机。换手机或重装前先备份。")
+            }
+            .selectionDisabled()
         }
         .environment(\.editMode, $editMode)
-        .navigationTitle("缓存管理")
+        .navigationTitle("存储管理")
+        .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if editMode.isEditing {
                 Button(role: .destructive) { confirmMaps = true } label: {
@@ -91,6 +121,11 @@ struct CacheSettingsView: View {
         photoBytes = RemoteImageCache.cachedBytes
         packs = MapTileStore.shared.packs
         browse = MapTileStore.shared.browseCacheBytes()
+        let mapBytes = packs.reduce(0) { $0 + $1.bytes } + browse.bytes
+        Task {
+            let u = await Task.detached(priority: .utility) { StorageUsage.measure(maps: mapBytes) }.value
+            usage = u
+        }
     }
 
     private func deleteSelected() {
@@ -99,5 +134,38 @@ struct CacheSettingsView: View {
         selection.removeAll()
         editMode = .inactive
         reload()
+    }
+}
+
+/// 各类数据在本机的占用
+struct StorageUsage: Sendable {
+    var database = 0
+    var bodyPhotos = 0
+    var barPathVideos = 0
+    var maps = 0
+    var total: Int { database + bodyPhotos + barPathVideos + maps }
+
+    static func measure(maps: Int) -> StorageUsage {
+        let support = URL.applicationSupportDirectory
+        let fm = FileManager.default
+        // SwiftData 主库及其 -wal / -shm 文件
+        let db = ((try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
+            .filter { $0.lastPathComponent.hasPrefix("default.store") }
+            .reduce(0) { $0 + size(of: $1) }
+        return StorageUsage(database: db,
+                            bodyPhotos: directorySize(BodyMeasurement.photoDir),
+                            barPathVideos: directorySize(BarPathStorage.directory),
+                            maps: maps)
+    }
+
+    private static func size(of url: URL) -> Int {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+
+    static func directorySize(_ dir: URL) -> Int {
+        guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total = 0
+        for case let url as URL in e { total += size(of: url) }
+        return total
     }
 }

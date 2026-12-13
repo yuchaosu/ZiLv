@@ -56,7 +56,7 @@ enum SafetyCheckIn {
     /// 预计结束 30 分钟后还没结束记录时提醒自己
     static func scheduleOverdue(eta: Date, routeName: String?) {
         let fire = eta.addingTimeInterval(1800)
-        guard fire > .now else { return }
+        guard fire > .now, NotifyPrefs.isOn(NotifyPrefs.outdoorOverdueKey) else { return }
         let c = UNMutableNotificationContent()
         c.title = "比预计晚了 30 分钟"
         c.body = (routeName.map { "「\($0)」" } ?? "这次户外") + "还没结束记录。注意安全，需要的话告诉家人你的情况。"

@@ -146,32 +146,6 @@ struct CycleSettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
-    @AppStorage(CycleReminders.Kind.periodSoon.defaultsKey) private var remindSoon = true
-    @AppStorage(CycleReminders.Kind.periodEnd.defaultsKey) private var remindEnd = true
-    @AppStorage(CycleReminders.Kind.fertileStart.defaultsKey) private var remindFertileStart = false
-    @AppStorage(CycleReminders.Kind.fertileEnd.defaultsKey) private var remindFertileEnd = false
-    @AppStorage(CycleReminders.hourKey) private var remindHour = 8
-    @AppStorage(CycleReminders.minuteKey) private var remindMinute = 0
-    @State private var permissionDenied = false
-
-    private var remindTime: Binding<Date> {
-        Binding {
-            Calendar.current.date(bySettingHour: remindHour, minute: remindMinute, second: 0, of: .now) ?? .now
-        } set: { d in
-            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-            remindHour = c.hour ?? 8
-            remindMinute = c.minute ?? 0
-        }
-    }
-
-    private var reminderState: [Bool] { [remindSoon, remindEnd, remindFertileStart, remindFertileEnd] }
-
-    private func remindersChanged() {
-        Task {
-            if reminderState.contains(true) { permissionDenied = !(await CycleReminders.requestPermission()) }
-            await CycleReminders.reschedule(context)
-        }
-    }
     @AppStorage(CycleSettings.defaultCycleKey) private var defaultCycle = 28
     @AppStorage(CycleSettings.defaultPeriodKey) private var defaultPeriod = 5
 
@@ -200,29 +174,7 @@ struct CycleSettingsView: View {
                     Text("开启「我的」中的自动同步后，记录的经量会写入「健康」的「月经」数据，修改或删除时同步更新。")
                 }
 
-                Section {
-                    Toggle("经期前两天提醒带用品", isOn: $remindSoon)
-                    Toggle("经期结束日提醒", isOn: $remindEnd)
-                } header: {
-                    Text("经期提醒")
-                } footer: {
-                    Text("预测经期开始前两天提醒带卫生巾、棉条等；预测结束当天提醒不需要再带。")
-                }
-                Section {
-                    Toggle("易孕期开始提醒", isOn: $remindFertileStart)
-                    Toggle("易孕期结束提醒", isOn: $remindFertileEnd)
-                } header: {
-                    Text("易孕期提醒")
-                }
-                Section {
-                    DatePicker("提醒时间", selection: remindTime, displayedComponents: .hourAndMinute)
-                    if permissionDenied {
-                        Text("通知权限未开启，请在系统「设置 → 紫律 → 通知」中允许。")
-                            .font(.footnote).foregroundStyle(.red)
-                    }
-                } footer: {
-                    Text("按预测在本机排定通知，记录变化后自动更新。预测会有误差，仅作提醒。")
-                }
+                CycleReminderSections()
 
                 Section("说明") {
                     Text("排卵日按「下次月经前 14 天」推算，易孕期为排卵日前 5 天至后 1 天。")
@@ -230,15 +182,74 @@ struct CycleSettingsView: View {
                 }
                 .font(.footnote)
             }
-            .onChange(of: reminderState) { remindersChanged() }
-            .onChange(of: remindHour) { remindersChanged() }
-            .onChange(of: remindMinute) { remindersChanged() }
             .navigationTitle("经期设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }
         }
+    }
+}
+
+/// 经期 / 易孕期提醒设置（经期设置和「通知提醒」共用）
+struct CycleReminderSections: View {
+    @Environment(\.modelContext) private var context
+    @AppStorage(CycleReminders.Kind.periodSoon.defaultsKey) private var remindSoon = true
+    @AppStorage(CycleReminders.Kind.periodEnd.defaultsKey) private var remindEnd = true
+    @AppStorage(CycleReminders.Kind.fertileStart.defaultsKey) private var remindFertileStart = false
+    @AppStorage(CycleReminders.Kind.fertileEnd.defaultsKey) private var remindFertileEnd = false
+    @AppStorage(CycleReminders.hourKey) private var remindHour = 8
+    @AppStorage(CycleReminders.minuteKey) private var remindMinute = 0
+    @State private var permissionDenied = false
+
+    private var remindTime: Binding<Date> {
+        Binding {
+            Calendar.current.date(bySettingHour: remindHour, minute: remindMinute, second: 0, of: .now) ?? .now
+        } set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            remindHour = c.hour ?? 8
+            remindMinute = c.minute ?? 0
+        }
+    }
+
+    private var reminderState: [Bool] { [remindSoon, remindEnd, remindFertileStart, remindFertileEnd] }
+
+    private func remindersChanged() {
+        Task {
+            if reminderState.contains(true) { permissionDenied = !(await CycleReminders.requestPermission()) }
+            await CycleReminders.reschedule(context)
+        }
+    }
+
+    var body: some View {
+        Group {
+            Section {
+                Toggle("经期前两天提醒带用品", isOn: $remindSoon)
+                Toggle("经期结束日提醒", isOn: $remindEnd)
+            } header: {
+                Text("经期提醒")
+            } footer: {
+                Text("预测经期开始前两天提醒带卫生巾、棉条等；预测结束当天提醒不需要再带。")
+            }
+            Section {
+                Toggle("易孕期开始提醒", isOn: $remindFertileStart)
+                Toggle("易孕期结束提醒", isOn: $remindFertileEnd)
+            } header: {
+                Text("易孕期提醒")
+            }
+            Section {
+                DatePicker("提醒时间", selection: remindTime, displayedComponents: .hourAndMinute)
+                if permissionDenied {
+                    Text("通知权限未开启，请在系统「设置 → 紫律 → 通知」中允许。")
+                        .font(.footnote).foregroundStyle(.red)
+                }
+            } footer: {
+                Text("按预测在本机排定通知，记录变化后自动更新。预测会有误差，仅作提醒。")
+            }
+        }
+        .onChange(of: reminderState) { remindersChanged() }
+        .onChange(of: remindHour) { remindersChanged() }
+        .onChange(of: remindMinute) { remindersChanged() }
     }
 }
 

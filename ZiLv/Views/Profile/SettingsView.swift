@@ -1,0 +1,278 @@
+import SwiftUI
+import SwiftData
+import UserNotifications
+
+/// 设置：各类设置的二级菜单
+struct SettingsView: View {
+    @Bindable var profile: UserProfile
+    @AppStorage(CycleSettings.enabledKey) private var cycleEnabled = true
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink { NotificationSettingsView(profile: profile) } label: {
+                    Label("通知提醒", systemImage: "bell.badge")
+                }
+                NavigationLink { HealthSettingsView(profile: profile) } label: {
+                    Label("Apple 健康", systemImage: "heart")
+                }
+                NavigationLink { UnitsSettingsView() } label: {
+                    Label("单位与营养标准", systemImage: "ruler")
+                }
+                NavigationLink { RingPaletteView() } label: {
+                    LabeledContent {
+                        Text(RingPalette.current.title)
+                    } label: {
+                        Label("日历圆环配色", systemImage: "circle.circle")
+                    }
+                }
+                NavigationLink { AISettingsView() } label: {
+                    Label("AI 设置", systemImage: "sparkles")
+                }
+            }
+
+            if profile.sex == .female {
+                Section {
+                    Toggle(isOn: $cycleEnabled) {
+                        Label("经期功能", systemImage: "drop")
+                    }
+                    .onChange(of: cycleEnabled) { Task { await CycleReminders.reschedule(context) } }
+                } footer: {
+                    Text("关闭后隐藏首页经期卡片和日历中的周期标签，停止经期提醒与「健康」经期同步；已记录的数据保留，重新开启即恢复。")
+                }
+            }
+
+            Section {
+                NavigationLink { StorageManagementView() } label: {
+                    Label("存储管理", systemImage: "internaldrive")
+                }
+                NavigationLink { BackupView() } label: {
+                    Label("备份与导出", systemImage: "externaldrive.badge.timemachine")
+                }
+            } footer: {
+                Text("数据只保存在本机。")
+            }
+
+            Section {
+                NavigationLink { AboutView() } label: {
+                    LabeledContent {
+                        Text(AboutView.version)
+                    } label: {
+                        Label("关于紫律", systemImage: "info.circle")
+                    }
+                }
+            }
+        }
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Apple 健康
+
+struct HealthSettingsView: View {
+    @Bindable var profile: UserProfile
+    @Environment(\.modelContext) private var context
+    @Environment(HealthKitManager.self) private var health
+    @AppStorage(ActivityEnergy.enabledKey) private var countsEveryday = true
+    @AppStorage(WeightTrend.adaptiveKey) private var adaptiveTDEE = false
+    @State private var syncing = false
+    @State private var syncResult: String?
+    @State private var lastSync = UserDefaults.standard.object(forKey: HealthAutoSync.lastSyncKey) as? Date
+
+    var body: some View {
+        List {
+        Section {
+            Toggle("与\"健康\"自动同步", isOn: Binding(get: { health.autoSync }, set: { on in
+                health.autoSync = on
+                if on { Task { await HealthAutoSync.run(context: context, profile: profile, health: health) } }
+            }))
+            Button {
+                Task {
+                    syncing = true
+                    await health.requestAuthorization()
+                    let r = await HealthAutoSync.run(context: context, profile: profile, health: health, manual: true)
+                    syncing = false
+                    syncResult = r?.summary ?? "同步没有完成，请检查「健康」权限"
+                    lastSync = UserDefaults.standard.object(forKey: HealthAutoSync.lastSyncKey) as? Date
+                }
+            } label: {
+                HStack {
+                    Text("立即同步")
+                    Spacer()
+                    if syncing { ProgressView() }
+                    else if let lastSync {
+                        Text(lastSync.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .disabled(syncing)
+            if let syncResult { Text(syncResult).font(.footnote).foregroundStyle(.secondary) }
+            Toggle(isOn: $countsEveryday) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("日常活动计入预算")
+                    Text(adaptiveTDEE
+                         ? "已按实测体重变化校准每日消耗，日常活动已包含在内，这个开关暂不起作用。"
+                         : "「健康」活动能量里，本 App 和其他设备记录的训练不重复计算；步行等日常活动超出「日常活动量」所含部分的，计入首页预算。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: countsEveryday) { WatchSync.shared.pushToday() }
+            Button("授权 / 检查\"健康\"权限") { Task { await health.requestAuthorization() } }
+        } header: {
+            Text("Apple 健康")
+        } footer: {
+            Text("写入：体能训练、活动能量、饮食热量与三大营养素、体重。读取：步数、活动能量、心率、身高体重、体脂率、其他设备的体能训练。如需修改权限，请到「设置 → 健康 → 数据访问与设备」。")
+        }
+        }
+        .navigationTitle("Apple 健康")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 单位与营养标准
+
+struct UnitsSettingsView: View {
+    @Environment(\.modelContext) private var context
+    @AppStorage(WeightUnit.defaultsKey) private var weightUnitRaw = WeightUnit.kg.rawValue
+    @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
+    @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
+
+    var body: some View {
+        List {
+            Section {
+                Picker("重量单位", selection: $weightUnitRaw) {
+                    ForEach(WeightUnit.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .onChange(of: weightUnitRaw) { WatchSync.shared.pushPlan(context: context) }
+                Picker("液体单位", selection: $volumeUnitRaw) {
+                    ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+            } footer: {
+                Text("训练重量和体重都按所选单位显示和输入，手表同步。数据内部按公斤保存，切换不影响已有记录。饮料、牛奶、油等液体按所选液体单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
+            }
+            Section {
+                Picker("饮食分析标准", selection: $standardRaw) {
+                    ForEach(NutritionStandard.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+            } footer: {
+                Text("中国：GB 28050 营养标签、中国居民膳食指南；美国：FDA 营养标签 %DV 与营养声称、美国膳食指南（DGA）。影响成品成分分析和日历中的饮食建议。")
+            }
+        }
+        .navigationTitle("单位与营养标准")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 通知提醒
+
+/// 默认开启的提醒开关（UserDefaults 里没有值时视为开启）
+enum NotifyPrefs {
+    static let restKey = "notify_rest_timer"
+    static let outdoorEventsKey = "notify_outdoor_events"
+    static let outdoorOverdueKey = "notify_outdoor_overdue"
+
+    static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+struct NotificationSettingsView: View {
+    @Bindable var profile: UserProfile
+    @Environment(\.modelContext) private var context
+    @Environment(\.openURL) private var openURL
+    @AppStorage(ProteinPlan.reminderKey) private var proteinReminder = false
+    @AppStorage(CycleSettings.enabledKey) private var cycleEnabled = true
+    @AppStorage(NotifyPrefs.restKey) private var restOn = true
+    @AppStorage(NotifyPrefs.outdoorEventsKey) private var outdoorEventsOn = true
+    @AppStorage(NotifyPrefs.outdoorOverdueKey) private var outdoorOverdueOn = true
+    @State private var status: UNAuthorizationStatus?
+    @State private var refresh = 0
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("系统通知权限") {
+                    Text(statusText).foregroundStyle(status == .denied ? .red : .secondary)
+                }
+                if status == .denied || status == .notDetermined {
+                    Button(status == .denied ? "到系统设置里允许通知" : "允许通知") {
+                        if status == .denied {
+                            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                        } else {
+                            Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]); refresh += 1 }
+                        }
+                    }
+                }
+            } footer: {
+                Text("所有提醒都在本机排定，不经过服务器。")
+            }
+
+            Section {
+                Toggle("蛋白质提醒", isOn: $proteinReminder)
+                    .onChange(of: proteinReminder) { _, on in
+                        Task {
+                            if on { await requestPermission() }
+                            await ProteinPlan.reschedule(context)
+                        }
+                    }
+                if profile.effectiveDietMode == .timeRestricted {
+                    Toggle("进食窗口开始 / 结束", isOn: Binding(get: { profile.fastingNotify }, set: { on in
+                        profile.fastingNotify = on
+                        Task {
+                            if on { await requestPermission() }
+                            await FastingReminders.reschedule(context)
+                        }
+                    }))
+                }
+            } header: {
+                Text("饮食")
+            } footer: {
+                Text("蛋白质：每餐建议约 \(Int(ProteinPlan.perMeal(weightKg: profile.weightKg))) g，当天到晚上 7:30 还差 15 g 以上时提醒。" + (profile.effectiveDietMode == .timeRestricted ? "进食窗口：\(profile.dietSettings.window.startText) 开始、\(profile.dietSettings.window.endText) 结束时各提醒一次。" : "选择限时进食（16:8 等）模式后，可以开启进食窗口提醒。"))
+            }
+
+            Section {
+                Toggle("组间休息结束", isOn: $restOn)
+                    .onChange(of: restOn) { _, on in if !on { RestNotifier.schedule(at: nil) } }
+            } header: {
+                Text("训练")
+            } footer: {
+                Text("锁屏或切到其他 App 时，休息计时到点提醒开始下一组。")
+            }
+
+            Section {
+                Toggle("路线提醒", isOn: $outdoorEventsOn)
+                Toggle("超时未结束提醒", isOn: $outdoorOverdueOn)
+                    .onChange(of: outdoorOverdueOn) { _, on in if !on { SafetyCheckIn.cancelOverdue() } }
+            } header: {
+                Text("户外")
+            } footer: {
+                Text("路线提醒：锁屏时偏离路线、到达折返点和终点时通知。超时未结束：出发报备里设了预计结束时间，超过 30 分钟还没结束记录时提醒自己。")
+            }
+
+            if profile.sex == .female && cycleEnabled {
+                CycleReminderSections()
+            }
+        }
+        .navigationTitle("通知提醒")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: refresh) {
+            status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refresh += 1 }
+    }
+
+    private var statusText: String {
+        switch status {
+        case .authorized, .ephemeral: "已允许"
+        case .provisional: "静默推送"
+        case .denied: "未允许"
+        case .notDetermined: "未请求"
+        default: "—"
+        }
+    }
+
+    private func requestPermission() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        refresh += 1
+    }
+}

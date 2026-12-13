@@ -185,7 +185,7 @@ final class OutdoorRecorder: NSObject {
         }
         lastEvent = text
         // 锁屏或在其他 App 时用通知提醒
-        if UIApplication.shared.applicationState != .active {
+        if UIApplication.shared.applicationState != .active, NotifyPrefs.isOn(NotifyPrefs.outdoorEventsKey) {
             let c = UNMutableNotificationContent()
             c.title = routeName ?? "户外"
             c.body = text

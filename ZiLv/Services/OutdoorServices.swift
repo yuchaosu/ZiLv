@@ -437,5 +437,5 @@ final class CachedTileOverlay: MKTileOverlay {
 
 extension Int {
     /// 字节数 → "12.3 MB"
-    var byteText: String { ByteCountFormatter.string(fromByteCount: Int64(self), countStyle: .file) }
+    var byteText: String { self == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: Int64(self), countStyle: .file) }
 }

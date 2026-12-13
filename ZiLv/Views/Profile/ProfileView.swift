@@ -5,12 +5,7 @@ import UserNotifications
 
 struct ProfileView: View {
     @Bindable var profile: UserProfile
-    @AppStorage(CycleSettings.enabledKey) private var cycleEnabled = true
-    @AppStorage(WeightUnit.defaultsKey) private var weightUnitRaw = WeightUnit.kg.rawValue
-    @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(WeightTrend.adaptiveKey) private var adaptiveTDEE = false
-    @AppStorage(ProteinPlan.reminderKey) private var proteinReminder = false
-    @AppStorage(ActivityEnergy.enabledKey) private var countsEveryday = true
     @Query(sort: \FoodEntry.date) private var allFoods: [FoodEntry]
     @Query(sort: \WorkoutRecord.date) private var allWorkouts: [WorkoutRecord]
 
@@ -24,13 +19,9 @@ struct ProfileView: View {
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Query(sort: \WeightRecord.date) private var weights: [WeightRecord]
-    @State private var syncing = false
-    @State private var syncResult: String?
-    @State private var lastSync = UserDefaults.standard.object(forKey: HealthAutoSync.lastSyncKey) as? Date
     @State private var showEdit = false
     @State private var showWeight = false
     @AppStorage("exercise_goal_kcal") private var exerciseGoal: Double = 300
-    @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
 
     var body: some View {
         let body = profile.body
@@ -84,52 +75,16 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    if weights.count >= 2 {
-                        let trend = WeightTrend.smoothed(weights.map { ($0.date, $0.weightKg) })
-                        Chart {
-                            ForEach(weights) { w in
-                                PointMark(x: .value("日期", w.date), y: .value("体重", WeightUnit.current.fromKg(w.weightKg)))
-                                    .symbolSize(18).foregroundStyle(Color.brand.opacity(0.45))
-                            }
-                            ForEach(trend, id: \.date) { p in
-                                LineMark(x: .value("日期", p.date), y: .value("趋势", WeightUnit.current.fromKg(p.trend)))
-                                    .interpolationMethod(.catmullRom).foregroundStyle(Color.brand).lineStyle(StrokeStyle(lineWidth: 2.5))
-                            }
-                        }
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .frame(height: 180)
-                        if let last = trend.last {
-                            Text("趋势体重 \(last.trend.weightText)（平滑掉每天的水分波动，点是每次实际称重）")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        RuleMarkLegend(target: profile.targetWeightKg)
+                    let recent = weights.filter { $0.date >= Date.now.addingTimeInterval(-90 * 86400) }
+                    if recent.count >= 2 {
+                        WeightFatChart(weights: recent, target: profile.targetWeightKg, height: 180)
                     }
-                    let fats = weights.filter { $0.bodyFatPercent > 0 }
-                    if fats.count >= 2 {
-                        Text("体脂率（%）").font(.caption).foregroundStyle(.secondary)
-                        Chart(fats) { w in
-                            LineMark(x: .value("日期", w.date), y: .value("体脂率", w.bodyFatPercent))
-                                .interpolationMethod(.catmullRom)
-                            PointMark(x: .value("日期", w.date), y: .value("体脂率", w.bodyFatPercent))
-                                .symbolSize(20)
-                        }
-                        .chartYScale(domain: .automatic(includesZero: false))
-                        .foregroundStyle(Color.orange)
-                        .frame(height: 140)
+                    if let last = weights.last {
+                        LabeledContent("最近一次", value: last.weightKg.weightText
+                                       + (last.bodyFatPercent > 0 ? String(format: " · 体脂 %.1f%%", last.bodyFatPercent) : ""))
                     }
-                    ForEach(weights.reversed().prefix(10)) { w in
-                        LabeledContent {
-                            Text(w.weightKg.weightText + (w.bodyFatPercent > 0 ? String(format: " · 体脂 %.1f%%", w.bodyFatPercent) : ""))
-                        } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(w.date.formatted(date: .abbreviated, time: .omitted))
-                                if !w.sourceName.isEmpty { Text(w.sourceName).font(.caption2).foregroundStyle(.secondary) }
-                            }
-                        }
-                    }
-                    .onDelete { idx in
-                        let recent = Array(weights.reversed().prefix(10))
-                        for i in idx { RecordStore.deleteWeight(recent[i], context: context, health: health) }
+                    NavigationLink { WeightDataView(profile: profile) } label: {
+                        Label("体重 / 体脂数据", systemImage: "chart.xyaxis.line")
                     }
                     Button { showWeight = true } label: { Label("记录体重", systemImage: "plus") }
                     NavigationLink { MeasurementsView() } label: { Label("围度与体态照片", systemImage: "ruler") }
@@ -138,104 +93,10 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    Toggle("与\"健康\"自动同步", isOn: Binding(get: { health.autoSync }, set: { on in
-                        health.autoSync = on
-                        if on { Task { await HealthAutoSync.run(context: context, profile: profile, health: health) } }
-                    }))
-                    Button {
-                        Task {
-                            syncing = true
-                            await health.requestAuthorization()
-                            let r = await HealthAutoSync.run(context: context, profile: profile, health: health, manual: true)
-                            syncing = false
-                            syncResult = r?.summary ?? "同步没有完成，请检查「健康」权限"
-                            lastSync = UserDefaults.standard.object(forKey: HealthAutoSync.lastSyncKey) as? Date
-                        }
-                    } label: {
-                        HStack {
-                            Text("立即同步")
-                            Spacer()
-                            if syncing { ProgressView() }
-                            else if let lastSync {
-                                Text(lastSync.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                    NavigationLink { SettingsView(profile: profile) } label: {
+                        Label("设置", systemImage: "gearshape")
                     }
-                    .disabled(syncing)
-                    if let syncResult { Text(syncResult).font(.footnote).foregroundStyle(.secondary) }
-                    Toggle(isOn: $countsEveryday) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("日常活动计入预算")
-                            Text(adaptiveTDEE
-                                 ? "已按实测体重变化校准每日消耗，日常活动已包含在内，这个开关暂不起作用。"
-                                 : "「健康」活动能量里，本 App 和其他设备记录的训练不重复计算；步行等日常活动超出「日常活动量」所含部分的，计入首页预算。")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .onChange(of: countsEveryday) { WatchSync.shared.pushToday() }
-                    Button("授权 / 检查\"健康\"权限") { Task { await health.requestAuthorization() } }
-                } header: {
-                    Text("Apple 健康")
-                } footer: {
-                    Text("写入：体能训练、活动能量、饮食热量与三大营养素、体重。读取：步数、活动能量、心率、身高体重、体脂率、其他设备的体能训练。如需修改权限，请到「设置 → 健康 → 数据访问与设备」。")
-                }
-
-                Section {
-                    Picker("饮食分析标准", selection: $standardRaw) {
-                        ForEach(NutritionStandard.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                } footer: {
-                    Text("中国：GB 28050 营养标签、中国居民膳食指南；美国：FDA 营养标签 %DV 与营养声称、美国膳食指南（DGA）。影响成品成分分析和日历中的饮食建议。")
-                }
-
-                if profile.sex == .female {
-                    Section {
-                        Toggle("经期功能", isOn: $cycleEnabled)
-                            .onChange(of: cycleEnabled) { Task { await CycleReminders.reschedule(context) } }
-                    } footer: {
-                        Text("关闭后隐藏首页经期卡片和日历中的周期标签，停止经期提醒与「健康」经期同步；已记录的数据保留，重新开启即恢复。")
-                    }
-                }
-
-                Section {
-                    Toggle("蛋白质提醒", isOn: $proteinReminder)
-                        .onChange(of: proteinReminder) { _, on in
-                            Task {
-                                if on { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
-                                await ProteinPlan.reschedule(context)
-                            }
-                        }
-                } footer: {
-                    Text("每餐建议约 \(Int(ProteinPlan.perMeal(weightKg: profile.weightKg))) g 蛋白质（0.4 g/kg，饮食页各餐显示）。开启后，当天到晚上 7:30 还差 15 g 以上时提醒。")
-                }
-
-                Section {
-                    Picker("重量单位", selection: $weightUnitRaw) {
-                        ForEach(WeightUnit.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .onChange(of: weightUnitRaw) { WatchSync.shared.pushPlan(context: context) }
-                    Picker("液体单位", selection: $volumeUnitRaw) {
-                        ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                } footer: {
-                    Text("训练重量和体重都按所选单位显示和输入，手表同步。数据内部按公斤保存，切换不影响已有记录。饮料、牛奶、油等液体按所选液体单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
-                }
-
-                BarPathVideoSettingsSection()
-
-                Section {
-                    NavigationLink { RingPaletteView() } label: {
-                        LabeledContent("日历圆环配色", value: RingPalette.current.title)
-                    }
-                }
-
-                Section {
-                    NavigationLink("AI 设置") { AISettingsView() }
-                    NavigationLink("备份与导出") { BackupView() }
-                    NavigationLink("缓存管理") { CacheSettingsView() }
-                    NavigationLink("数据与图片来源") { ImageCreditsView() }
-                } footer: {
-                    Text("数据只保存在本机。")
+                    .accessibilityIdentifier("settings-link")
                 }
             }
             .navigationTitle("我的")
@@ -252,12 +113,6 @@ struct ProfileView: View {
     }
 }
 
-private struct RuleMarkLegend: View {
-    let target: Double
-    var body: some View {
-        Text("目标体重 " + target.weightText).font(.caption).foregroundStyle(.secondary)
-    }
-}
 
 struct ProfileEditView: View {
     @Bindable var profile: UserProfile

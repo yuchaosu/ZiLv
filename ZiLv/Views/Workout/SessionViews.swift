@@ -1105,7 +1105,7 @@ enum RestNotifier {
     static func schedule(at end: Date?) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard let end, end.timeIntervalSinceNow > 1 else { return }
+        guard let end, end.timeIntervalSinceNow > 1, NotifyPrefs.isOn(NotifyPrefs.restKey) else { return }
         let content = UNMutableNotificationContent()
         content.title = "休息结束"
         content.body = "开始下一组吧 💪"
