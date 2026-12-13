@@ -133,7 +133,9 @@ struct RollingTodayCard: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(label).font(.headline)
-                            Text("循环顺延一天，\(pe.displayName)").font(.caption).foregroundStyle(.secondary)
+                            Text("循环顺延一天，" + (pe.durationMinutes > 0 ? "\(pe.displayName) \(Int(pe.durationMinutes)) 分钟" : pe.displayName)
+                                 + (pe.addOnPick != nil ? "，开始时选这次做什么" : ""))
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -327,6 +329,9 @@ struct QuickWorkoutSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var type: QuickWorkoutType = .cardio
     @State private var customName = ""
+    /// 有氧不预设项目：这次做的什么（可不选，按综合有氧记）
+    @State private var activity: Exercise?
+    @State private var pickingActivity = false
     /// 不预填建议值：只带上次填的，没有就空着
     @State private var minutes: Int?
     @State private var intensity: QuickIntensity?
@@ -343,6 +348,21 @@ struct QuickWorkoutSheet: View {
                         if type == .custom {
                             TextField("名称，如：游泳", text: $customName)
                         }
+                    }
+                }
+                if type == .cardio {
+                    Section {
+                        Button { pickingActivity = true } label: {
+                            LabeledContent("项目") {
+                                Text(activity?.name ?? "不指定").foregroundStyle(activity == nil ? .secondary : .primary)
+                            }
+                        }
+                        .foregroundStyle(.primary)
+                        if activity != nil {
+                            Button("不指定项目", role: .destructive) { activity = nil }.font(.footnote)
+                        }
+                    } footer: {
+                        Text("每次可以不一样；选了项目按它估算消耗。")
                     }
                 }
                 Section {
@@ -380,13 +400,21 @@ struct QuickWorkoutSheet: View {
             }
             .onAppear { loadPrevious() }
             .onChange(of: type) { loadPrevious() }
+            .navigationDestination(isPresented: $pickingActivity) {
+                CardioPickerList(profile: profile) { e in
+                    activity = e
+                    pickingActivity = false
+                }
+            }
         }
     }
 
     private var name: String {
         switch type {
         case .custom: return customName.trimmingCharacters(in: .whitespaces).isEmpty ? "自定义训练" : customName
-        case .cardio: return mode == .travel ? "出行 · 有氧" : "有氧"
+        case .cardio:
+            let n = activity?.name ?? "有氧"
+            return mode == .travel ? "出行 · " + n : n
         default: return "出行 · " + type.title
         }
     }
@@ -402,12 +430,12 @@ struct QuickWorkoutSheet: View {
     private func save() {
         guard !TutorialCenter.isActive, let m = minutes, m > 0, let i = intensity else { return }
         UserDefaults.standard.set(["minutes": m, "intensity": i.rawValue], forKey: Self.key(type))
-        let met = type.met(i)
+        let met = type == .cardio ? activity.map { CardioPick.met($0, intensity: i) } ?? type.met(i) : type.met(i)
         let kcal = CalorieCalculator.exerciseCalories(met: met, minutes: Double(m), body: profile.body)
         let record = WorkoutRecord(date: Date.now.addingTimeInterval(-Double(m) * 60), exerciseName: name,
                                    category: type.category, durationMinutes: Double(m), met: met, calories: kcal,
                                    note: "强度：\(i.title)")
-        let hk = ExerciseLibrary.named(type == .cardio ? "椭圆机" : "力量训练（综合）")
+        let hk: Exercise? = type == .cardio ? (activity ?? CardioPick.placeholder(.cardio)) : ExerciseLibrary.named("力量训练（综合）")
         RecordStore.addWorkout(record, exercise: hk, context: context, health: health)
         plan.logEvent(mode == .travel ? .extra : .cardioOnly, note: name)
         try? context.save()
@@ -711,9 +739,13 @@ struct PlanAddOnItemsSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("\(rule.wrappedValue.kind.title) · \(rule.wrappedValue.summary)", systemImage: rule.wrappedValue.kind.symbol)
                         .font(.subheadline.weight(.medium))
-                    LabeledContent("动作") {
-                        TextField(AddOnRule(kind: rule.wrappedValue.kind).effectiveExerciseName, text: rule.exerciseName)
-                            .multilineTextAlignment(.trailing)
+                    if CardioPick.applies(rule.wrappedValue.kind) {
+                        LabeledContent("项目", value: "每次开始时选")
+                    } else {
+                        LabeledContent("动作") {
+                            TextField(AddOnRule(kind: rule.wrappedValue.kind).effectiveExerciseName, text: rule.exerciseName)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                     LabeledContent("时长") {
                         HStack {
@@ -731,7 +763,7 @@ struct PlanAddOnItemsSection: View {
         } header: {
             Text("附加项目")
         } footer: {
-            Text("不填就按动作库默认，时长每次自己填。多久做一次、放在哪天在「安排」里设。")
+            Text("有氧、HIIT 不预设项目，开始时从最近做过的里选，每次可以不一样；柔韧动作不填就是拉伸。时长不填就每次自己填。多久做一次、放在哪天在「安排」里设。")
         }
     }
 }

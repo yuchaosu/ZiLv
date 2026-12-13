@@ -96,8 +96,12 @@ enum RollingPlanner {
     /// 附加项目对应的计划动作（时长只用用户自己填的，没填就留空）
     static func addOnExercise(_ k: AddOnKind, settings: RollingSettings, low: Bool = false) -> PlanExercise? {
         let r = settings.rule(k)
-        guard let ex = ExerciseLibrary.named(r.effectiveExerciseName) ?? ExerciseLibrary.named(k == .cardio ? "快走" : "拉伸") else { return nil }
+        // 有氧 / HIIT：只放一个待选的「有氧」，开始时再选这次做什么（CardioPick）
+        let picks = CardioPick.applies(k)
+        guard let ex = picks ? CardioPick.placeholder(k) : (ExerciseLibrary.named(r.effectiveExerciseName) ?? ExerciseLibrary.named("拉伸"))
+        else { return nil }
         var pe = PlanExercise(from: ex)
+        if picks { pe.addOnPick = k }
         if pe.sets == 0 {
             pe.durationMinutes = Double(r.minutes ?? 0)
             pe.reps = low ? "低强度" : (k == .hiit ? "间歇" : "持续")
@@ -141,7 +145,6 @@ enum RollingPlanner {
         }
         s.cardio = cardio
         s.cardio.kind = .cardio
-        if s.cardio.exerciseName.isEmpty { s.cardio.exerciseName = options.hasGym ? "椭圆机" : "快走" }
         let plan = WorkoutPlan(goal: options.goal, title: "\(options.goal.title) · \(cycle.count) 天循环",
                                summary: weekly.summary, days: cycle)
         plan.rollingSettings = s

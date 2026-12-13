@@ -135,6 +135,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var plannedWeight: Double? = nil
     /// 计划重量的输入原值（数值 + 单位；旧版本没有 = nil，按公斤换算显示）
     var plannedWeightEntry: WeightAmount? = nil
+    /// 待选项目的有氧 / HIIT（"cardio" / "hiit"）：计划不预设具体项目，开始前在手表上选。旧版本 / 普通动作没有
+    var pickKind: String? = nil
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
@@ -226,6 +228,27 @@ struct WatchPlanDay: Codable, Hashable, Identifiable, Sendable {
     /// 计划日的 id（滚动计划用来对应循环里的哪一天；旧版本没有）
     var planDayID: String? = nil
 
+    /// 有没有待选项目的有氧 / HIIT
+    var needsCardioPick: Bool { exercises.contains { $0.pickKind != nil } }
+
+    /// 用这次选的项目替换待选的有氧（时长、计划原文保留）；运动类型随之按选中的项目
+    func choosing(_ activity: WatchPlanExercise) -> WatchPlanDay {
+        var d = self
+        d.exercises = exercises.map { e in
+            guard e.pickKind != nil else { return e }
+            var c = activity
+            c.id = e.id
+            c.sets = 0
+            c.reps = 0
+            c.seconds = e.seconds
+            c.restSeconds = 0
+            c.prescription = e.prescription
+            c.pickKind = nil
+            return c
+        }
+        return d
+    }
+
     /// 手表上 HKWorkoutSession 的运动类型：有力量动作（组数 > 0）就记为传统力量训练，否则取第一个动作的类型
     var activityTypeRaw: UInt {
         if exercises.contains(where: { $0.isStrength && $0.sets > 0 }) {
@@ -260,6 +283,9 @@ struct WatchPlanPayload: Codable, Sendable {
     var quick: [WatchPlanExercise]? = nil
     /// 逐边动作的换边时间（秒，0 = 不计时；旧版本没有 = 默认 10 秒）
     var sideSwitchSeconds: Int? = nil
+    /// 今天的有氧没预设项目时可选的项目：最近做过的（新的在前）和其余的有氧。旧版本没有
+    var cardioRecent: [WatchPlanExercise]? = nil
+    var cardioOthers: [WatchPlanExercise]? = nil
 
     var sortedDays: [WatchPlanDay] { days.sorted { $0.weekdayIndex < $1.weekdayIndex } }
 }

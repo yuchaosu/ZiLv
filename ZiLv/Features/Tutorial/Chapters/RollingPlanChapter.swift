@@ -55,7 +55,7 @@ extension TourChapter {
                      retreat: [.close(join): "join"]),
             TourStep("joinSkip", anchor: "join.skip", "点「跳过」退出", "进度不会改", .go(.close(join))),
             // 附加项目、出行、安排
-            TourStep("addOns", tab: 3, anchor: "plan.addOns", "附加项目：有氧等", "动作和时长填在这",
+            TourStep("addOns", tab: 3, anchor: "plan.addOns", "附加项目：有氧等", "时长填这，项目开始时再选",
                      onEnter: "plan.scroll.addOns"),
             TourStep("travel", tab: 3, anchor: "plan.travel", "出行点这里添加", "引导中先不添加", .blocked,
                      onEnter: "plan.scroll.travel"),

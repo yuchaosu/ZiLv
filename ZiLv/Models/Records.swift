@@ -422,6 +422,8 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var weightKg: Double? = nil
     /// 计划重量的输入原值（数值 + 单位）；weightKg 为它的精确公斤。旧数据没有 = nil，按公斤换算显示
     var weightEntry: WeightAmount? = nil
+    /// 滚动计划附加的有氧 / HIIT：不预设具体项目，开始前选（见 CardioPick）。普通动作和旧数据都是 nil
+    var addOnPick: AddOnKind? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
     /// 实际的变体：选过的；没选过看名字本身是不是变体全名

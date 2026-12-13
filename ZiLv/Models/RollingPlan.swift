@@ -87,7 +87,7 @@ struct AddOnRule: Codable, Hashable {
     /// 隔 n 天 / 每周 n 次
     var n: Int = 1
     var placement: AddOnPlacement = .afterStrength
-    /// 用哪个动作（空 = 按类型默认）
+    /// 用哪个动作（空 = 按类型默认）。只有柔韧用；有氧 / HIIT 不预设项目，旧数据里存的忽略（字段保留以便兼容）
     var exerciseName: String = ""
     /// 用户自己定的时长（分钟）；没填 = nil，不替用户估
     var minutes: Int? = nil
@@ -122,14 +122,10 @@ struct AddOnRule: Codable, Hashable {
         return f + " · " + placement.title
     }
 
-    /// 默认动作
+    /// 计划里显示的动作：有氧 / HIIT 不预设具体项目（每次开始时选），只写「有氧」「HIIT」；柔韧默认拉伸
     var effectiveExerciseName: String {
-        if !exerciseName.isEmpty { return exerciseName }
-        switch kind {
-        case .cardio: return "椭圆机"
-        case .hiit: return "动感单车"
-        case .mobility: return "拉伸"
-        }
+        if CardioPick.applies(kind) { return CardioPick.title(kind) }
+        return exerciseName.isEmpty ? "拉伸" : exerciseName
     }
 }
 

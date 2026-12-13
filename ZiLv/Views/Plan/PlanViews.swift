@@ -245,6 +245,12 @@ struct PlanDayDetailView: View {
     @State private var showPicker = false
     @State private var showGroupPicker = false
     @State private var groupDraft: ExerciseGroup?
+    /// 有氧 / HIIT 没预设项目：开始 / 记录前先选这次做什么
+    @State private var picking: PickAction?
+    @State private var picked: Exercise?
+    @State private var lastPick: PickAction?
+
+    enum PickAction: String, Identifiable { case start, complete; var id: String { rawValue } }
 
     /// 滚动计划今天附加的项目（如力量后的有氧）
     let extras: [PlanExercise]
@@ -312,12 +318,12 @@ struct PlanDayDetailView: View {
                     if isDone {
                         Label("这天的训练已完成", systemImage: "checkmark.seal.fill").foregroundStyle(Color.brand)
                     } else {
-                        Button { startSession() } label: {
+                        Button { begin(.start) } label: {
                             Label("开始训练（逐组记录）", systemImage: "play.fill")
                         }
                         .disabled(!Calendar.current.isDateInToday(date))
                         Button {
-                            complete()
+                            begin(.complete)
                         } label: {
                             Label(done.isEmpty ? "已练完，直接全部记录" : "记录已勾选的 \(done.count) 个动作",
                                   systemImage: "checkmark.seal")
@@ -325,7 +331,8 @@ struct PlanDayDetailView: View {
                         .disabled(date > .now)
                     }
                 } footer: {
-                    Text("「开始训练」会带出今天的动作和组数，逐组填写重量和次数；完成后生成运动记录、同步\"健康\"并计入热量预算。")
+                    Text("「开始训练」会带出今天的动作和组数，逐组填写重量和次数；完成后生成运动记录、同步\"健康\"并计入热量预算。"
+                         + (CardioPick.pendingKind(day.exercises) != nil ? "有氧没有预设项目，开始前选这次做什么。" : ""))
                 }
             }
         }
@@ -367,6 +374,40 @@ struct PlanDayDetailView: View {
         .sheet(item: $groupDraft) { g in ExerciseGroupEditorView(profile: profile, newDraft: g) }
         .sheet(isPresented: $editing) { PlanDayEditView(plan: plan, profile: profile, draft: day) }
         .fullScreenCover(item: $session) { s in SessionView(session: s, profile: profile) }
+        .sheet(item: $picking, onDismiss: {
+            // 选好之后（弹出页收起后）再开始，避免和训练页的全屏弹出冲突
+            guard let action = lastPick, let e = picked else { return }
+            picked = nil
+            switch action {
+            case .start: startSession(with: e)
+            case .complete: complete(with: e)
+            }
+        }) { a in
+            CardioPickerSheet(kind: CardioPick.pendingKind(day.exercises) ?? .cardio, profile: profile) { e in
+                lastPick = a
+                picked = e
+            }
+        }
+    }
+
+    /// 有待选的有氧项目时先选，否则直接开始 / 记录
+    private func begin(_ action: PickAction) {
+        picked = nil
+        // 只记录勾选的动作时，没勾有氧就不用选
+        let involved = action == .complete && !done.isEmpty ? day.exercises.filter { done.contains($0.id) } : day.exercises
+        if CardioPick.pendingKind(involved) != nil {
+            picking = action
+            return
+        }
+        switch action {
+        case .start: startSession(with: nil)
+        case .complete: complete(with: nil)
+        }
+    }
+
+    /// 今天的动作：待选的有氧换成这次选的项目
+    private func exercises(with chosen: Exercise?) -> [PlanExercise] {
+        chosen.map { CardioPick.resolve(day.exercises, with: $0) } ?? day.exercises
     }
 
     /// 计划里的这一天（不含滚动计划附加的项目）
@@ -418,9 +459,14 @@ struct PlanDayDetailView: View {
         return id
     }
 
-    private func startSession() {
+    private func startSession(with chosen: Exercise?) {
+        let planned = exercises(with: chosen)
         // 计划里单独设置了单侧模式时按计划（在 PlanSessionBuilder 里处理）
-        var list = PlanSessionBuilder.exercises(from: day.exercises, sessions: sessions)
+        var list = PlanSessionBuilder.exercises(from: planned, sessions: sessions)
+        // 自建的有氧项目不在内置动作库里：直接按选中的动作加上
+        if let c = chosen, c.isCustom, let pe = planned.first(where: { $0.name == c.name }) {
+            list.append(SessionExercise(exercise: c, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)]))
+        }
         if deload {
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
                 let ex = ExerciseLibrary.named(list[i].name)
@@ -436,8 +482,9 @@ struct PlanDayDetailView: View {
         session = s
     }
 
-    private func complete() {
-        let chosen = done.isEmpty ? day.exercises : day.exercises.filter { done.contains($0.id) }
+    private func complete(with picked: Exercise?) {
+        let all = exercises(with: picked)
+        let chosen = done.isEmpty ? all : all.filter { done.contains($0.id) }
         let minutes = chosen.reduce(0) { $0 + $1.durationMinutes }
         let kcal = chosen.reduce(0) {
             $0 + CalorieCalculator.exerciseCalories(met: $1.met, minutes: $1.durationMinutes, body: profile.body)
