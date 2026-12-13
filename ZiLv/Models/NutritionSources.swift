@@ -139,6 +139,10 @@ enum SourceCompare {
         for f in NutrientField.allCases where e[keyPath: f.keyPath] == nil {
             if let v = s.per100(f) { e[keyPath: f.keyPath] = v * e.basisFactor }
         }
+        // 维生素、矿物质同样只补空的
+        for (m, v) in s.edit.moreMicros where e.moreMicros[m] == nil {
+            e.moreMicros[m] = v / s.edit.basisFactor * e.basisFactor
+        }
     }
 
     /// 加入一个来源：第一次对比时，表单里已有的数值（手填 / 原来保存的）先存成一个来源，之后不会被覆盖丢失；

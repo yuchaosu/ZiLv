@@ -9,13 +9,34 @@ import Foundation
 enum NutrientKeywordExtractor {
     enum Key: String, CaseIterable {
         case energy, protein, fat, saturatedFat, transFat, cholesterol, carbs, sugar, addedSugar, fiber, sodium
+        /// 维生素、矿物质（App 里有对应项的；B1、B2、烟酸、磷等没有对应项，按 .other 只截断）
+        case potassium, calcium, iron, magnesium, zinc, vitaminA, vitaminC, vitaminD, vitaminE, vitaminB12, folate
         /// 不用的营养素（钙、维生素……）：只用来截断上一个关键词的取值范围
         case other
         /// 表头（营养素参考值、NRV、%DV）：不对应任何数值
         case header
+
+        /// 对应的微量营养素（维生素、矿物质）
+        var micro: Micro? {
+            switch self {
+            case .potassium: return .potassium
+            case .calcium: return .calcium
+            case .iron: return .iron
+            case .magnesium: return .magnesium
+            case .zinc: return .zinc
+            case .vitaminA: return .vitaminA
+            case .vitaminC: return .vitaminC
+            case .vitaminD: return .vitaminD
+            case .vitaminE: return .vitaminE
+            case .vitaminB12: return .vitaminB12
+            case .folate: return .folate
+            default: return nil
+            }
+        }
     }
 
-    enum Unit { case kJ, kcal, g, mg, ug, none }
+    /// percent：NRV% / %DV（只有微量营养素取用）
+    enum Unit { case kJ, kcal, g, mg, ug, iu, percent, none }
 
     struct Value: Equatable {
         var number: Double
@@ -27,6 +48,10 @@ enum NutrientKeywordExtractor {
         /// 能量另外记下千焦和千卡原值
         var kJ: Double?
         var kcal: Double?
+        /// 微量营养素（已换算成 Micro.unit：mg 或 μg，按标签基准）
+        var micros: [Micro: Double] = [:]
+        /// 只印了 NRV% / %DV、没有含量的微量营养素：百分数原值，由调用方按参考值换算
+        var microPercents: [Micro: Double] = [:]
     }
 
     /// 关键词，按"长的在前"排列，保证"饱和脂肪"不会被当成"脂肪"、"添加糖"不会被当成"糖"
@@ -45,9 +70,23 @@ enum NutrientKeywordExtractor {
         ("膳食[纤纖][维維]", .fiber), ("dietary\\s*fib(?:er|re)", .fiber), ("\\bfib(?:er|re)\\b", .fiber),
         ("糖醇", .other), ("乳糖", .sugar), ("total\\s*sugars?", .sugar), ("sugars?", .sugar), ("糖", .sugar),
         ("[钠鈉]", .sodium), ("sodium", .sodium),
-        ("[钙鈣]", .other), ("[铁鐵]", .other), ("[锌鋅]", .other), ("[钾鉀]", .other), ("磷", .other), ("[镁鎂]", .other), ("硒", .other),
-        ("[维維]生素\\s*[a-z0-9]*", .other), ("[每日参參考值]{4,}", .header), ("vitamin\\s*[a-z0-9]*", .other),
-        ("calcium", .other), ("iron", .other), ("potassium", .other),
+        ("[钙鈣]", .calcium), ("[铁鐵]", .iron), ("[锌鋅]", .zinc), ("[钾鉀]", .potassium), ("[镁鎂]", .magnesium),
+        ("磷", .other), ("硒", .other), ("碘", .other), ("[铜銅]", .other), ("[锰錳]", .other), ("[铬鉻]", .other), ("[钼鉬]", .other), ("氟", .other),
+        // 维生素：具体的在前，其余（B1、B2、B6、K…）按 .other 截断
+        ("[维維]生素\\s*a(?![a-z0-9])", .vitaminA), ("[维維]生素\\s*c(?![a-z0-9])", .vitaminC),
+        ("[维維]生素\\s*d\\s*3?(?![a-z0-9])", .vitaminD), ("[维維]生素\\s*e(?![a-z0-9])", .vitaminE),
+        ("[维維]生素\\s*b\\s*12(?![0-9])", .vitaminB12), ("[叶葉]酸", .folate),
+        ("硫胺素", .other), ("核[黄黃]素", .other), ("[烟煙]酸", .other), ("尼克酸", .other), ("泛酸", .other), ("生物素", .other), ("胆碱|膽鹼", .other),
+        ("[维維]生素\\s*[a-z0-9]*", .other), ("[每日参參考值]{4,}", .header),
+        ("vitamin\\s*a(?![a-z0-9])", .vitaminA), ("vitamin\\s*c(?![a-z0-9])", .vitaminC),
+        ("vitamin\\s*d\\s*3?(?![a-z0-9])", .vitaminD), ("vitamin\\s*e(?![a-z0-9])", .vitaminE),
+        ("vitamin\\s*b\\s*-?\\s*12(?![0-9])", .vitaminB12),
+        ("folic\\s*acid", .other), ("folate", .folate),
+        ("vitamin\\s*[a-z0-9]*", .other),
+        ("calcium", .calcium), ("\\biron\\b", .iron), ("potassium", .potassium), ("magnesium", .magnesium), ("\\bzinc\\b", .zinc),
+        ("thiamine?", .other), ("riboflavin", .other), ("niacin", .other), ("biotin", .other), ("pantothenic\\s*acid", .other),
+        ("phosphorus", .other), ("iodine", .other), ("selenium", .other), ("copper", .other), ("manganese", .other),
+        ("chromium", .other), ("molybdenum", .other), ("chloride", .other), ("choline", .other),
         ("净含量", .other), ("规格", .other), ("配料表?", .other), ("原料", .other), ("保质期", .other), ("贮存", .other),
         ("net\\s*(?:wt|weight|contents?)", .other), ("ingredients?", .other),
         ("营养素参考值", .header), ("nrv", .header), ("daily\\s*value", .header),
@@ -57,7 +96,10 @@ enum NutrientKeywordExtractor {
         pattern: keywords.map { "(\($0.0))" }.joined(separator: "|"), options: [.caseInsensitive])
 
     private static let valueRegex = try! NSRegularExpression(
-        pattern: #"([0-9]+(?:\.[0-9]+)?)\s*(千焦|kj|千卡|kcal|大卡|毫克|mg|微克|μg|µg|mcg|公克|克|g|毫升|ml)?(?![a-z0-9.])(\s*%)?"#,
+        pattern: #"([0-9]+(?:\.[0-9]+)?)\s*(千焦|kj|千卡|kcal|大卡|毫克|mg|微克|μg|µg|mcg|ug|iu|国际单位|公克|克|g|毫升|ml)?"#
+            // 维生素的当量写法：μgRE / mcg RAE / μg DFE / mg α-TE / mg NE / 微克视黄醇当量…
+            + #"(?:(?<=[a-zμµ克])\s*(?:rae|re|dfe|[αa]\s*-?\s*te|ne|视黄醇活性当量|视黄醇当量|叶酸当量|[αa]?\s*-?\s*生育酚当量|烟酸当量))?"#
+            + #"(?![a-z0-9.])(\s*%)?"#,
         options: [.caseInsensitive])
 
     /// 去掉标注基准（每100克、每份(25g)、Serving size …），以免被当成营养素数值
@@ -109,12 +151,16 @@ enum NutrientKeywordExtractor {
         guard !hits.isEmpty else { return result }
 
         // 2. 每个关键词到下一个关键词之间的数值
-        func values(from a: Int, to b: Int) -> [Value] {
+        /// percents：微量营养素也取 NRV% / %DV（只印了百分比时按参考值换算）
+        func values(from a: Int, to b: Int, percents: Bool = false) -> [Value] {
             guard b > a else { return [] }
             return valueRegex.matches(in: text, range: NSRange(location: a, length: b - a)).compactMap { m in
                 let hasUnit = m.range(at: 2).location != NSNotFound
                 // 百分比（NRV% / %DV）；带单位的"8g %"是数值，后面的 % 属于下一列
-                if !hasUnit, m.range(at: 3).location != NSNotFound { return nil }
+                if !hasUnit, m.range(at: 3).location != NSNotFound {
+                    guard percents, let n = Double(ns.substring(with: m.range(at: 1))), n.isFinite else { return nil }
+                    return Value(number: n, unit: .percent)
+                }
                 guard let n = Double(ns.substring(with: m.range(at: 1))), n.isFinite else { return nil }
                 let u = hasUnit ? ns.substring(with: m.range(at: 2)).lowercased() : ""
                 // 没有单位的数（美国标签 Calories 230）只认紧跟在关键词后面的，避免把说明文字里的序号当成数值
@@ -129,7 +175,9 @@ enum NutrientKeywordExtractor {
         if sequential {
             var vals = values(from: hits[0].end, to: ns.length)
             for h in hits where h.key != .header {
-                guard let j = vals.firstIndex(where: { h.key == .other ? $0.unit != .none : accepts(h.key, $0) }) else { continue }
+                // 维生素、矿物质和 .other 一样占用下一个带单位的数（单位不对就只占位不取值）
+                let consumesAny = h.key == .other || h.key.micro != nil
+                guard let j = vals.firstIndex(where: { consumesAny ? $0.unit != .none : accepts(h.key, $0) }) else { continue }
                 // 只跳过不匹配的无单位数，带单位的数不跳过（跳过会让后面整体错位）
                 if vals[..<j].contains(where: { $0.unit != .none }) && h.key != .energy { continue }
                 assign(h.key, vals[j], into: &result)
@@ -142,14 +190,15 @@ enum NutrientKeywordExtractor {
         var pending: [Key] = []
         for (i, h) in hits.enumerated() {
             let next = i + 1 < hits.count ? hits[i + 1].start : ns.length
-            var vals = values(from: h.end, to: next)
+            var vals = values(from: h.end, to: next, percents: h.key.micro != nil)
             if vals.isEmpty {
                 if h.key != .other { pending.append(h.key) }
                 continue
             }
             if pending.count >= 2, vals.count > 1 {
                 for k in pending {
-                    guard let j = vals.firstIndex(where: { accepts(k, $0) }) else { continue }
+                    // 按列配对时百分比在另一列，微量营养素只配含量
+                    guard let j = vals.firstIndex(where: { accepts(k, $0) && $0.unit != .percent }) else { continue }
                     assign(k, vals[j], into: &result)
                     vals.removeSubrange(...j)
                 }
@@ -158,6 +207,11 @@ enum NutrientKeywordExtractor {
             if h.key == .energy {
                 // 能量可能同时有千焦和千卡：1500kJ (359kcal)
                 for v in vals where accepts(.energy, v) { assign(.energy, v, into: &result) }
+            } else if h.key.micro != nil {
+                // 先取含量；没有能换算的含量（只印了 NRV%，或维生素 A/E 按 IU）再取百分比
+                if let v = vals.first(where: { $0.unit != .percent && accepts(h.key, $0) }) ?? vals.first(where: { $0.unit == .percent }) {
+                    assign(h.key, v, into: &result)
+                }
             } else if let v = vals.first(where: { accepts(h.key, $0) }) {
                 assign(h.key, v, into: &result)
             }
@@ -171,7 +225,8 @@ enum NutrientKeywordExtractor {
         case "千卡", "kcal", "大卡": return .kcal
         case "克", "公克", "g", "毫升", "ml": return .g
         case "毫克", "mg": return .mg
-        case "微克", "μg", "µg", "mcg": return .ug
+        case "微克", "μg", "µg", "mcg", "ug": return .ug
+        case "iu", "国际单位": return .iu
         default: return .none
         }
     }
@@ -182,13 +237,38 @@ enum NutrientKeywordExtractor {
         // 美国标签 "Calories 230" 没有单位
         case .energy: return v.unit == .kJ || v.unit == .kcal || v.unit == .none
         case .sodium, .cholesterol: return v.unit == .mg || v.unit == .g
+        case _ where k.micro != nil:
+            if v.unit == .percent { return true }
+            return microAmount(k.micro!, v) != nil
         default: return v.unit == .g || v.unit == .mg
+        }
+    }
+
+    /// 含量换算成 App 的单位（Micro.unit：mg 或 μg）。维生素 D 1 μg = 40 IU；维生素 A、E 的 IU 与当量的换算因来源而异，不换算
+    static func microAmount(_ m: Micro, _ v: Value) -> Double? {
+        let ug = m.unit == "μg"
+        switch v.unit {
+        case .g: return v.number * (ug ? 1_000_000 : 1000)
+        case .mg: return ug ? v.number * 1000 : v.number
+        case .ug: return ug ? v.number : v.number / 1000
+        case .iu: return m == .vitaminD ? v.number / 40 : nil
+        default: return nil
         }
     }
 
     private static func assign(_ k: Key, _ v: Value, into r: inout Result) {
         switch k {
         case .other, .header: return
+        case _ where k.micro != nil:
+            let m = k.micro!
+            guard r.micros[m] == nil else { return }
+            if v.unit == .percent {
+                if r.microPercents[m] == nil { r.microPercents[m] = v.number }
+            } else if let n = microAmount(m, v) {
+                r.micros[m] = n
+                r.microPercents[m] = nil
+            }
+            return
         case .energy:
             switch v.unit {
             case .kJ: if r.kJ == nil { r.kJ = v.number }

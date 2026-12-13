@@ -120,6 +120,12 @@ extension LabelEdit {
 
 // MARK: - 新建 / 编辑自建食物（食材、成品两种表单）
 
+/// 自建食物表单弹出的页面
+enum FoodFormSheet: String, Identifiable {
+    case barcode, label
+    var id: String { rawValue }
+}
+
 struct CustomFoodFormView: View {
     var initialName: String = ""
     var existing: CustomFood?
@@ -135,13 +141,15 @@ struct CustomFoodFormView: View {
     @State private var currentKind = FoodKind.ingredient
     @State private var loaded = false
     @State private var showMore = false
-    @State private var showScanner = false
+    /// 这个表单弹出的页面（扫条码 / 拍成分表）统一由一个 sheet(item:) 管理，避免多个 sheet 修饰符互相抢
+    @State private var sheet: FoodFormSheet?
+    /// 扫条码的结果提示（显示在条码栏下面）
+    @State private var scanNote: String?
     @State private var confirmDelete = false
     @State private var askUsable = false
     @State private var confirmDiscard = false
     /// 其他来源（条码数据库 / 营养成分表 / 我已保存的食物）：用于对比，不覆盖已填的
     @State private var sources: [NutritionSource] = []
-    @State private var showLabelScan = false
     @State private var lookingUp = false
     @State private var sourceNote: String?
     @Query private var allFoods: [CustomFood]
@@ -231,16 +239,13 @@ struct CustomFoodFormView: View {
                     dismiss()
                 }
             } message: { Text("已记录的饮食和菜谱不受影响。") }
-            .sheet(isPresented: $showLabelScan) {
-                // 拍营养成分表：识别结果带回这里对比，不单独保存
-                NutritionLabelScanView(onSave: { _ in }, onCompare: { e in addSource(NutritionSource(name: "成分表", edit: e)) })
-            }
-            .sheet(isPresented: $showScanner) {
-                NavigationStack {
-                    BarcodeScanner { code in edit.barcode = code; showScanner = false; Task { await lookupBarcode() } }
-                        .ignoresSafeArea()
-                        .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showScanner = false } } }
+            .sheet(item: $sheet) { s in
+                switch s {
+                case .label:
+                    // 拍营养成分表：识别结果带回这里对比，不单独保存
+                    NutritionLabelScanView(onSave: { _ in }, onCompare: { e in addSource(NutritionSource(name: "成分表", edit: e)) })
+                case .barcode:
+                    BarcodeScanSheet { code in scanned(code) }
                 }
             }
             .usableAsIngredientAlert(isPresented: $askUsable) { usable in
@@ -301,11 +306,9 @@ struct CustomFoodFormView: View {
             TextField("品牌（可选）", text: $edit.brand)
             HStack {
                 TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
-                if DataScannerViewController.isSupported {
-                    Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
-                        .buttonStyle(.borderless).accessibilityLabel("扫条码")
-                }
+                if BarcodeScanSheet.isSupported { scanButton }
             }
+            if let scanNote { Text(scanNote).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("barcode-scan-note") }
         }
         formSection
         Section {
@@ -365,11 +368,9 @@ struct CustomFoodFormView: View {
                 // 成品的条码在上面的名称区；食材在这里
                 HStack {
                     TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
-                    if DataScannerViewController.isSupported {
-                        Button { showScanner = true } label: { Image(systemName: "barcode.viewfinder") }
-                            .buttonStyle(.borderless).accessibilityLabel("扫条码")
-                    }
+                    if BarcodeScanSheet.isSupported { scanButton }
                 }
+                if let scanNote { Text(scanNote).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("barcode-scan-note") }
             }
             Button {
                 Task { await lookupBarcode() }
@@ -380,7 +381,7 @@ struct CustomFoodFormView: View {
                 }
             }
             .disabled(edit.barcode.filter(\.isNumber).count < 8 || lookingUp)
-            Button { showLabelScan = true } label: { Label("拍营养成分表并对比", systemImage: "doc.text.viewfinder") }
+            Button { dismissKeyboard(); sheet = .label } label: { Label("拍营养成分表并对比", systemImage: "doc.text.viewfinder") }
                 .tourAnchor("foodForm.scanLabel")
             if let sourceNote { Text(sourceNote).font(.footnote).foregroundStyle(.secondary) }
         } header: {
@@ -388,6 +389,28 @@ struct CustomFoodFormView: View {
         } footer: {
             Text("条码会随食物保存，下次扫码先找到你的这条。查到 / 识别到的数值只补空着的项；和已填的不同时在下面列出，由你选择。条码查询使用 Open Food Facts，需要联网。")
         }
+    }
+
+    /// 条码栏旁的扫码按钮：先收起键盘（条码栏正在输入时也能弹出），再弹出扫描页。
+    /// 不论条码栏里有没有数字都弹出
+    private var scanButton: some View {
+        Button {
+            dismissKeyboard()
+            sheet = .barcode
+        } label: {
+            Image(systemName: "barcode.viewfinder").frame(minWidth: 44, minHeight: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("扫条码")
+        .accessibilityIdentifier("form-scan-barcode")
+    }
+
+    /// 扫到条码：和已填的一样时提示（否则看起来像没反应）；不一样时换上并查询对比
+    private func scanned(_ code: String) {
+        let result = BarcodeScanResult.apply(code, to: &edit.barcode)
+        scanNote = result == .same ? result.note + "要对比营养数据可点「按条码查询并对比」。" : result.note
+        if result != .same { Task { await lookupBarcode() } }
     }
 
     private func addSource(_ s: NutritionSource) {
@@ -587,6 +610,8 @@ struct CustomFoodFormView: View {
             if edit.name.isEmpty { edit.name = initialName }
             currentKind = .product
             sources = [NutritionSource(name: prefillSourceName ?? "成分表", edit: edit)]
+            // 成分表识别到维生素、矿物质时展开，方便核对
+            showMore = !edit.moreMicros.isEmpty
         } else {
             edit.name = initialName
             currentKind = kind

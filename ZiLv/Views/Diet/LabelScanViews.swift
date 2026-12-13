@@ -27,6 +27,7 @@ struct NutritionLabelScanView: View {
     @State private var lookingUp = false
     @State private var sourceNote: String?
     @State private var showBarcodeScanner = false
+    @State private var scanNote: String?
     /// 截图用：直接显示一份识别结果
     var debugReading: LabelReading? = nil
 
@@ -119,16 +120,20 @@ struct NutritionLabelScanView: View {
                         Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 mL" : "每 100 g")。千焦和千卡改一个，另一个跟着换算。"
                                              : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                     }
+                    microSection(r)
                     if onCompare == nil {
                         // 加条码：随成品保存（下次扫码先找到它），也可查条码数据库对比成分
                         Section {
                             HStack {
                                 TextField("条码（可选）", text: $edit.barcode).keyboardType(.numberPad)
-                                if DataScannerViewController.isSupported {
-                                    Button { showBarcodeScanner = true } label: { Image(systemName: "barcode.viewfinder") }
-                                        .buttonStyle(.borderless).accessibilityLabel("扫条码")
+                                if BarcodeScanSheet.isSupported {
+                                    Button { dismissKeyboard(); showBarcodeScanner = true } label: {
+                                        Image(systemName: "barcode.viewfinder").frame(minWidth: 44, minHeight: 36).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless).accessibilityLabel("扫条码")
                                 }
                             }
+                            if let scanNote { Text(scanNote).font(.footnote).foregroundStyle(.secondary) }
                             Button {
                                 Task { await lookupBarcode() }
                             } label: {
@@ -181,11 +186,10 @@ struct NutritionLabelScanView: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("label.cancel") } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
             .sheet(isPresented: $showBarcodeScanner) {
-                NavigationStack {
-                    BarcodeScanner { code in edit.barcode = code; showBarcodeScanner = false; Task { await lookupBarcode() } }
-                        .ignoresSafeArea()
-                        .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { showBarcodeScanner = false } } }
+                BarcodeScanSheet { code in
+                    let result = BarcodeScanResult.apply(code, to: &edit.barcode)
+                    scanNote = result.note
+                    if result != .same { Task { await lookupBarcode() } }
                 }
             }
             .onChange(of: pickerItem) { _, item in
@@ -207,6 +211,30 @@ struct NutritionLabelScanView: View {
             }
         }
         .tourScreen("labelScan")
+    }
+
+    /// 维生素、矿物质：识别到的列在前面（可改），其余收在「补充其他项」里
+    @ViewBuilder private func microSection(_ r: LabelReading) -> some View {
+        let found = Micro.additional.filter { r.micros[$0] != nil }
+        Section {
+            ForEach(found) { m in
+                EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2,
+                             note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按 %DV 推算" : "按 NRV% 推算") : nil)
+            }
+            DisclosureGroup(found.isEmpty ? "补充维生素、矿物质（包装上有就填）" : "补充其他项") {
+                ForEach(Micro.additional.filter { !found.contains($0) }) { m in
+                    EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2, placeholder: "未填")
+                }
+            }
+        } header: {
+            Text(found.isEmpty ? "维生素、矿物质" : "维生素、矿物质（识别到 \(found.count) 项）")
+        } footer: {
+            Text("按\(edit.basisTitle)。只印了 NRV% / %DV 的项按参考值推算（中国 GB 28050、美国 FDA），请对照包装核对。")
+        }
+    }
+
+    private func microBinding(_ m: Micro) -> Binding<Double?> {
+        Binding(get: { edit.moreMicros[m] }, set: { edit.moreMicros[m] = $0.map { max($0, 0) } })
     }
 
     private var servingVolume: Binding<Double> {
@@ -326,6 +354,7 @@ struct LabelEdit: Equatable {
         carbs = r.found.contains("carbs") ? r.printed(r.per100.carbs) : nil
         saturatedFat = p(r.saturatedFat); transFat = p(r.transFat); cholesterolMg = p(r.cholesterolMg)
         sugar = p(r.sugar); addedSugar = p(r.addedSugar); fiber = p(r.fiber); sodiumMg = p(r.sodiumMg)
+        moreMicros = r.micros.filter { !Micro.dedicatedOnCustomFood.contains($0.key) }.mapValues { r.printed($0) }
     }
 
     var basisTitle: String {
@@ -691,30 +720,119 @@ struct BarcodeLookupView: View {
 /// VisionKit 实时条码扫描（需要真机，模拟器不支持）
 struct BarcodeScanner: UIViewControllerRepresentable {
     var onScan: (String) -> Void
+    /// 只回报第一次扫到的（弹出页里用：扫到就关；同一个条码在取景框里会反复回报）
+    var once = false
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let vc = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8, .upce, .code128])],
                                            qualityLevel: .balanced, isHighlightingEnabled: true)
         vc.delegate = context.coordinator
-        try? vc.startScanning()
         return vc
     }
 
-    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
+    /// 在界面出现后再开始扫描（创建时视图还没进窗口，startScanning 可能失败，取景框一直黑着）
+    func updateUIViewController(_ vc: DataScannerViewController, context: Context) {
+        context.coordinator.onScan = onScan
+        guard !vc.isScanning else { return }
+        DispatchQueue.main.async { if !vc.isScanning { try? vc.startScanning() } }
+    }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onScan: onScan) }
+    static func dismantleUIViewController(_ vc: DataScannerViewController, coordinator: Coordinator) {
+        vc.stopScanning()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onScan: onScan, once: once) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let onScan: (String) -> Void
-        init(onScan: @escaping (String) -> Void) { self.onScan = onScan }
+        var onScan: (String) -> Void
+        let once: Bool
+        private var fired = false
+        init(onScan: @escaping (String) -> Void, once: Bool) { self.onScan = onScan; self.once = once }
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !(once && fired) else { return }
             for item in items {
                 if case .barcode(let b) = item, let v = b.payloadStringValue {
+                    fired = true
                     onScan(v)
                     return
                 }
             }
+        }
+    }
+}
+
+/// 表单里「扫条码」按钮弹出的扫描页：扫到一个条码就回报并关闭。
+/// 相机不可用（没给相机权限、被限制）时说明原因，不显示一片黑
+struct BarcodeScanSheet: View {
+    var onScan: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    /// 设备支持实时扫码（模拟器不支持；DEBUG 下 -debugFakeScanner 时用假的扫描页，便于测试）
+    static var isSupported: Bool {
+        #if DEBUG
+        if fakeCode != nil { return true }
+        #endif
+        return DataScannerViewController.isSupported
+    }
+
+    #if DEBUG
+    /// -debugFakeScanner <条码>：假扫描页，点一下当作扫到这个条码
+    static var fakeCode: String? { UserDefaults.standard.string(forKey: "debugFakeScanner") }
+    #endif
+
+    var body: some View {
+        NavigationStack {
+            scanner
+                .navigationTitle("扫条码").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        }
+    }
+
+    @ViewBuilder private var scanner: some View {
+        #if DEBUG
+        if let code = Self.fakeCode {
+            Button("模拟扫到 \(code)") { finish(code) }.buttonStyle(.borderedProminent)
+        } else {
+            realScanner
+        }
+        #else
+        realScanner
+        #endif
+    }
+
+    @ViewBuilder private var realScanner: some View {
+        if DataScannerViewController.isAvailable {
+            BarcodeScanner(onScan: finish, once: true).ignoresSafeArea()
+        } else {
+            ContentUnavailableView("相机不可用", systemImage: "camera.badge.ellipsis",
+                                   description: Text("请在「设置」>「紫律」里允许使用相机后再扫；也可以直接输入条码数字。"))
+        }
+    }
+
+    private func finish(_ code: String) {
+        onScan(code)
+        dismiss()
+    }
+}
+
+/// 扫到条码后填进表单：和已填的一样时给出提示（不然看起来像没反应），不同则换成新的。返回是否需要查询
+enum BarcodeScanResult: Equatable {
+    case same, filled, replaced(old: String)
+
+    static func apply(_ scanned: String, to barcode: inout String) -> BarcodeScanResult {
+        let code = scanned.filter { !$0.isWhitespace }
+        let old = barcode.filter { !$0.isWhitespace }
+        if old == code { return .same }
+        barcode = code
+        return old.isEmpty ? .filled : .replaced(old: old)
+    }
+
+    var note: String {
+        switch self {
+        case .same: return "扫到的条码和已填的相同，没有改动。"
+        case .filled: return "已填入扫到的条码。"
+        case .replaced(let old): return "已换成扫到的条码（原来是 \(old)）。"
         }
     }
 }

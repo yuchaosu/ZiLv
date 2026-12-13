@@ -27,6 +27,10 @@ struct LabelReading: Equatable {
     var energyKJ: Double?
     /// 能量没读到，是按三大营养素推算的
     var energyEstimated = false
+    /// 维生素、矿物质（钾、钙、铁、维生素 A…，单位见 Micro.unit），每 100 g；只含识别到的项
+    var micros: [Micro: Double] = [:]
+    /// 其中按 NRV% / %DV 推算出来的项（标签只印了百分比）
+    var microsFromPercent: Set<Micro> = []
 
     /// 标签按体积标注（每 100 mL / 每份 xx mL）：建成液体食物。per100 / servingGrams 按密度 1 g/mL 换算
     var isLiquid: Bool {
@@ -58,8 +62,23 @@ struct LabelReading: Equatable {
         cholesterolMg = cholesterolMg.map { $0 * k }
         fiber = fiber.map { $0 * k }
         addedSugar = addedSugar.map { $0 * k }
+        micros = micros.mapValues { $0 * k }
         servingGrams = grams
     }
+}
+
+/// 标签上的百分比（中国 NRV% / 美国 %DV）对应的参考值，单位同 Micro.unit
+enum MicroLabelReference {
+    /// GB 28050-2011 附录 A 营养素参考值（NRV）
+    static let chinaNRV: [Micro: Double] = [
+        .calcium: 800, .iron: 15, .zinc: 15, .potassium: 2000, .magnesium: 300,
+        .vitaminA: 800, .vitaminD: 5, .vitaminE: 14, .vitaminC: 100, .vitaminB12: 2.4, .folate: 400,
+    ]
+    /// FDA 2016 新规（21 CFR 101.9）成人及 4 岁以上儿童每日参考值（DV）
+    static let fdaDV: [Micro: Double] = [
+        .calcium: 1300, .iron: 18, .zinc: 11, .potassium: 4700, .magnesium: 420,
+        .vitaminA: 900, .vitaminD: 20, .vitaminE: 15, .vitaminC: 90, .vitaminB12: 2.4, .folate: 400,
+    ]
 }
 
 /// 营养标签规则解析（不依赖 LLM）：自动区分中国 GB 28050 营养成分表与美国 FDA Nutrition Facts
@@ -198,6 +217,22 @@ enum NutritionLabelParser {
         r.cholesterolMg = v[.cholesterol]
         r.fiber = v[.fiber]
         r.sodiumMg = v[.sodium]
+        r.micros = x.micros
+        // 只印了百分比的：按标签所属标准的参考值换算（中国 NRV / 美国 FDA DV）
+        let ref = r.format.contains("美国") ? MicroLabelReference.fdaDV : MicroLabelReference.chinaNRV
+        for (m, pct) in x.microPercents where r.micros[m] == nil {
+            guard let base = ref[m] else { continue }
+            r.micros[m] = pct / 100 * base
+            r.microsFromPercent.insert(m)
+        }
+    }
+
+    /// 微量营养素按百分比推算的提示
+    static func noteMicrosFromPercent(_ r: inout LabelReading) {
+        guard !r.microsFromPercent.isEmpty else { return }
+        let names = Micro.allCases.filter(r.microsFromPercent.contains).map(\.title).joined(separator: "、")
+        let std = r.format.contains("美国") ? "%DV（FDA 每日参考值）" : "NRV%（GB 28050 营养素参考值）"
+        r.warnings.append("\(names)只识别到\(std)，已按参考值推算含量，请对照包装核对。")
     }
 
     /// 不合理的数值（每 100 g 里超过 100 g、钠超过 40 g、糖超过碳水…）多半是把配料、净含量之类的数当成了营养素：去掉并提示
@@ -209,6 +244,10 @@ enum NutritionLabelParser {
         }
         if let v = r.sodiumMg, v > 40_000 { r.sodiumMg = nil; bad.append("钠") }
         if let v = r.cholesterolMg, v > 3_000 { r.cholesterolMg = nil; bad.append("胆固醇") }
+        // 维生素、矿物质：每 100 g 超过参考值 50 倍（强化粉剂也到不了），多半是把别的数读进来了
+        for m in Micro.allCases where (r.micros[m] ?? 0) > (MicroLabelReference.chinaNRV[m] ?? .infinity) * 50 {
+            r.micros[m] = nil; r.microsFromPercent.remove(m); bad.append(m.title)
+        }
         if let s = r.sugar, r.found.contains("carbs"), s > r.per100.carbs + 0.5 { r.sugar = nil; bad.append("糖") }
         if let a = r.addedSugar, let s = r.sugar, a > s + 0.5 { r.addedSugar = nil; bad.append("添加糖") }
         if let v = r.saturatedFat, r.found.contains("fat"), v > r.per100.fat + 0.5 { r.saturatedFat = nil; bad.append("饱和脂肪") }
@@ -224,6 +263,7 @@ enum NutritionLabelParser {
             r.warnings.append("没识别到\(label)，请手动补充。")
         }
         sanitize(&r)
+        noteMicrosFromPercent(&r)
         if r.found.contains("energy") {
             let p = r.per100
             let computed = p.protein * 4 + p.carbs * 4 + p.fat * 9
@@ -243,7 +283,14 @@ enum NutritionLabelParser {
     }
 
     static func normalize(_ s: String) -> String {
-        var t = s.replacingOccurrences(of: "，", with: ",")
+        // 全角数字、字母、％ → 半角；µ（微符号）→ μ；下标数字（维生素B₁₂）→ 普通数字
+        var t = String(String.UnicodeScalarView(s.unicodeScalars.map { u in
+            if (0xFF01...0xFF5E).contains(u.value) { return Unicode.Scalar(u.value - 0xFEE0)! }
+            return u.value == 0x3000 ? " " : u
+        }))
+        t = t.replacingOccurrences(of: "µ", with: "μ")
+        for (a, b) in zip("₀₁₂₃₄₅₆₇₈₉", "0123456789") { t = t.replacingOccurrences(of: String(a), with: String(b)) }
+        t = t.replacingOccurrences(of: "，", with: ",")
             .replacingOccurrences(of: "：", with: ":")
             .replacingOccurrences(of: "（", with: "(")
             .replacingOccurrences(of: "）", with: ")")
