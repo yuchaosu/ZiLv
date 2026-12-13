@@ -408,6 +408,7 @@ struct CoachRunButton: View {
                 .buttonStyle(.borderless)
                 .disabled(!configured || loading)
                 .accessibilityIdentifier("coach-run-inline")
+                .coachMark(.coachRun, enabled: configured)
                 Spacer()
                 if loading {
                     ProgressView().controlSize(.small)

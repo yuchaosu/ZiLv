@@ -4,7 +4,7 @@ import XCTest
 final class RecipeUITests: XCTestCase {
     private func launch(_ extra: [String]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-skipHealthAuth", "YES", "-resetData", "YES", "-seedDemo", "YES", "-screenshotMode", "YES"] + extra
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-screenshotMode", "YES"] + extra
         app.launch()
         return app
     }

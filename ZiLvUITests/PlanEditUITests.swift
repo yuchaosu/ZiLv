@@ -4,7 +4,7 @@ import XCTest
 final class PlanEditUITests: XCTestCase {
     func testAddExerciseToPlanDay() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-skipHealthAuth", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
         app.launch()
 
         // 进入本周第一天（周一）
@@ -46,7 +46,7 @@ final class PlanEditUITests: XCTestCase {
     /// 「自定义」新建的计划 7 天都是休息日：在休息日也能直接添加动作，添加后变成训练日
     func testAddExerciseToBlankCustomPlan() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-skipHealthAuth", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
         app.launch()
 
         let newPlan = app.buttons["新计划"]

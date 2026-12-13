@@ -132,6 +132,7 @@ struct DietView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
+                .coachMark(.dietAdd)
             }
             .navigationDestination(isPresented: $showMyFoods) { MyFoodsView() }
             .sheet(item: $amountToLog) { p in

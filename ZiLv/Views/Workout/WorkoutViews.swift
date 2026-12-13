@@ -67,6 +67,7 @@ struct WorkoutListView: View {
                             }
                         }
                         .foregroundStyle(Color.brand)
+                        .coachMark(.quickWorkout, enabled: segment != nil)
                     }
                     NavigationLink { OutdoorHomeView(profile: profile) } label: {
                         Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
@@ -120,7 +121,10 @@ struct WorkoutListView: View {
             // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
             .contentMargins(.top, 4, for: .scrollContent)
             .safeAreaInset(edge: .top) {
-                if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
+                if let segment {
+                    TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground))
+                        .coachMark(.trainingPlan)
+                }
             }
             .navigationTitle(segment == nil ? "运动" : "训练")
             .navigationBarTitleDisplayMode(.inline)

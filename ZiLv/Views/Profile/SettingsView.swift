@@ -55,6 +55,7 @@ struct SettingsView: View {
             }
 
             Section {
+                TutorialSettingsRows()
                 NavigationLink { AboutView() } label: {
                     LabeledContent {
                         Text(AboutView.version)
