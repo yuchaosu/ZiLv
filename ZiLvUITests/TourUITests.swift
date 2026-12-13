@@ -797,6 +797,15 @@ final class TourUITests: XCTestCase {
             app.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: e.frame.minX + 40, dy: e.frame.midY)).tap()
         }
+        /// 计划页的滚动请求等弹出页收起后才滚（约 0.6 秒）：等控件滚进屏幕、可点了再点
+        func tapWhenHittable(_ q: XCUIElementQuery, _ name: String, line: UInt = #line) {
+            let deadline = Date().addingTimeInterval(10)
+            while Date() < deadline {
+                if let e = q.allElementsBoundByIndex.last(where: \.isHittable) { e.tap(); return }
+                usleep(300_000)
+            }
+            XCTFail("找不到可点的「\(name)」", line: line)
+        }
         func nextIfShown(_ s: String) { if app.staticTexts[s].waitForExistence(timeout: 3) { nx() } }
 
         wait("点「计划」")
@@ -831,7 +840,7 @@ final class TourUITests: XCTestCase {
         wait("右滑「从这天继续」")
         nx()
         wait("点「调整过去的日子」")
-        tapTopmost("调整过去的日子")
+        tapWhenHittable(app.buttons.matching(identifier: "调整过去的日子"), "调整过去的日子")
         if app.staticTexts["点这里标成「休息」"].waitForExistence(timeout: 5) { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '周三 · '")).firstMatch.tap() }
         wait("看「调整后」的安排")
         shot("past-effect")
@@ -863,7 +872,7 @@ final class TourUITests: XCTestCase {
         wait("出差点这里添加")
         nx()
         wait("点「安排」")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '安排：'")).allElementsBoundByIndex.filter(\.isHittable).last?.tap()
+        tapWhenHittable(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '安排：'")), "安排")
         wait("安排方式")
         nx()
         nextIfShown("每周休息几天")
@@ -886,7 +895,7 @@ final class TourUITests: XCTestCase {
         wait("只做有氧：循环顺延")
         nx()
         wait("这里也能调整过去")
-        tapTopmost("调整过去的日子")
+        tapWhenHittable(app.buttons.matching(identifier: "调整过去的日子"), "调整过去的日子")
         wait("点「取消」退出")
         tapTopmost("取消")
         assertTourGone()

@@ -437,9 +437,9 @@ struct RollingPlanSections: View {
             WeekPreviewRows(plan: plan, days: r.projection)
                 .id("plan.preview")
                 .tourAnchor("plan.preview")
-            Button { editPast = true } label: { Label("调整过去的日子", systemImage: "calendar.badge.clock") }
+            Button { editPast = true } label: { Label("调整过去的日子", systemImage: "calendar.badge.clock").fullRowLabel() }
                 .tourAnchor("plan.editPast")
-            Button { joining = true } label: { Label("调整进度", systemImage: "arrow.triangle.branch") }
+            Button { joining = true } label: { Label("调整进度", systemImage: "arrow.triangle.branch").fullRowLabel() }
                 .tourAnchor("plan.join")
         } header: {
             Text("本周预览")
@@ -771,7 +771,7 @@ struct PlanTravelSection: View {
             Button {
                 let start = Calendar.current.startOfDay(for: .now)
                 travel.wrappedValue.append(TravelRange(start: start, end: start.adding(days: 2)))
-            } label: { Label("添加出差", systemImage: "airplane") }
+            } label: { Label("添加出差", systemImage: "airplane").fullRowLabel() }
             .id("plan.travel")
             .tourAnchor("plan.travel")
         } header: { Text("出差") } footer: {
@@ -791,5 +791,12 @@ extension WorkoutPlan {
         rollingSettings = cur
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
+    }
+}
+
+private extension View {
+    /// 列表行里的按钮文字占满整行：引导的亮洞包住整行（不只是文字），点行里任何地方都算点到
+    func fullRowLabel() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }
 }
