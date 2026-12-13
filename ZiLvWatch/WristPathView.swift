@@ -13,6 +13,9 @@ struct WristPathView: View {
     private var exerciseName: String {
         store.training.flatMap { $0.exercises.indices.contains(exercise) ? $0.exercises[exercise].name : nil } ?? "动作"
     }
+    private var unit: WeightUnit {
+        store.training.flatMap { $0.exercises.indices.contains(exercise) ? $0.exercises[exercise].unit : nil } ?? .training
+    }
     private var weightKg: Double {
         guard let t = store.training, t.exercises.indices.contains(exercise),
               t.exercises[exercise].sets.indices.contains(set) else { return 0 }
@@ -40,7 +43,7 @@ struct WristPathView: View {
 
     private var idle: some View {
         VStack(spacing: 8) {
-            Text(exerciseName + (weightKg > 0 ? " · " + weightKg.weightText : ""))
+            Text(exerciseName + (weightKg > 0 ? " · " + unit.text(weightKg) : ""))
                 .font(.headline).lineLimit(1)
             Text("表戴在握杠的手腕上。点开始后先静止 1 秒，每次动作在顶端稍停；做完静止再点结束。")
                 .font(.footnote).foregroundStyle(.secondary)

@@ -537,9 +537,10 @@ struct WorkoutEditView: View {
                 if record.category == .strength || record.sets > 0 {
                     Stepper("组数：\(record.sets)", value: $record.sets, in: 0...30)
                     Stepper("每组次数：\(record.reps)", value: $record.reps, in: 0...100)
-                    Stepper(value: $record.weightKg.inWeightUnit(), in: WeightUnit.current.range(kg: 0...400),
-                            step: WeightUnit.current.coarseStep(kgStep: 2.5)) {
-                        LabeledContent("重量", value: record.weightKg > 0 ? record.weightKg.weightText : "自重")
+                    let unit = WeightUnit.forExercise(record.exerciseName)
+                    Stepper(value: $record.weightKg.inWeightUnit(unit), in: unit.range(kg: 0...400),
+                            step: unit.coarseStep(kgStep: 2.5)) {
+                        LabeledContent("重量", value: record.weightKg > 0 ? unit.text(record.weightKg) : "自重")
                     }
                 }
                 LabeledContent("距离（km）") {

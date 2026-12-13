@@ -145,7 +145,15 @@ final class WatchStore {
 
     func setPlan(_ p: WatchPlanPayload?) {
         plan = p
-        if let u = p?.weightUnit { UserDefaults.standard.set(u.rawValue, forKey: WeightUnit.defaultsKey) }
+        // 训练单位 / 体重单位跟随 iPhone（旧版 iPhone 只有一个单位）
+        if let u = p?.weightUnit { WeightUnit.setTraining(u); WeightUnit.setBody(p?.bodyWeightUnit ?? u) }
+        // 进行中的训练：动作单位跟随 iPhone 最新设置（iPhone 上刚把某个动作切换成磅）
+        if let p, let t = training {
+            let units = Dictionary(p.days.flatMap(\.exercises).map { ($0.name, $0.unit) }, uniquingKeysWith: { a, _ in a })
+            if t.exercises.contains(where: { e in units[e.name].map { $0 != e.unit } ?? false }) {
+                update { t in for i in t.exercises.indices { if let u = units[t.exercises[i].name] { t.exercises[i].weightUnit = u } } }
+            }
+        }
         UserDefaults.standard.set(p.flatMap { WatchCoding.encode($0) }, forKey: Self.planKey)
     }
 
@@ -158,7 +166,7 @@ final class WatchStore {
             WatchFinishedExercise(name: $0.name, recordType: $0.recordType, restSeconds: $0.restSeconds,
                                   sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
                                   durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit,
-                                  variant: $0.variant, variantOptions: $0.variantOptions)
+                                  variant: $0.variant, variantOptions: $0.variantOptions, weightUnit: $0.weightUnit)
         }
         var list = exercises
         if plan?.deload == true {
@@ -411,8 +419,9 @@ final class WatchStore {
         guard s.kind != .warmup, s.weight > 0 else { return }
         let rm = s.weight * (1 + Double(s.reps + (s.rir ?? 0)) / 30)
         var msg: String?
-        if let w = t.plan[e].recordWeight, s.weight > w + 0.01 { msg = "新纪录 " + WeightUnit.current.text(s.weight) }
-        else if let r = t.plan[e].record1RM, rm > r + 0.5 { msg = "1RM 新纪录 " + WeightUnit.current.text(rm) }
+        let unit = t.exercises[e].unit
+        if let w = t.plan[e].recordWeight, s.weight > w + 0.01 { msg = "新纪录 " + unit.text(s.weight) }
+        else if let r = t.plan[e].record1RM, rm > r + 0.5 { msg = "1RM 新纪录 " + unit.text(rm) }
         guard let msg else { return }
         recordMessage = "🏆 " + msg
         // 更新本次训练内的纪录，避免同一重量反复提示
@@ -461,7 +470,7 @@ final class WatchStore {
         let ex = t.exercises[t.current]
         let others = ex.sets.indices.filter { $0 != t.currentSet && !ex.sets[$0].done }.count
         guard others > 0 else { return nil }
-        return "其余 \(others) 组都改为 " + ex.sets[t.currentSet].summary(ex.recordType)
+        return "其余 \(others) 组都改为 " + ex.summary(ex.sets[t.currentSet])
     }
 
     static func nextUnfinished(after e: Int, in exercises: [WatchFinishedExercise]) -> Int? {
@@ -771,7 +780,8 @@ final class WatchStore {
             update { t in
                 t.exercises.append(WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds,
                                                          sets: pe.initialSets(previous: prev),
-                                                         durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit))
+                                                         durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit,
+                                                         weightUnit: pe.weightUnit))
                 if t.plan.count == t.exercises.count - 1 { t.plan.append(pe) }
                 t.previousSets[pe.name] = prev
             }

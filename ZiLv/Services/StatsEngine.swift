@@ -251,8 +251,8 @@ enum Comparator {
             case .gainMuscle: better = abs(cw - pw) < 0.2 ? nil : cw > pw
             default: better = abs(abs(cw) - abs(pw)) < 0.2 ? nil : abs(cw) < abs(pw)
             }
-            rows.append(CompareRow(title: "体重变化", current: signed(WeightUnit.current.fromKg(cw)) + " " + WeightUnit.current.symbol,
-                                   previous: signed(WeightUnit.current.fromKg(pw)) + " " + WeightUnit.current.symbol, better: better))
+            rows.append(CompareRow(title: "体重变化", current: signed(WeightUnit.body.fromKg(cw)) + " " + WeightUnit.body.symbol,
+                                   previous: signed(WeightUnit.body.fromKg(pw)) + " " + WeightUnit.body.symbol, better: better))
         }
         return rows
     }

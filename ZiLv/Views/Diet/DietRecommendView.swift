@@ -37,11 +37,11 @@ struct DietRecommendView: View {
                 Text("基本情况（来自个人资料）")
             }
             Section {
-                NumberField(title: "想减", value: $quiz.kgToLose.inWeightUnit(), unit: WeightUnit.current.symbol, fractionDigits: 1,
-                            range: WeightUnit.current.range(kg: 0...100))
+                NumberField(title: "想减", value: $quiz.kgToLose.inWeightUnit(WeightUnit.body), unit: WeightUnit.body.symbol, fractionDigits: 1,
+                            range: WeightUnit.body.range(kg: 0...100))
                 Stepper("计划 \(quiz.weeks) 周", value: $quiz.weeks, in: 2...104)
                 let pct = DietRecommender.requiredPercent(quiz, weightKg: profile.weightKg)
-                Text("相当于每周 \(WeightUnit.current.text(DietRecommender.requiredRate(quiz)))，约体重的 \(String(format: "%.1f", pct))%")
+                Text("相当于每周 \(WeightUnit.body.text(DietRecommender.requiredRate(quiz)))，约体重的 \(String(format: "%.1f", pct))%")
                     .font(.caption).foregroundStyle(pct > 1 ? Color.orange : .secondary)
                 if pct > 1 {
                     Text("每周超过体重的 1% 较难做到，也更容易掉肌肉。建议放宽到每周 0.5–1%。")
@@ -176,7 +176,7 @@ struct DietRecommendView: View {
     }
 
     private func lossText(_ r: ClosedRange<Double>) -> String {
-        let u = WeightUnit.current
+        let u = WeightUnit.body
         return String(format: "%.1f–%.1f %@", u.fromKg(r.lowerBound), u.fromKg(r.upperBound), u.symbol)
     }
 }

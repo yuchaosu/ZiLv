@@ -154,7 +154,7 @@ struct SessionView: View {
                     DatePicker("", selection: $session.startedAt).labelsHidden()
                 }
                 stat("\(exercises.reduce(0) { $0 + $1.doneSets.count })", "完成组数")
-                stat("\(Int(WeightUnit.current.fromKg(exercises.reduce(0) { $0 + $1.volume })))", "容量 \(WeightUnit.current.symbol)")
+                stat("\(Int(WeightUnit.training.fromKg(exercises.reduce(0) { $0 + $1.volume })))", "容量 \(WeightUnit.training.symbol)")
             }
         }
     }
@@ -238,7 +238,7 @@ struct SessionView: View {
         guard let i = exercises.firstIndex(where: { $0.id == id }) else { return }
         // 破纪录提示
         let prev = PersonalRecords.all(sessions.filter { $0.uid != session.uid }).first { $0.name == exercises[i].baseName }
-        if let last = exercises[i].sets.last(where: \.done), let msg = PersonalRecords.isRecord(last, previous: prev) {
+        if let last = exercises[i].sets.last(where: \.done), let msg = PersonalRecords.isRecord(last, previous: prev, unit: exercises[i].weightUnit) {
             prMessage = "🏆 \(exercises[i].displayName) \(msg)"
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             Task { try? await Task.sleep(for: .seconds(4)); prMessage = nil }
@@ -474,6 +474,12 @@ struct ExerciseCard: View {
                             bulkWeight = ref.weight; bulkReps = ref.reps; bulkEditing = true
                         } label: { Label("一键修改未完成的组", systemImage: "square.on.square") }
                     }
+                    if exercise.recordType == .weightReps {
+                        // 这台器械 / 这副哑铃是磅（或公斤）：只改显示，记住到这个动作
+                        Button { exercise.weightUnit = exercise.weightUnit.toggled } label: {
+                            Label("重量单位：\(exercise.weightUnit.symbol) → 改用 \(exercise.weightUnit.toggled.symbol)", systemImage: "scalemass")
+                        }
+                    }
                     if exercise.recordType != .distanceTime {
                         Toggle(isOn: Binding(get: { exercise.isUnilateral }, set: { exercise.isUnilateral = $0 })) {
                             Label("单侧模式（左右分开记录）", systemImage: "figure.walk")
@@ -517,6 +523,10 @@ struct ExerciseCard: View {
                     distanceMenu.frame(width: 64)
                     durationMenu.frame(width: 64)
                     Color.clear.frame(width: 30)
+                case .weightReps:
+                    weightUnitMenu.frame(width: 64)
+                    Text("次").frame(width: 64)
+                    Color.clear.frame(width: 30)
                 default:
                     ForEach(columns, id: \.self) { Text($0).frame(width: 64) }
                     Color.clear.frame(width: 30)
@@ -528,7 +538,7 @@ struct ExerciseCard: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { i, _ in
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
                        durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
-                       exerciseName: exercise.name, unilateral: exercise.isUnilateral,
+                       weightUnit: exercise.weightUnit, exerciseName: exercise.name, unilateral: exercise.isUnilateral,
                        previous: SessionStore.previousSet(exercise.name, variant: exercise.effectiveVariant, index: i,
                                                                  sessions: sessions, excluding: sessionUID),
                        onDone: onSetDone)
@@ -542,7 +552,7 @@ struct ExerciseCard: View {
                     HStack {
                         ForEach(linkedPaths) { p in
                             Button { viewing = p } label: {
-                                Label("\(p.weightKg.weightText) · \(p.repCount)次" + (p.meanVelocity > 0 ? String(format: " · %.2fm/s", p.meanVelocity) : ""),
+                                Label("\(exercise.weightUnit.text(p.weightKg)) · \(p.repCount)次" + (p.meanVelocity > 0 ? String(format: " · %.2fm/s", p.meanVelocity) : ""),
                                       systemImage: p.isWrist ? "applewatch" : "point.topleft.down.to.point.bottomright.curvepath")
                                     .font(.caption)
                             }
@@ -572,8 +582,8 @@ struct ExerciseCard: View {
             NavigationStack {
                 Form {
                     if exercise.recordType == .weightReps {
-                        NumberField(title: "重量", value: $bulkWeight.inWeightUnit(), unit: WeightUnit.current.symbol, fractionDigits: 1,
-                                    range: WeightUnit.current.range(kg: 0...500))
+                        NumberField(title: "重量", value: $bulkWeight.inWeightUnit(exercise.weightUnit), unit: exercise.weightUnit.symbol,
+                                    fractionDigits: 1, range: exercise.weightUnit.range(kg: 0...500))
                     }
                     NumberField("次数", value: $bulkReps, unit: "次", range: 0...200)
                     Text("应用到「\(exercise.name)」所有未完成的组（\(exercise.sets.filter { !$0.done }.count) 组）。")
@@ -665,6 +675,22 @@ struct ExerciseCard: View {
         .accessibilityLabel("时长单位：\(exercise.durationUnit.symbol)")
     }
 
+    /// 重量单位（kg / lb）：记住到这个动作，可恢复为跟随器械 / 训练单位
+    private var weightUnitMenu: some View {
+        let name = exercise.baseName
+        return Menu {
+            Picker("重量单位", selection: Binding(get: { exercise.weightUnit }, set: { exercise.weightUnit = $0 })) {
+                ForEach(WeightUnit.allCases) { Text($0.title).tag($0) }
+            }
+            if WeightUnit.exerciseOverride(name) != nil {
+                Button("恢复默认（按器械 / 训练单位）") { WeightUnit.setExerciseOverride(nil, for: name) }
+            }
+        } label: {
+            HStack(spacing: 1) { Text(exercise.weightUnit.symbol); Image(systemName: "chevron.down").font(.system(size: 8)) }
+        }
+        .accessibilityLabel("重量单位：\(exercise.weightUnit.symbol)")
+    }
+
     private var distanceMenu: some View {
         Menu {
             Picker("距离单位", selection: Binding(get: { exercise.distanceUnit }, set: { exercise.distanceUnit = $0 })) {
@@ -678,7 +704,7 @@ struct ExerciseCard: View {
 
     private var columns: [String] {
         switch exercise.recordType {
-        case .weightReps: return [WeightUnit.current.symbol, "次"]
+        case .weightReps: return [exercise.weightUnit.symbol, "次"]
         case .reps: return ["次"]
         case .time: return ["秒"]
         case .distanceTime: return ["km", "分钟"]
@@ -696,12 +722,13 @@ struct ExerciseCard: View {
         guard exercise.recordType == .weightReps else { return nil }
         let best = SessionStore.best1RM(exercise.name, sessions: sessions, excluding: sessionUID)
         guard best > 0 else { return nil }
+        let u = exercise.weightUnit
         // 选了变体：同时给出这个变体自己的最佳
         if let v = exercise.effectiveVariant {
             let vb = SessionStore.best1RM(exercise.name, sessions: sessions, excluding: sessionUID, variant: .only(v))
-            if vb > 0 && abs(vb - best) > 0.01 { return "历史最佳 1RM ≈ \(best.weightText)（\(v) \(vb.weightText)）" }
+            if vb > 0 && abs(vb - best) > 0.01 { return "历史最佳 1RM ≈ \(u.text(best))（\(v) \(u.text(vb))）" }
         }
-        return "历史最佳 1RM ≈ \(best.weightText)"
+        return "历史最佳 1RM ≈ \(u.text(best))"
     }
 }
 
@@ -711,6 +738,7 @@ struct SetRow: View {
     let recordType: RecordType
     var durationUnit: DurationUnit = .second
     var distanceUnit: DistanceUnit = .km
+    var weightUnit: WeightUnit
     var exerciseName: String = ""
     /// 单侧模式：左右各一行，一个勾选框管一对
     var unilateral: Bool = false
@@ -785,7 +813,7 @@ struct SetRow: View {
     private var fields: some View {
         switch recordType {
         case .weightReps:
-            field($set.weight.inWeightUnit(), placeholder: previous.map { WeightUnit.current.fromKg($0.weight) })
+            field($set.weight.inWeightUnit(weightUnit), placeholder: previous.map { weightUnit.fromKg($0.weight) })
             intField($set.reps, placeholder: previous?.reps)
         case .reps:
             intField($set.reps, placeholder: previous?.reps)
@@ -815,7 +843,7 @@ struct SetRow: View {
                 .accessibilityLabel(side == .left ? "左侧" : "右侧")
             switch recordType {
             case .weightReps:
-                field(weight.inWeightUnit(), placeholder: previous.map { WeightUnit.current.fromKg($0.weight(side)) })
+                field(weight.inWeightUnit(weightUnit), placeholder: previous.map { weightUnit.fromKg($0.weight(side)) })
                 intField(reps, placeholder: previous.map { $0.reps(side) })
             case .reps:
                 intField(reps, placeholder: previous.map { $0.reps(side) })
@@ -963,7 +991,7 @@ struct FinishSummaryView: View {
             HStack {
                 item("\(Int(summary.minutes))", "分钟")
                 item("\(summary.sets)", "组")
-                item("\(Int(WeightUnit.current.fromKg(summary.volume)))", "容量 \(WeightUnit.current.symbol)")
+                item("\(Int(WeightUnit.training.fromKg(summary.volume)))", "容量 \(WeightUnit.training.symbol)")
                 item("\(Int(summary.calories))", "千卡")
             }
             Text("消耗来源：\(summary.source)" + (summary.averageHeartRate.map { " · 平均心率 \(Int($0))" } ?? ""))
@@ -1000,6 +1028,9 @@ struct ExerciseHistoryView: View {
         _filter = filter
     }
 
+    /// 这个动作的重量单位
+    private var unit: WeightUnit { WeightUnit.forExercise(name) }
+
     var body: some View {
         let all = SessionStore.history(of: name, in: sessions)
         let usedVariants = SessionStore.bestByVariant(all)
@@ -1012,7 +1043,7 @@ struct ExerciseHistoryView: View {
                 }
                 if recordType == .weightReps {
                     ForEach(usedVariants, id: \.variant) { b in
-                        LabeledContent(b.variant ?? "标准", value: "1RM \(b.best1RM.weightText) · \(b.count) 次")
+                        LabeledContent(b.variant ?? "标准", value: "1RM \(unit.text(b.best1RM)) · \(b.count) 次")
                     }
                 }
             } header: {
@@ -1029,16 +1060,16 @@ struct ExerciseHistoryView: View {
                 let maxW = items.map(\.exercise.maxWeight).max() ?? 0
                 let maxVol = items.map(\.exercise.volume).max() ?? 0
                 Section(filter == .all ? "个人纪录" : "个人纪录（\(filterTitle)）") {
-                    LabeledContent("最大重量", value: maxW.weightText)
-                    LabeledContent("估算 1RM（Epley）", value: best1RM.weightText)
-                    LabeledContent("单次最大容量", value: "\(Int(WeightUnit.current.fromKg(maxVol))) \(WeightUnit.current.symbol)")
+                    LabeledContent("最大重量", value: unit.text(maxW))
+                    LabeledContent("估算 1RM（Epley）", value: unit.text(best1RM))
+                    LabeledContent("单次最大容量", value: "\(Int(unit.fromKg(maxVol))) \(unit.symbol)")
                     LabeledContent("训练次数", value: "\(items.count)")
                     if let best = SideBests.of(items.map(\.exercise)) {
-                        LabeledContent("左 / 右最佳 1RM", value: "\(best.left.weightText) / \(best.right.weightText)")
+                        LabeledContent("左 / 右最佳 1RM", value: "\(unit.text(best.left)) / \(unit.text(best.right))")
                     }
                 }
                 Section("趋势") {
-                    HistoryChart(items: items)
+                    HistoryChart(items: items, unit: unit)
                 }
             }
             Section("历史记录") {
@@ -1052,7 +1083,7 @@ struct ExerciseHistoryView: View {
                                     .background(Color.brand.opacity(0.12), in: Capsule())
                             }
                             Spacer()
-                            if recordType == .weightReps { Text("容量 \(Int(WeightUnit.current.fromKg(h.exercise.volume))) \(WeightUnit.current.symbol)").foregroundStyle(.secondary) }
+                            if recordType == .weightReps { Text("容量 \(Int(unit.fromKg(h.exercise.volume))) \(unit.symbol)").foregroundStyle(.secondary) }
                         }
                         .font(.subheadline)
                         Text(h.exercise.doneSets.map { ($0.kind == .warmup ? "热 " : "") + h.exercise.summary($0) }.joined(separator: "  "))
@@ -1075,14 +1106,15 @@ struct ExerciseHistoryView: View {
 
 private struct HistoryChart: View {
     let items: [ExerciseHistoryItem]
+    let unit: WeightUnit
     var body: some View {
         Chart {
             ForEach(items) { h in
-                LineMark(x: .value("日期", h.date), y: .value("1RM", WeightUnit.current.fromKg(h.exercise.best1RM)))
+                LineMark(x: .value("日期", h.date), y: .value("1RM", unit.fromKg(h.exercise.best1RM)))
                     .foregroundStyle(by: .value("指标", "估算 1RM"))
-                PointMark(x: .value("日期", h.date), y: .value("1RM", WeightUnit.current.fromKg(h.exercise.best1RM)))
+                PointMark(x: .value("日期", h.date), y: .value("1RM", unit.fromKg(h.exercise.best1RM)))
                     .foregroundStyle(by: .value("指标", "估算 1RM"))
-                LineMark(x: .value("日期", h.date), y: .value("最大重量", WeightUnit.current.fromKg(h.exercise.maxWeight)))
+                LineMark(x: .value("日期", h.date), y: .value("最大重量", unit.fromKg(h.exercise.maxWeight)))
                     .foregroundStyle(by: .value("指标", "最大重量"))
             }
         }

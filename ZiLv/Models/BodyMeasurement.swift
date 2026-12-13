@@ -45,7 +45,7 @@ final class BodyMeasurement {
 
 /// 长度单位跟重量单位走：公斤 ↔ 厘米，磅 ↔ 英寸
 enum LengthUnit {
-    static var usesInches: Bool { WeightUnit.current == .lb }
+    static var usesInches: Bool { WeightUnit.body == .lb }
     static var symbol: String { usesInches ? "in" : "cm" }
     static func fromCm(_ cm: Double) -> Double { usesInches ? cm / 2.54 : cm }
     static func toCm(_ v: Double) -> Double { usesInches ? v * 2.54 : v }

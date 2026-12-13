@@ -175,3 +175,10 @@ extension ExerciseLibrary {
         return nil
     }
 }
+
+extension WeightUnit {
+    /// iOS 端：按动作名（别名、变体全名也行）查器械后解析单位；动作库里没有的（自建动作）按动作设置 / 训练单位
+    static func forExercise(_ name: String) -> WeightUnit {
+        forExercise(name: ExerciseLibrary.canonicalName(name), equipment: ExerciseLibrary.named(name)?.equipment.rawValue)
+    }
+}

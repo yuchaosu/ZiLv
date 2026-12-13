@@ -5,6 +5,8 @@ import WatchKit
 struct ZiLvWatchApp: App {
     @WKApplicationDelegateAdaptor private var delegate: WatchAppDelegate
 
+    init() { WeightUnit.migrateIfNeeded() }
+
     var body: some Scene {
         WindowGroup {
             WatchRootView()

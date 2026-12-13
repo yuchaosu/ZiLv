@@ -135,22 +135,63 @@ struct HealthSettingsView: View {
 
 struct UnitsSettingsView: View {
     @Environment(\.modelContext) private var context
-    @AppStorage(WeightUnit.defaultsKey) private var weightUnitRaw = WeightUnit.kg.rawValue
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
+    @Query private var profiles: [UserProfile]
+    @State private var picking = false
 
     var body: some View {
         List {
             Section {
-                Picker("重量单位", selection: $weightUnitRaw) {
-                    ForEach(WeightUnit.allCases) { Text($0.title).tag($0.rawValue) }
+                Picker("体重单位", selection: Binding(get: { WeightUnit.body }, set: { WeightUnit.setBody($0); pushWatch() })) {
+                    ForEach(WeightUnit.allCases) { Text($0.title).tag($0) }
                 }
-                .onChange(of: weightUnitRaw) { WatchSync.shared.pushPlan(context: context) }
+                Picker("训练重量单位", selection: Binding(get: { WeightUnit.training }, set: { WeightUnit.setTraining($0); pushWatch() })) {
+                    ForEach(WeightUnit.allCases) { Text($0.title).tag($0) }
+                }
                 Picker("液体单位", selection: $volumeUnitRaw) {
                     ForEach(VolumeUnit.allCases) { Text($0.title).tag($0.rawValue) }
                 }
             } footer: {
-                Text("训练重量和体重都按所选单位显示和输入，手表同步。数据内部按公斤保存，切换不影响已有记录。饮料、牛奶、油等液体按所选液体单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
+                Text("体重单位用于体重、目标体重、围度（磅对应英寸）和体重图表；训练重量单位用于所有动作，以及一次训练、每周的总容量。数据内部按公斤保存，切换不影响已有记录，手表同步。液体按所选单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
+            }
+            Section {
+                ForEach(WeightEquipmentGroup.allCases) { g in
+                    Picker(g.title, selection: Binding(get: { WeightUnit.equipmentOverride(g) },
+                                                       set: { WeightUnit.setEquipmentOverride($0, for: g); pushWatch() })) {
+                        Text("跟随（\(WeightUnit.training.symbol)）").tag(WeightUnit?.none)
+                        ForEach(WeightUnit.allCases) { Text($0.symbol).tag(WeightUnit?.some($0)) }
+                    }
+                }
+            } header: {
+                Text("按器械")
+            } footer: {
+                Text("有的健身房哑铃是磅、杠铃片是公斤，可以按器械分别设置。自重动作的附加重量、弹力带等跟随训练单位。")
+            }
+            Section {
+                let overrides = WeightUnit.exerciseOverrides.sorted { $0.key < $1.key }
+                ForEach(overrides, id: \.key) { name, _ in
+                    Picker(name, selection: Binding(get: { WeightUnit.exerciseOverride(name) ?? WeightUnit.forExercise(name) },
+                                                    set: { WeightUnit.setExerciseOverride($0, for: name); pushWatch() })) {
+                        ForEach(WeightUnit.allCases) { Text($0.symbol).tag($0) }
+                    }
+                    .swipeActions {
+                        Button("恢复") { WeightUnit.setExerciseOverride(nil, for: name); pushWatch() }.tint(.orange)
+                    }
+                }
+                if profiles.first != nil {
+                    Button { picking = true } label: { Label("添加动作", systemImage: "plus") }
+                }
+                if overrides.count > 1 {
+                    Button("全部恢复默认", role: .destructive) {
+                        for (name, _) in overrides { WeightUnit.setExerciseOverride(nil, for: name) }
+                        pushWatch()
+                    }
+                }
+            } header: {
+                Text("按动作")
+            } footer: {
+                Text("某台器械的配重片是磅等情况：训练时点动作表头的单位（或「⋯」菜单）就能切换，会按动作记住。优先级：动作 → 器械 → 训练单位。左滑恢复默认。")
             }
             Section {
                 Picker("饮食分析标准", selection: $standardRaw) {
@@ -162,7 +203,22 @@ struct UnitsSettingsView: View {
         }
         .navigationTitle("单位与营养标准")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $picking) {
+            if let profile = profiles.first {
+                NavigationStack {
+                    ExerciseLibraryView(profile: profile, onPick: { e in
+                        // 新加的动作默认切到与当前相反的单位（加到这里通常就是为了改单位）
+                        WeightUnit.setExerciseOverride(WeightUnit.forExercise(e.name).toggled, for: e.name)
+                        pushWatch()
+                        picking = false
+                    })
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { picking = false } } }
+                }
+            }
+        }
     }
+
+    private func pushWatch() { WatchSync.shared.pushPlan(context: context) }
 }
 
 // MARK: - 通知提醒

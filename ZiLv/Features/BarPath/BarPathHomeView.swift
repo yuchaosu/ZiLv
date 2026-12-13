@@ -63,7 +63,7 @@ private struct BarPathSessionRow: View {
                 }
                 Text(session.exerciseName).font(.headline)
                 if session.weightKg > 0 {
-                    Text(session.weightKg.weightText).foregroundStyle(.secondary)
+                    Text(WeightUnit.forExercise(session.exerciseName).text(session.weightKg)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(session.date, format: .dateTime.month().day().hour().minute())
@@ -154,6 +154,10 @@ struct BarPathNewView: View {
         var url: URL { BarPathStorage.url(for: filename) }
     }
 
+    /// 重量单位：按动作 → 所选器械 → 训练单位
+    private var weightUnit: WeightUnit {
+        WeightUnit.forExercise(name: ExerciseLibrary.canonicalName(exerciseName), equipment: implement.rawValue)
+    }
     private var exerciseName: String {
         lift == "其他" ? (customName.trimmingCharacters(in: .whitespaces).isEmpty ? "其他" : customName) : lift
     }
@@ -183,9 +187,9 @@ struct BarPathNewView: View {
                     if lift == "其他" { TextField("动作名称", text: $customName) }
                     HStack {
                         Text(implement == .dumbbell ? "重量（单只）" : "重量")
-                        TextField(WeightUnit.current.symbol, value: $weightKg.inWeightUnit().emptyWhenZero, format: .number)
+                        TextField(weightUnit.symbol, value: $weightKg.inWeightUnit(weightUnit).emptyWhenZero, format: .number)
                             .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        Text(WeightUnit.current.symbol).foregroundStyle(.secondary)
+                        Text(weightUnit.symbol).foregroundStyle(.secondary)
                     }
                 }
                 angleSection

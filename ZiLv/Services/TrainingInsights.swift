@@ -98,11 +98,11 @@ enum PersonalRecords {
     }
 
     /// 这一组是不是新纪录（比以往所有训练的最大重量、估算 1RM 都高）
-    static func isRecord(_ set: WorkoutSet, previous: PersonalRecord?) -> String? {
+    static func isRecord(_ set: WorkoutSet, previous: PersonalRecord?, unit: WeightUnit) -> String? {
         guard set.done, set.kind != .warmup, set.maxSideWeight > 0, let p = previous else { return nil }
-        if set.maxSideWeight > p.maxWeight + 0.01 { return "最大重量新纪录 \(set.maxSideWeight.weightText)" }
+        if set.maxSideWeight > p.maxWeight + 0.01 { return "最大重量新纪录 \(unit.text(set.maxSideWeight))" }
         let rm = set.sidePairs.map { $0.weight * (1 + Double($0.reps + (set.rir ?? 0)) / 30) }.max() ?? 0
-        if rm > p.best1RM + 0.5 { return "估算 1RM 新纪录 \(rm.weightText)" }
+        if rm > p.best1RM + 0.5 { return "估算 1RM 新纪录 \(unit.text(rm))" }
         return nil
     }
 }
@@ -169,7 +169,7 @@ enum DeloadPlanner {
     }
 
     /// 减量：正式组数约 60%（至少 1 组），重量 90%
-    static func apply(_ sets: [WorkoutSet], kgStep: Double) -> [WorkoutSet] {
+    static func apply(_ sets: [WorkoutSet], kgStep: Double, unit: WeightUnit) -> [WorkoutSet] {
         let working = sets.filter { $0.kind == .working }
         let keep = max(1, Int((Double(working.count) * 0.6).rounded()))
         var kept = 0
@@ -180,7 +180,7 @@ enum DeloadPlanner {
                 if kept > keep { return nil }
             }
             if s.kind == .drop || s.kind == .failure { return nil }
-            if s.weight > 0 && s.kind != .warmup { s.weight = ProgressionAdvisor.round(s.weight * 0.9, kgStep: kgStep) }
+            if s.weight > 0 && s.kind != .warmup { s.weight = ProgressionAdvisor.round(s.weight * 0.9, kgStep: kgStep, unit: unit) }
             return s
         }
     }

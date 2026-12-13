@@ -38,7 +38,7 @@ struct OnboardingView: View {
                             }
                             if let w = await health.latestWeightKg() {
                                 draft.weightKg = (w * 10).rounded() / 10
-                                got.append("体重 " + draft.weightKg.weightText)
+                                got.append("体重 " + draft.weightKg.bodyWeightText)
                             }
                             reading = false
                             readResult = got.isEmpty
@@ -169,10 +169,10 @@ struct ProfileFormSections: View {
             }
             DatePicker("出生日期", selection: $draft.birthDate, in: ...Date.now, displayedComponents: .date)
             NumberField(title: "身高", value: $draft.heightCm, unit: "cm", range: 120...220)
-            NumberField(title: "体重", value: $draft.weightKg.inWeightUnit(), unit: WeightUnit.current.symbol, fractionDigits: 1,
-                        range: WeightUnit.current.range(kg: 30...200))
-            NumberField(title: "目标体重", value: $draft.targetWeightKg.inWeightUnit(), unit: WeightUnit.current.symbol, fractionDigits: 1,
-                        range: WeightUnit.current.range(kg: 30...200))
+            NumberField(title: "体重", value: $draft.weightKg.inWeightUnit(WeightUnit.body), unit: WeightUnit.body.symbol, fractionDigits: 1,
+                        range: WeightUnit.body.range(kg: 30...200))
+            NumberField(title: "目标体重", value: $draft.targetWeightKg.inWeightUnit(WeightUnit.body), unit: WeightUnit.body.symbol, fractionDigits: 1,
+                        range: WeightUnit.body.range(kg: 30...200))
         }
         Section("目标与习惯") {
             Picker("健身目的", selection: $draft.goal) {
@@ -206,7 +206,7 @@ struct WeeklyRateEditor: View {
 
     var body: some View {
         let goal = draft.goal
-        let u = WeightUnit.current
+        let u = WeightUnit.body
         let range = goal.rateRange ?? 0...1
         VStack(alignment: .leading, spacing: 8) {
             Stepper(value: Binding(get: { draft.weeklyRate }, set: { draft.weeklyRate = (min(max($0, range.lowerBound), range.upperBound) * 100).rounded() / 100 }),
@@ -291,7 +291,7 @@ struct ProfileSaveGate: ViewModifier {
         let pct = draft.weightKg > 0 ? draft.rate / draft.weightKg * 100 : 0
         switch pending.first {
         case .rate:
-            return String(format: "每周 %@，约体重的 %.1f%%。超过 1%%/周时肌肉流失、胆结石、乏力和反弹的风险增加，一般建议每周 0.5–1%%。", WeightUnit.current.text(draft.rate), pct)
+            return String(format: "每周 %@，约体重的 %.1f%%。超过 1%%/周时肌肉流失、胆结石、乏力和反弹的风险增加，一般建议每周 0.5–1%%。", WeightUnit.body.text(draft.rate), pct)
         case .floor:
             return "每日目标低于 \(Int(draft.floor)) 千卡（\(draft.sex.title)性安全下限）。长期吃得过少可能营养不足、掉肌肉。确认后最低仍不低于 \(Int(CalorieCalculator.absoluteMinimum)) 千卡；更低属于极低热量饮食，需在「液断」模式下、医生指导下进行。"
         default: return ""

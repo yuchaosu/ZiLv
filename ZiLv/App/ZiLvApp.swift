@@ -6,6 +6,9 @@ struct ZiLvApp: App {
     @State private var health = HealthKitManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
+    // 旧版本只有一个「重量单位」：体重 / 训练单位都从它初始化（只执行一次）
+    init() { WeightUnit.migrateIfNeeded() }
+
     // 所有数据保存在本机 App 沙盒中的 SwiftData 数据库，不上云
     // （显式创建容器，以便手表同步在后台收到训练时也能写入）
     private let container: ModelContainer = {
@@ -224,7 +227,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|exerciseedit|outdoor|route|outdoorsession|planner|cache|settings|notifications|about|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession`（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen")
@@ -267,6 +270,18 @@ private struct DebugScreen: ViewModifier {
                     ex("哑铃推举", [(16, 10, false), (16, 10, false), (16, 10, false)]),
                     ex("绳索下压", [(25, 12, false), (25, 12, false), (25, 12, false)])].compactMap { $0 }
         return WorkoutSession(title: "上肢推", exercises: list, startedAt: .now.addingTimeInterval(-18 * 60))
+    }
+
+    /// 混合单位示例（-debugScreen unitsession）：杠铃卧推按公斤，哑铃（按器械设为磅）按磅
+    static func sampleMixedUnitSession() -> WorkoutSession {
+        let lb = { (v: Double) in WeightUnit.lb.kgFromInput(v) }
+        let bench = SessionExercise(exercise: ExerciseLibrary.named("卧推")!, sets: [
+            WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 60, reps: 8, done: true), WorkoutSet(weight: 62.5, reps: 6),
+        ])
+        let db = SessionExercise(exercise: ExerciseLibrary.named("哑铃推举")!, sets: [
+            WorkoutSet(weight: lb(40), reps: 10, done: true), WorkoutSet(weight: lb(45), reps: 8), WorkoutSet(weight: lb(45), reps: 8),
+        ])
+        return WorkoutSession(title: "混合单位", exercises: [db, bench], startedAt: .now.addingTimeInterval(-15 * 60))
     }
 
     /// 单侧动作示例（-debugScreen unilateral）：保加利亚分腿蹲左右分开记录，部分组已完成
@@ -322,6 +337,17 @@ private struct DebugScreen: ViewModifier {
                 } else {
                     Color.clear.onAppear { context.insert(Self.sampleUnilateralSession()) }
                 }
+            case "unitsession":
+                if let s = sessions.first(where: { $0.isActive && $0.title == "混合单位" }) {
+                    SessionView(session: s, profile: profile)
+                } else {
+                    Color.clear.onAppear {
+                        WeightUnit.setEquipmentOverride(.lb, for: .dumbbell)
+                        context.insert(Self.sampleMixedUnitSession())
+                    }
+                }
+            case "units":
+                NavigationStack { UnitsSettingsView() }
             case "session":
                 if let s = sessions.first(where: \.isActive) {
                     SessionView(session: s, profile: profile)

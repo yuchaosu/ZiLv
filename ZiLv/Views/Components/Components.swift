@@ -192,9 +192,10 @@ extension View {
 }
 
 extension Binding where Value == Double {
-    /// 公斤数值 ↔ 当前单位（公斤 / 磅）显示与输入
-    func inWeightUnit(_ u: WeightUnit = .current) -> Binding<Double> {
-        Binding(get: { u.fromKg(wrappedValue) }, set: { wrappedValue = u.kgFromInput($0) })
+    /// 公斤数值 ↔ 指定单位（公斤 / 磅）显示与输入
+    func inWeightUnit(_ u: WeightUnit) -> Binding<Double> {
+        // 显示时取到 0.01，避免磅换算误差显示成 40.0002
+        Binding(get: { (u.fromKg(wrappedValue) * 100).rounded() / 100 }, set: { wrappedValue = u.kgFromInput($0) })
     }
 
     /// 输入框用：0 显示为空（只显示灰色占位），避免在"0"后面接着输入变成 062；清空即 0

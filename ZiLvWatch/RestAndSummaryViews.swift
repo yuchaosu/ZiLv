@@ -65,7 +65,7 @@ struct RestTimerView: View {
         guard let t = store.training, t.exercises.indices.contains(t.current),
               t.exercises[t.current].sets.indices.contains(t.currentSet) else { return nil }
         let e = t.exercises[t.current]
-        return "下一组：\(e.displayName) " + e.sets[t.currentSet].summary(e.recordType)
+        return "下一组：\(e.displayName) " + e.summary(e.sets[t.currentSet])
     }
 }
 
@@ -85,7 +85,7 @@ struct WorkoutSummaryView: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     item(watchClock(summary.duration), "时长", .yellow)
                     item("\(summary.doneSetCount)", "组数", .brand)
-                    item(WeightUnit.current.number(summary.totalVolume).components(separatedBy: ".")[0], "容量 \(WeightUnit.current.symbol)", .brand)
+                    item(WeightUnit.training.number(summary.totalVolume).components(separatedBy: ".")[0], "容量 \(WeightUnit.training.symbol)", .brand)
                     item("\(Int(summary.activeEnergyKcal))", "千卡", .orange)
                     item(summary.averageHeartRate.map { "\(Int($0))" } ?? "--", "平均心率", .red)
                 }

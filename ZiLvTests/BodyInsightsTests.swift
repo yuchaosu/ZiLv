@@ -46,9 +46,9 @@ final class BodyInsightsTests: XCTestCase {
     func testProteinPerMealAndLength() {
         XCTAssertEqual(ProteinPlan.perMeal(weightKg: 75), 30)
         XCTAssertFalse(ProteinPlan.countsPerMeal(.snack))
-        UserDefaults.standard.set("lb", forKey: WeightUnit.defaultsKey)
+        UserDefaults.standard.set("lb", forKey: WeightUnit.bodyKey)
         XCTAssertEqual(LengthUnit.text(81.28), "32.0 in")
-        UserDefaults.standard.removeObject(forKey: WeightUnit.defaultsKey)
+        UserDefaults.standard.removeObject(forKey: WeightUnit.bodyKey)
         XCTAssertEqual(LengthUnit.text(81.28), "81.3 cm")
         XCTAssertEqual(LengthUnit.text(-1), "—")
     }

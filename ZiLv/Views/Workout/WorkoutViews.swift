@@ -178,7 +178,7 @@ struct WorkoutRow: View {
         if record.distanceKm > 0 { parts.append(String(format: "%.2f km", record.distanceKm)) }
         if record.ascentM > 0 { parts.append("爬升 \(Int(record.ascentM)) m") }
         if record.sets > 0 {
-            parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.current.text(record.weightKg, space: false) : ""))
+            parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.forExercise(record.exerciseName).text(record.weightKg, space: false) : ""))
         }
         parts.append(record.date.formatted(date: .omitted, time: .shortened))
         return parts.joined(separator: " · ")
@@ -271,9 +271,10 @@ struct WorkoutLogView: View {
                 if exercise.isStrength {
                     Stepper("组数：\(sets)", value: $sets, in: 1...20)
                     Stepper("每组次数：\(reps)", value: $reps, in: 1...100)
-                    Stepper(value: $weight.inWeightUnit(), in: WeightUnit.current.range(kg: 0...300),
-                            step: WeightUnit.current.coarseStep(kgStep: 2.5)) {
-                        LabeledContent("重量", value: weight > 0 ? weight.weightText : "自重")
+                    let unit = WeightUnit.forExercise(name: exercise.name, equipment: exercise.equipment.rawValue)
+                    Stepper(value: $weight.inWeightUnit(unit), in: unit.range(kg: 0...300),
+                            step: unit.coarseStep(kgStep: [.dumbbell, .kettlebell].contains(exercise.equipment) ? 1 : 2.5)) {
+                        LabeledContent("重量", value: weight > 0 ? unit.text(weight) : "自重")
                     }
                     Stepper("组间休息：\(restSeconds) 秒", value: $restSeconds, in: 0...300, step: 15)
                 } else {

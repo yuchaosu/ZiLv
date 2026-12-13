@@ -284,12 +284,12 @@ private struct SetEntryPage: View {
         if let a = store.currentAdvice?.adviceTitle { return "↑ " + a }
         if let sc = ex.scheme, sc != .straight {
             if sc == .superset, t.current + 1 < t.exercises.count { return "超级组 → 接着做 \(t.exercises[t.current + 1].name)" }
-            if let prev = t.previousSets[ex.name], !prev.isEmpty { return sc.title + " · 上次 " + prev[min(t.currentSet, prev.count - 1)].summary(ex.recordType) }
+            if let prev = t.previousSets[ex.name], !prev.isEmpty { return sc.title + " · 上次 " + ex.summary(prev[min(t.currentSet, prev.count - 1)]) }
             return sc.title
         }
         if let prev = t.previousSets[ex.name], !prev.isEmpty {
             let p = t.currentSet < prev.count ? prev[t.currentSet] : prev[prev.count - 1]
-            return "上次 " + p.summary(ex.recordType)
+            return "上次 " + ex.summary(p)
         }
         if t.plan.indices.contains(t.current) { return t.plan[t.current].prescription }
         return ""
@@ -300,7 +300,7 @@ private struct SetEntryPage: View {
         let e = t.current, i = t.currentSet
         let type = t.exercises[e].recordType
         let weightStep = t.plan.indices.contains(e) ? t.plan[e].weightStep : 2.5
-        let unit = WeightUnit.current
+        let unit = t.exercises[e].unit
         let sd = side ?? .left
         let weight = Binding<Double>(get: { unit.fromKg(store.training?.exercises[e].sets[i].weight(sd) ?? 0) },
                                      set: { v in store.update { $0.exercises[e].sets[i].setWeight(unit.kgFromInput(v), sd) } })
@@ -547,7 +547,7 @@ private struct MetricsPage: View {
                 metric(store.displayHeartRate > 0 ? "\(Int(store.displayHeartRate))" : "--", "次/分",
                        symbol: "heart.fill", color: .red)
                 metric("\(Int(store.workout.activeEnergy))", "千卡", symbol: "flame.fill", color: .orange)
-                metric("\(t?.doneSetCount ?? 0)", "组 · \(Int(WeightUnit.current.fromKg(t?.totalVolume ?? 0))) \(WeightUnit.current.symbol)", symbol: "dumbbell.fill", color: .brand)
+                metric("\(t?.doneSetCount ?? 0)", "组 · \(Int(WeightUnit.training.fromKg(t?.totalVolume ?? 0))) \(WeightUnit.training.symbol)", symbol: "dumbbell.fill", color: .brand)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.horizontal, 6)
@@ -604,7 +604,7 @@ private struct AutoLogBanner: View {
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 4) {
-                    Text(set.summary(ex.recordType))
+                    Text(ex.summary(set))
                         .font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
                     Text(cmp.note ?? "与计划一致")
                         .font(.system(size: 12)).foregroundStyle(cmp == .asPlanned ? Color.secondary : Color.orange)

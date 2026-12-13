@@ -50,13 +50,13 @@ struct BodyPartStatsView: View {
                 }
                 .frame(height: 120)
                 Chart(series) { p in
-                    LineMark(x: .value("周", p.week, unit: .weekOfYear), y: .value("容量", WeightUnit.current.fromKg(p.volume)))
+                    LineMark(x: .value("周", p.week, unit: .weekOfYear), y: .value("容量", WeightUnit.training.fromKg(p.volume)))
                         .foregroundStyle(Color.exerciseRing)
-                    PointMark(x: .value("周", p.week, unit: .weekOfYear), y: .value("容量", WeightUnit.current.fromKg(p.volume)))
+                    PointMark(x: .value("周", p.week, unit: .weekOfYear), y: .value("容量", WeightUnit.training.fromKg(p.volume)))
                         .foregroundStyle(Color.exerciseRing)
                 }
                 .frame(height: 140)
-                Text("上图：每周组数；下图：每周容量（\(WeightUnit.current.symbol) = 重量 × 次数）").font(.caption2).foregroundStyle(.secondary)
+                Text("上图：每周组数；下图：每周容量（\(WeightUnit.training.symbol) = 重量 × 次数）").font(.caption2).foregroundStyle(.secondary)
             }
 
             Section("近 30 天训练频率") {

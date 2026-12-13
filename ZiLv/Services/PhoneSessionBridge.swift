@@ -26,7 +26,7 @@ final class PhoneSessionBridge {
                                   restSeconds: e.restSeconds, sets: e.sets.map(WatchPayloadMapper.dto),
                                   scheme: e.scheme == .straight ? nil : e.scheme,
                                   durationUnit: e.durationUnit, distanceUnit: e.distanceUnit, unilateral: e.isUnilateral ? true : nil,
-                                  variant: e.effectiveVariant, variantOptions: variantOptions(e.name))
+                                  variant: e.effectiveVariant, variantOptions: variantOptions(e.name), weightUnit: e.weightUnit)
         }
     }
 

@@ -110,7 +110,7 @@ enum TimingUnitPrefs {
     static func distance(for name: String) -> DistanceUnit {
         if let raw = (UserDefaults.standard.dictionary(forKey: distanceKey) as? [String: String])?[name],
            let u = DistanceUnit(rawValue: raw) { return u }
-        return WeightUnit.current == .lb ? .mile : .km
+        return WeightUnit.body == .lb ? .mile : .km
     }
     static func setDistance(_ u: DistanceUnit, for name: String) {
         var d = (UserDefaults.standard.dictionary(forKey: distanceKey) as? [String: String]) ?? [:]

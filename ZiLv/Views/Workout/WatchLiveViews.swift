@@ -82,7 +82,7 @@ struct WatchLiveSessionView: View {
                         ForEach(Array(s.exercises.enumerated()), id: \.offset) { ei, e in
                             Section {
                                 ForEach(Array(e.sets.enumerated()), id: \.offset) { si, set in
-                                    setRow(set, index: si, isCurrent: ei == s.current && si == s.currentSet,
+                                    setRow(set, unit: unit(e), index: si, isCurrent: ei == s.current && si == s.currentSet,
                                            toggle: { sync.sendLiveCommand(.toggleSet(exercise: ei, set: si)) },
                                            edit: { editing = (ei, si); weight = set.weight; reps = set.reps })
                                         .swipeActions {
@@ -155,8 +155,9 @@ struct WatchLiveSessionView: View {
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             NavigationStack {
                 Form {
-                    NumberField(title: "重量", value: $weight.inWeightUnit(), unit: WeightUnit.current.symbol, fractionDigits: 1,
-                                range: WeightUnit.current.range(kg: 0...500))
+                    let u = editingUnit
+                    NumberField(title: "重量", value: $weight.inWeightUnit(u), unit: u.symbol, fractionDigits: 1,
+                                range: u.range(kg: 0...500))
                     NumberField("次数", value: $reps, unit: "次", range: 0...200)
                 }
                 .navigationTitle(editing?.set == nil ? "未完成的组都改为" : "修改这一组").navigationBarTitleDisplayMode(.inline)
@@ -265,7 +266,14 @@ struct WatchLiveSessionView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func setRow(_ set: WatchSetDTO, index: Int, isCurrent: Bool, toggle: @escaping () -> Void, edit: @escaping () -> Void) -> some View {
+    /// 动作的重量单位：手表发来的；旧版手表没有时按 iPhone 的设置解析
+    private func unit(_ e: WatchFinishedExercise) -> WeightUnit { e.weightUnit ?? WeightUnit.forExercise(e.name) }
+    private var editingUnit: WeightUnit {
+        guard let i = editing?.exercise, let list = sync.liveFromWatch?.exercises, list.indices.contains(i) else { return .training }
+        return unit(list[i])
+    }
+
+    private func setRow(_ set: WatchSetDTO, unit: WeightUnit, index: Int, isCurrent: Bool, toggle: @escaping () -> Void, edit: @escaping () -> Void) -> some View {
         HStack {
             Button(action: toggle) {
                 Image(systemName: set.done ? "checkmark.circle.fill" : "circle").font(.title2)
@@ -277,7 +285,7 @@ struct WatchLiveSessionView: View {
             if set.kind != .working { Text(set.kind.title).font(.caption).foregroundStyle(.secondary) }
             Spacer()
             Button(action: edit) {
-                Text((set.weight > 0 ? set.weight.weightText + " × " : "") + "\(set.reps) 次").monospacedDigit()
+                Text((set.weight > 0 ? unit.text(set.weight) + " × " : "") + "\(set.reps) 次").monospacedDigit()
             }
             .buttonStyle(.borderless)
         }

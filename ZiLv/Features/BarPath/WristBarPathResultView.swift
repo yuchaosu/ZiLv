@@ -119,7 +119,7 @@ struct WristBarPathResultView: View {
                       systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            Text("\(payload.weightKg > 0 ? payload.weightKg.weightText + " · " : "")\(payload.sensor) · \(String(format: "%.0f s", result.duration))")
+            Text("\(payload.weightKg > 0 ? WeightUnit.forExercise(payload.exerciseName).text(payload.weightKg) + " · " : "")\(payload.sensor) · \(String(format: "%.0f s", result.duration))")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
     }

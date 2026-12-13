@@ -18,7 +18,7 @@ final class UnilateralTests: XCTestCase {
         XCTAssertFalse(s.isUnilateral)
         XCTAssertNil(s.rightReps)
         XCTAssertEqual(s.volume, 480)
-        XCTAssertEqual(s.summary(.weightReps), WeightUnit.current.text(60, space: false) + "×8")
+        XCTAssertEqual(s.summary(.weightReps, unit: .kg), "60kg×8")
     }
 
     func testOldSessionExerciseDecodesWithoutUnilateralFlag() throws {

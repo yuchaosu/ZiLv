@@ -53,12 +53,13 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     /// 两侧中较重的重量
     var maxSideWeight: Double { max(weight, rightWeight ?? weight) }
 
-    func summary(_ type: RecordType) -> String {
+    /// 简短描述；unit 为这个动作的重量单位
+    func summary(_ type: RecordType, unit: WeightUnit) -> String {
         if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
-                                weightText: { WeightUnit.current.text($0, space: false) },
+                                weightText: { unit.text($0, space: false) },
                                 durationText: { (($0 >= 120 ? DurationUnit.minute : .second)).text($0) }) { return s }
         switch type {
-        case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
+        case .weightReps: return "\(unit.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
         case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime: return "\(distanceKm.cleanString)km/\(Int(seconds / 60))分"
@@ -148,6 +149,11 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         get { distanceUnitRaw.flatMap(DistanceUnit.init) ?? TimingUnitPrefs.distance(for: name) }
         set { distanceUnitRaw = newValue.rawValue; TimingUnitPrefs.setDistance(newValue, for: name) }
     }
+    /// 重量单位：动作单独设置 → 器械设置 → 训练单位（按标准动作名记住）
+    var weightUnit: WeightUnit {
+        get { WeightUnit.forExercise(baseName) }
+        nonmutating set { WeightUnit.setExerciseOverride(newValue, for: baseName) }
+    }
     func summary(_ s: WorkoutSet) -> String {
         switch recordType {
         case .time:
@@ -156,7 +162,7 @@ struct SessionExercise: Codable, Identifiable, Hashable {
         case .distanceTime:
             let t = durationUnit.text(s.seconds)
             return s.distanceKm > 0 ? distanceUnit.text(s.distanceKm) + "/" + t : t
-        default: return s.summary(recordType)
+        default: return s.summary(recordType, unit: weightUnit)
         }
     }
     var best1RM: Double { doneSets.map(\.estimated1RM).max() ?? 0 }

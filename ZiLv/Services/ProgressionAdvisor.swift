@@ -63,8 +63,8 @@ enum ProgressionAdvisor {
         return SessionStat(topWeight: top, repsAtTop: atTop, workingSets: working.count, best1RM: e1rm)
     }
 
-    /// 按器械步长取整（按当前显示单位取整，避免磅数出现零碎小数）
-    static func round(_ kg: Double, kgStep: Double, unit: WeightUnit = .current) -> Double {
+    /// 按器械步长取整（按这个动作的显示单位取整，避免磅数出现零碎小数）
+    static func round(_ kg: Double, kgStep: Double, unit: WeightUnit) -> Double {
         let step = unit.coarseStep(kgStep: kgStep)
         let v = (unit.fromKg(kg) / step).rounded() * step
         return unit.kgFromInput(v)
@@ -72,7 +72,7 @@ enum ProgressionAdvisor {
 
     /// history：这个动作最近几次训练完成的组（最新在前）
     static func advise(history: [[WorkoutSet]], goal: FitnessGoal, recordType: RecordType,
-                       kgStep: Double = 2.5, lowerBody: Bool = false, unit: WeightUnit = .current) -> ProgressionAdvice? {
+                       kgStep: Double = 2.5, lowerBody: Bool = false, unit: WeightUnit) -> ProgressionAdvice? {
         let stats = history.compactMap(stat)
         guard stats.count >= 2 else { return nil }
         let range = repRange(goal, recordType: recordType)
@@ -184,6 +184,7 @@ enum ProgressionAdvisor {
         let history = SessionStore.history(of: name, in: sessions, excluding: uid).prefix(5).map(\.exercise.sets)
         return advise(history: Array(history), goal: goal, recordType: ex.recordType,
                       kgStep: [.dumbbell, .kettlebell].contains(ex.equipment) ? 1 : 2.5,
-                      lowerBody: [.legs, .glutes].contains(ex.bodyPart))
+                      lowerBody: [.legs, .glutes].contains(ex.bodyPart),
+                      unit: WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue))
     }
 }

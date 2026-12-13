@@ -140,6 +140,6 @@ struct DayDetailView: View {
     private func lastText(_ e: WatchPlanExercise) -> String? {
         guard let sets = store.plan?.previousSets[e.name], !sets.isEmpty else { return nil }
         let working = sets.filter { $0.kind != .warmup }
-        return (working.isEmpty ? sets : working).prefix(3).map { $0.summary(e.recordType) }.joined(separator: " ")
+        return (working.isEmpty ? sets : working).prefix(3).map { $0.summary(e.recordType, unit: e.unit) }.joined(separator: " ")
     }
 }

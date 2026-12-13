@@ -36,10 +36,10 @@ final class TrainingInsightsTests: XCTestCase {
         XCTAssertEqual(r.maxWeightDate, d2)
         XCTAssertEqual(r.best1RM, 55 * (1 + 12.0 / 30), accuracy: 0.01)
         XCTAssertEqual(r.bestVolume, 62.5 * 5 + 55 * 12, "第二次的容量更大")
-        XCTAssertNotNil(PersonalRecords.isRecord(done(65, 3), previous: r))
-        XCTAssertNotNil(PersonalRecords.isRecord(done(60, 12), previous: r), "1RM 新纪录")
-        XCTAssertNil(PersonalRecords.isRecord(done(60, 8), previous: r))
-        XCTAssertNil(PersonalRecords.isRecord(done(80, 1, .warmup), previous: r), "热身组不算")
+        XCTAssertNotNil(PersonalRecords.isRecord(done(65, 3), previous: r, unit: .kg))
+        XCTAssertNotNil(PersonalRecords.isRecord(done(60, 12), previous: r, unit: .kg), "1RM 新纪录")
+        XCTAssertNil(PersonalRecords.isRecord(done(60, 8), previous: r, unit: .kg))
+        XCTAssertNil(PersonalRecords.isRecord(done(80, 1, .warmup), previous: r, unit: .kg), "热身组不算")
         // 余力计入估算 1RM
         let withRIR = PersonalRecords.all([session(d1, [("卧推", [done(60, 8, rir: 2)])])]).first!
         XCTAssertEqual(withRIR.best1RM, 60 * (1 + 10.0 / 30), accuracy: 0.01)
@@ -66,7 +66,7 @@ final class TrainingInsightsTests: XCTestCase {
         DeloadPlanner.start(now: now)
         XCTAssertTrue(DeloadPlanner.isActive)
         let reduced = DeloadPlanner.apply([WorkoutSet(kind: .warmup, weight: 40, reps: 10)] + Array(repeating: WorkoutSet(weight: 100, reps: 5), count: 5)
-                                          + [WorkoutSet(kind: .drop, weight: 80, reps: 8)], kgStep: 2.5)
+                                          + [WorkoutSet(kind: .drop, weight: 80, reps: 8)], kgStep: 2.5, unit: .kg)
         XCTAssertEqual(reduced.filter { $0.kind == .working }.count, 3, "5 组 → 3 组")
         XCTAssertEqual(reduced.filter { $0.kind == .working }.first?.weight, 90)
         XCTAssertFalse(reduced.contains { $0.kind == .drop }, "减量周不做递减组")

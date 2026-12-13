@@ -12,7 +12,7 @@ struct WeightFatChart: View {
     private struct FatPoint { var date: Date; var value: Double; var measured: Bool }
     private struct Segment: Identifiable { var id: Int; var a: FatPoint; var b: FatPoint; var measured: Bool }
 
-    private var unit: WeightUnit { WeightUnit.current }
+    private var unit: WeightUnit { WeightUnit.body }
     private var sorted: [WeightRecord] { weights.sorted { $0.date < $1.date } }
 
     /// 体重轴范围（含目标体重时一起算进去）
@@ -153,7 +153,7 @@ struct WeightFatChart: View {
             } else {
                 legendItem(.gray, "体脂率：无数据", dashed: true)
             }
-            if let target, target > 0 { legendItem(.green, "目标 \(target.weightText)", dashed: true) }
+            if let target, target > 0 { legendItem(.green, "目标 \(target.bodyWeightText)", dashed: true) }
         }
         .font(.caption2).foregroundStyle(.secondary)
     }
@@ -214,7 +214,7 @@ struct WeightDataView: View {
                 ForEach(weights) { w in
                     LabeledContent {
                         VStack(alignment: .trailing, spacing: 1) {
-                            Text(w.weightKg.weightText)
+                            Text(w.weightKg.bodyWeightText)
                             Text(w.bodyFatPercent > 0 ? String(format: "体脂 %.1f%%", w.bodyFatPercent) : "无体脂数据")
                                 .font(.caption).foregroundStyle(w.bodyFatPercent > 0 ? Color.orange : Color.secondary)
                         }
@@ -255,7 +255,7 @@ struct WeightDataView: View {
         if let first = rs.first, let last = rs.last, rs.count >= 2 {
             let trend = WeightTrend.smoothed(rs.map { ($0.date, $0.weightKg) })
             let change = (trend.last?.trend ?? last.weightKg) - (trend.first?.trend ?? first.weightKg)
-            LabeledContent("趋势变化", value: String(format: "%+.1f %@", WeightUnit.current.fromKg(change), WeightUnit.current.symbol))
+            LabeledContent("趋势变化", value: String(format: "%+.1f %@", WeightUnit.body.fromKg(change), WeightUnit.body.symbol))
             let fats = rs.filter { $0.bodyFatPercent > 0 }
             if let f0 = fats.first, let f1 = fats.last, fats.count >= 2 {
                 LabeledContent("体脂率变化", value: String(format: "%.1f%% → %.1f%%", f0.bodyFatPercent, f1.bodyFatPercent))

@@ -46,13 +46,13 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加
     var volume: Double { sidedVolume }
 
-    /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"
-    func summary(_ type: WatchRecordType) -> String {
+    /// 简短描述，如 "60kg×8"；单侧 "20kg×左8/右7"。unit 为这个动作的重量单位
+    func summary(_ type: WatchRecordType, unit: WeightUnit) -> String {
         if let s = sidedSummary(weightReps: type == .weightReps, timed: type == .time,
-                                weightText: { WeightUnit.current.text($0, space: false) },
+                                weightText: { unit.text($0, space: false) },
                                 durationText: { ($0 >= 120 ? DurationUnit.minute : .second).text($0) }) { return s }
         switch type {
-        case .weightReps: return "\(WeightUnit.current.text(weight, space: false))×\(reps)"
+        case .weightReps: return "\(unit.text(weight, space: false))×\(reps)"
         case .reps: return "\(reps)次"
         case .time: return (seconds >= 120 ? DurationUnit.minute : .second).text(seconds)
         case .distanceTime:
@@ -62,7 +62,7 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// 按指定单位的简短描述
-    func summary(_ type: WatchRecordType, duration: DurationUnit, distance: DistanceUnit) -> String {
+    func summary(_ type: WatchRecordType, unit: WeightUnit, duration: DurationUnit, distance: DistanceUnit) -> String {
         switch type {
         case .time:
             if isUnilateral { return "左\(duration.text(seconds)) 右\(duration.text(seconds(.right)))" }
@@ -70,7 +70,7 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
         case .distanceTime:
             let t = duration.text(seconds)
             return distanceKm > 0 ? distance.text(distanceKm) + "/" + t : t
-        default: return summary(type)
+        default: return summary(type, unit: unit)
         }
     }
 }
@@ -94,6 +94,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var distanceUnit: DistanceUnit? = nil
     /// 加减重量的步长（哑铃/壶铃 1kg，其余 2.5kg）
     var weightStep: Double = 2.5
+    /// 这个动作的重量单位（iPhone 按动作 → 器械 → 训练单位解析；旧版本没有 = 训练单位）
+    var weightUnit: WeightUnit? = nil
     /// 训练方式（旧数据没有 = 常规组）
     var scheme: TrainingScheme? = nil
     /// 个人纪录（手表上破纪录时提醒）
@@ -120,6 +122,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
+    /// 实际使用的重量单位
+    var unit: WeightUnit { weightUnit ?? WeightUnit.training }
 
     /// 自动记组的运动类别
     var resolvedAutoSetMotion: AutoSetMotion {
@@ -131,7 +135,7 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
         // 非常规训练方式：按上次成绩估算 1RM，预测目标次数下的重量再生成各组（之后可以改）
         if let scheme, scheme != .straight, recordType == .weightReps, sets > 0 {
             let e1 = TrainingScheme.e1RM(previous.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
-            let unit = WeightUnit.current
+            let unit = self.unit
             let step = unit.coarseStep(kgStep: weightStep)
             let round: (Double) -> Double = { kg in unit.kgFromInput((unit.fromKg(kg) / step).rounded() * step) }
             let base = round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
@@ -207,8 +211,10 @@ struct WatchPlanPayload: Codable, Sendable {
     var days: [WatchPlanDay]
     /// 动作名 → 上次训练该动作完成的组
     var previousSets: [String: [WatchSetDTO]]
-    /// iPhone 上选择的重量单位（旧版本没有，按公斤）
+    /// iPhone 上的训练重量单位（旧版本没有，按公斤；旧版手表把它当作唯一的重量单位）
     var weightUnit: WeightUnit? = nil
+    /// iPhone 上的体重单位（旧版本没有 = 同训练单位）
+    var bodyWeightUnit: WeightUnit? = nil
     /// 减量周进行中
     var deload: Bool? = nil
 
@@ -231,10 +237,16 @@ struct WatchFinishedExercise: Codable, Hashable, Identifiable, Sendable {
     var variant: String? = nil
     /// 可选的变体（手表上换变体用；旧版本没有 = 不能换）
     var variantOptions: [String]? = nil
+    /// 这个动作的重量单位（旧版本没有 = 训练单位）
+    var weightUnit: WeightUnit? = nil
 
     var doneSets: [WatchSetDTO] { sets.filter(\.done) }
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
+    /// 实际使用的重量单位
+    var unit: WeightUnit { weightUnit ?? WeightUnit.training }
+    /// 简短描述某一组
+    func summary(_ s: WatchSetDTO) -> String { s.summary(recordType, unit: unit) }
     /// 容量：分左右记录的组两侧相加；单侧动作只记了一行（没分左右）的组按两侧算，×2
     var volume: Double { sets.reduce(0) { $0 + $1.volume * ((unilateral ?? false) && !$1.isUnilateral ? 2 : 1) } }
 }
@@ -258,7 +270,7 @@ struct WatchFinishedSession: Codable, Identifiable, Sendable {
 
     var duration: TimeInterval { endedAt.timeIntervalSince(startedAt) }
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }
-    /// 总容量（kg），热身组不计
+    /// 总容量（kg），热身组不计；显示时用训练单位
     var totalVolume: Double { exercises.reduce(0) { $0 + $1.volume } }
 }
 
@@ -425,7 +437,7 @@ enum TrainingEdits {
         while newSets.count < remaining { var s = newSets.last ?? WatchSetDTO(); s.id = UUID(); s.done = false; newSets.append(s) }
         let new = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds, sets: newSets,
                                         durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit, unilateral: pe.unilateral,
-                                        variant: pe.variant, variantOptions: pe.variantOptions)
+                                        variant: pe.variant, variantOptions: pe.variantOptions, weightUnit: pe.weightUnit)
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)

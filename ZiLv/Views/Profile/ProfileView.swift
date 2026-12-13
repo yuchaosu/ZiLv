@@ -32,7 +32,7 @@ struct ProfileView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(profile.name).font(.title2.bold())
-                            Text("\(profile.sex.title) · \(profile.age) 岁 · \(Int(profile.heightCm)) cm · \(profile.weightKg.weightText)")
+                            Text("\(profile.sex.title) · \(profile.age) 岁 · \(Int(profile.heightCm)) cm · \(profile.weightKg.bodyWeightText)")
                                 .font(.subheadline).foregroundStyle(.secondary)
                             Label(profile.goal.title, systemImage: profile.goal.symbol)
                                 .font(.caption).foregroundStyle(Color.brand)
@@ -67,7 +67,7 @@ struct ProfileView: View {
                         LabeledContent("实测日常消耗", value: "\(Int(e.baseline)) 千卡/天")
                         Toggle("按实测校准每日目标", isOn: $adaptiveTDEE)
                             .onChange(of: adaptiveTDEE) { UserDefaults.standard.set(e.baseline, forKey: WeightTrend.adaptiveValueKey) }
-                        Text("根据最近 \(e.loggedDays) 天的饮食记录和体重趋势（\(String(format: "%+.1f", WeightUnit.current.fromKg(e.trendChangeKg))) \(WeightUnit.current.symbol)）推算，已扣除运动消耗。记录越完整越准。")
+                        Text("根据最近 \(e.loggedDays) 天的饮食记录和体重趋势（\(String(format: "%+.1f", WeightUnit.body.fromKg(e.trendChangeKg))) \(WeightUnit.body.symbol)）推算，已扣除运动消耗。记录越完整越准。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } header: {
@@ -80,7 +80,7 @@ struct ProfileView: View {
                         WeightFatChart(weights: recent, target: profile.targetWeightKg, height: 180)
                     }
                     if let last = weights.last {
-                        LabeledContent("最近一次", value: last.weightKg.weightText
+                        LabeledContent("最近一次", value: last.weightKg.bodyWeightText
                                        + (last.bodyFatPercent > 0 ? String(format: " · 体脂 %.1f%%", last.bodyFatPercent) : ""))
                     }
                     NavigationLink { WeightDataView(profile: profile) } label: {
@@ -173,7 +173,7 @@ struct WeightEntryView: View {
     @State private var value: Double?
     @FocusState private var weightFocused: Bool
 
-    private var unit: WeightUnit { .current }
+    private var unit: WeightUnit { .body }
     private var kg: Double? { value.map { unit.toKg($0) } }
     private var valid: Bool { kg.map { (30...200).contains($0) } ?? false }
 

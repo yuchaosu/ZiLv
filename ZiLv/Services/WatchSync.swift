@@ -32,6 +32,7 @@ enum WatchPayloadMapper {
             durationUnit: TimingUnitPrefs.duration(for: ex.name, cardio: ex.category == .cardio || ex.recordType == .distanceTime),
             distanceUnit: TimingUnitPrefs.distance(for: ex.name),
             weightStep: [.dumbbell, .kettlebell].contains(ex.equipment) ? 1 : 2.5,
+            weightUnit: WeightUnit.forExercise(name: ex.name, equipment: ex.equipment.rawValue),
             scheme: pe.scheme == .straight ? nil : pe.scheme,
             healthActivityRaw: ex.healthType.rawValue,
             prescription: pe.prescription,
@@ -80,7 +81,8 @@ enum WatchPayloadMapper {
         }
         let names = Set(days.flatMap { $0.exercises.map(\.name) })
         return WatchPlanPayload(planTitle: plan.title, generatedAt: now, days: days,
-                                previousSets: previousSets(for: names, sessions: sessions), weightUnit: WeightUnit.current,
+                                previousSets: previousSets(for: names, sessions: sessions),
+                                weightUnit: WeightUnit.training, bodyWeightUnit: WeightUnit.body,
                                 deload: DeloadPlanner.isActive ? true : nil)
     }
 

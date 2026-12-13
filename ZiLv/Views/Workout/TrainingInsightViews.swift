@@ -95,13 +95,14 @@ struct PersonalRecordsView: View {
         List {
             if all.isEmpty { Text("完成训练后，这里会记录每个动作的最好成绩。").foregroundStyle(.secondary) }
             ForEach(all) { r in
+                let unit = WeightUnit.forExercise(r.name)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(r.name).font(.headline)
                     if r.maxWeight > 0 {
                         HStack(spacing: 12) {
-                            stat("最大重量", r.maxWeight.weightText, r.maxWeightDate)
-                            stat("估算 1RM", r.best1RM.weightText, r.best1RMDate)
-                            stat("单次容量", "\(Int(WeightUnit.current.fromKg(r.bestVolume))) \(WeightUnit.current.symbol)", r.bestVolumeDate)
+                            stat("最大重量", unit.text(r.maxWeight), r.maxWeightDate)
+                            stat("估算 1RM", unit.text(r.best1RM), r.best1RMDate)
+                            stat("单次容量", "\(Int(unit.fromKg(r.bestVolume))) \(unit.symbol)", r.bestVolumeDate)
                         }
                     } else {
                         stat("单组最多", "\(r.maxReps) 次", r.maxRepsDate)

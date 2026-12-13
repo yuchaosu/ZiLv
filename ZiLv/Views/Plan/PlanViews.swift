@@ -324,7 +324,8 @@ struct PlanDayDetailView: View {
             for i in list.indices where list[i].recordType == .weightReps || list[i].recordType == .reps {
                 let ex = ExerciseLibrary.named(list[i].name)
                 list[i].sets = DeloadPlanner.apply(list[i].sets,
-                                                        kgStep: ex.map { [.dumbbell, .kettlebell].contains($0.equipment) ? 1 : 2.5 } ?? 2.5)
+                                                        kgStep: ex.map { [.dumbbell, .kettlebell].contains($0.equipment) ? 1 : 2.5 } ?? 2.5,
+                                                        unit: list[i].weightUnit)
             }
         }
         let s = WorkoutSession(title: DeloadPlanner.isActive ? day.title + "（减量）" : day.title, exercises: list)
