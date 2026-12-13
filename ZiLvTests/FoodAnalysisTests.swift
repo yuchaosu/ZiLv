@@ -115,7 +115,10 @@ final class FoodAnalysisTests: XCTestCase {
             XCTAssertEqual(card.reasons.map(\.title), shared.reasons.map(\.title), s.title)
             XCTAssertEqual(card.microHighlights, shared.microHighlights, s.title)
             XCTAssertEqual(card.nutriScore, shared.nutriScore)
-            XCTAssertFalse(card.microHighlights.isEmpty, "\(s.title)：铁 4 mg / 100 g 至少是来源")
+            // 中国 / 欧盟按每 100 g：铁 4 mg ≥ 15% 参考值 → 至少是来源；
+            // FDA 按每份（这里 1 包 = 40 g）：铁 1.6 mg ≈ 9% DV、钙 80 mg ≈ 6% DV，都不到 10%，不算来源
+            if s == .fda { XCTAssertTrue(card.microHighlights.isEmpty, s.title) }
+            else { XCTAssertFalse(card.microHighlights.isEmpty, "\(s.title)：铁 4 mg / 100 g 至少是来源") }
         }
         // 记录详情页（成品记录）用同一个输入
         XCTAssertEqual(EntryProductHealthSection.nutrition(i), input.nutrition)
