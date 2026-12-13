@@ -11,7 +11,7 @@ struct PlanSetupView: View {
     @State private var minutes = 45
     @State private var gym = true
     @State private var mode: SchedulingMode = .rolling
-    @State private var cardio = AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .afterStrength)
+    @State private var cardio = AddOnRule(kind: .cardio, frequency: .everyNDays, n: 1, placement: .separateDay)
 
     var body: some View {
         NavigationStack {

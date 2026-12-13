@@ -162,7 +162,7 @@ struct RollingSettings: Codable, Hashable {
     var restWeekdays: [Int] = [6]
     /// 固定训练日模式下的训练日
     var trainingWeekdays: [Int] = [0, 2, 4]
-    var cardio = AddOnRule(kind: .cardio)
+    var cardio = AddOnRule(kind: .cardio, placement: .separateDay)
     var hiit = AddOnRule(kind: .hiit)
     var mobility = AddOnRule(kind: .mobility)
     /// 每几周安排一次减量周（训练量 60%）；0 = 关
@@ -179,7 +179,7 @@ struct RollingSettings: Codable, Hashable {
         restBudget = try c.decodeIfPresent(Int.self, forKey: .restBudget) ?? 1
         restWeekdays = try c.decodeIfPresent([Int].self, forKey: .restWeekdays) ?? [6]
         trainingWeekdays = try c.decodeIfPresent([Int].self, forKey: .trainingWeekdays) ?? [0, 2, 4]
-        cardio = try c.decodeIfPresent(AddOnRule.self, forKey: .cardio) ?? AddOnRule(kind: .cardio)
+        cardio = try c.decodeIfPresent(AddOnRule.self, forKey: .cardio) ?? AddOnRule(kind: .cardio, placement: .separateDay)
         hiit = try c.decodeIfPresent(AddOnRule.self, forKey: .hiit) ?? AddOnRule(kind: .hiit)
         mobility = try c.decodeIfPresent(AddOnRule.self, forKey: .mobility) ?? AddOnRule(kind: .mobility)
         deloadEveryWeeks = try c.decodeIfPresent(Int.self, forKey: .deloadEveryWeeks) ?? 0
