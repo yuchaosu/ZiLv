@@ -45,7 +45,7 @@ final class LabelMicroTests: XCTestCase {
         XCTAssertEqual(r.micros[.vitaminA]!, 80, accuracy: 0.001)     // 10% × 800
         XCTAssertEqual(r.micros[.zinc]!, 2.25, accuracy: 0.001)       // 15% × 15
         XCTAssertEqual(r.microsFromPercent, [.calcium, .iron, .vitaminC, .vitaminA, .zinc])
-        XCTAssertTrue(r.warnings.contains { $0.contains("NRV%") && $0.contains("钙") })
+        XCTAssertTrue(r.warnings.contains { $0.contains("营养素参考值") && $0.contains("钙") })
         // 三大营养素、钠不受影响
         XCTAssertEqual(r.sodiumMg, 200)
         XCTAssertEqual(r.per100.carbs, 70)
@@ -116,7 +116,7 @@ final class LabelMicroTests: XCTestCase {
         // 维生素 D 400 IU = 10 μg
         XCTAssertEqual(r.micros[.vitaminD]!, 10 * k, accuracy: 0.01)
         XCTAssertFalse(r.microsFromPercent.contains(.vitaminD))
-        XCTAssertTrue(r.warnings.contains { $0.contains("%DV") })
+        XCTAssertTrue(r.warnings.contains { $0.contains("每日参考值") })
     }
 
     /// OCR 噪声：全角数字和％、µ（微符号）、下标、按列读出

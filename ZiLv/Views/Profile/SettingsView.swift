@@ -155,6 +155,7 @@ struct UnitsSettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(NutritionStandard.storageKey) private var standardRaw = NutritionStandard.both.rawValue
+    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
     @Query private var profiles: [UserProfile]
     @State private var picking = false
 
@@ -243,8 +244,14 @@ struct UnitsSettingsView: View {
                 Picker("饮食分析标准", selection: $standardRaw) {
                     ForEach(NutritionStandard.allCases) { Text($0.title).tag($0.rawValue) }
                 }
+                Picker("成分健康度标准", selection: $healthStdRaw) {
+                    Text("跟随饮食分析标准（\(HealthStandard.following(NutritionStandard(rawValue: standardRaw) ?? .both).title)）").tag("")
+                    ForEach(HealthStandard.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .accessibilityIdentifier("settings.healthStandard")
+                NavigationLink { NutritionStandardsInfoView() } label: { Text("标准说明") }
             } footer: {
-                Text("中国：GB 28050 营养标签、中国居民膳食指南；美国：FDA 营养标签 %DV 与营养声称、美国膳食指南（DGA）。影响成品成分分析和日历中的饮食建议。")
+                Text("饮食分析标准影响成品营养分析、微量营养素参考摄入量和日历中的饮食建议。成分健康度标准决定配料表分析的营养高低、评级和添加剂监管说明；在成分健康度卡片上切换也会记住。")
             }
         }
         // 使用指南「数据与设置」：滚到要讲的那一行
@@ -405,5 +412,45 @@ struct NotificationSettingsView: View {
     private func requestPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         refresh += 1
+    }
+}
+
+/// 设置 → 单位与营养标准 → 标准说明：各标准的完整名称与方法
+struct NutritionStandardsInfoView: View {
+    var body: some View {
+        List {
+            Section {
+                Text("中国：GB 28050《预包装食品营养标签通则》（营养标签、营养素参考值 NRV、营养声称条件）、《中国居民膳食指南（2022）》、《中国居民膳食营养素参考摄入量（2023 版）》。")
+                Text("美国：美国食品药品监督管理局（FDA, U.S. Food and Drug Administration）营养成分表每日参考值（Daily Value，%DV）与营养声称规定；美国膳食指南（Dietary Guidelines for Americans）与膳食营养素参考摄入量（Dietary Reference Intakes, DRI）。")
+            } header: {
+                Text("饮食分析标准")
+            } footer: {
+                Text("成品营养分析、微量营养素参考摄入量、日历中的饮食建议按这里的设置。")
+            }
+            ForEach(HealthStandard.allCases) { s in
+                Section {
+                    Text(s.fullTitle)
+                    Text(s.method).font(.footnote).foregroundStyle(.secondary)
+                    Text(Self.additiveSource(s)).font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("成分健康度 · \(s.title)")
+                }
+            }
+            Section {
+                Text("超加工估计参考 NOVA 分类（Monteiro 等，2019）；添加糖参考 WHO 2015 游离糖指南；非糖甜味剂参考 WHO 2023 指南；致癌性分类参考国际癌症研究机构（IARC）专著。")
+            } header: {
+                Text("通用参考")
+            }
+        }
+        .navigationTitle("标准说明")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func additiveSource(_ s: HealthStandard) -> String {
+        switch s {
+        case .china: return "添加剂：GB 2760《食品添加剂使用标准》；过敏原：GB 7718《预包装食品标签通则》推荐标示的类别。"
+        case .fda: return "添加剂：美国食品药品监督管理局（FDA）批准的食品添加剂、色素添加剂与公认安全物质（GRAS）；过敏原：美国规定的 9 类主要食物过敏原（含芝麻）。"
+        case .eu: return "添加剂：欧盟食品添加剂法规（Regulation (EC) No 1333/2008 on food additives）的 E 编号许可清单；过敏原：欧盟食品信息法规（Regulation (EU) No 1169/2011 on the provision of food information to consumers）附录 II 的 14 类过敏原。"
+        }
     }
 }

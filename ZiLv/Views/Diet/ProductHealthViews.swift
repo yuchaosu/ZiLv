@@ -8,16 +8,20 @@ import PhotosUI
 struct ProductIngredientsSections: View {
     @Binding var edit: LabelEdit
 
+    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
+    @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
+
     var body: some View {
         IngredientsCaptureSection(text: $edit.ingredientsText)
-        let report = edit.healthReport
+        let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
+        let report = edit.healthReport(standard: std)
         if !report.isEmpty {
             Section {
-                ProductHealthCard(report: report)
+                ProductHealthCard(report: report, standard: $healthStdRaw)
             } header: {
                 Text("成分健康度")
             } footer: {
-                Text("按配料表和营养成分规则估计，仅供参考；GB 2760 许可的添加剂按规定范围和限量使用是安全的。点每一条可看说明。")
+                Text("按配料表和营养成分规则估计，仅供参考；许可的添加剂按规定范围和限量使用是安全的。点每一条可看说明。")
             }
         }
     }
@@ -151,6 +155,8 @@ extension AdditiveTier {
 
 struct ProductHealthCard: View {
     let report: ProductHealthReport
+    /// 选择器写入的标准（UserDefaults 原值，空 = 跟随饮食分析标准）；nil = 不显示选择器
+    var standard: Binding<String>? = nil
     @State private var expanded: Set<String> = []
     @State private var showAdditives = false
 
@@ -165,6 +171,13 @@ struct ProductHealthCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let standard {
+                Picker("判断标准", selection: Binding(get: { report.standard }, set: { standard.wrappedValue = $0.rawValue })) {
+                    ForEach(HealthStandard.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("health.standard")
+            }
             header
             if report.hasIngredients { countChips }
             if !report.lights.isEmpty { lightsRow }
@@ -174,6 +187,8 @@ struct ProductHealthCard: View {
                 }
             }
             if !report.additives.isEmpty { additiveList }
+            Text(report.standard.method).font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
     }
@@ -189,12 +204,26 @@ struct ProductHealthCard: View {
             } else {
                 Text("数据不足").font(.headline).foregroundStyle(.secondary)
             }
+            if let ns = report.nutriScore { nutriScoreBadge(ns) }
             VStack(alignment: .leading, spacing: 1) {
                 if let novaText { Text("加工程度：\(novaText)").font(.caption) }
                 Text(report.hasIngredients ? "配料 \(report.list.topLevelCount) 样 · 添加剂 \(report.additives.count) 种" : "还没有配料表，只按营养成分判断")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func nutriScoreBadge(_ ns: NutriScore) -> some View {
+        let colors: [NutriScore.Letter: Color] = [.A: Color(red: 0.0, green: 0.51, blue: 0.25), .B: Color(red: 0.52, green: 0.73, blue: 0.18),
+                                                  .C: Color(red: 0.98, green: 0.80, blue: 0.0), .D: Color(red: 0.93, green: 0.51, blue: 0.0),
+                                                  .E: Color(red: 0.90, green: 0.24, blue: 0.07)]
+        return VStack(spacing: 0) {
+            Text(ns.letter.rawValue).font(.headline.bold()).foregroundStyle(.white)
+            Text("营养评分").font(.system(size: 8, weight: .semibold)).foregroundStyle(.white)
+        }
+        .frame(width: 44, height: 36)
+        .background(colors[ns.letter] ?? .gray, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityLabel("营养评分 \(ns.letter.rawValue)")
     }
 
     private var countChips: some View {
@@ -224,15 +253,26 @@ struct ProductHealthCard: View {
             HStack(spacing: 6) {
                 ForEach(report.lights) { l in
                     VStack(spacing: 2) {
-                        Text("\(l.nutrient) \(l.level.title)").font(.caption2.bold())
+                        Text("\(l.nutrient) \(l.level.title)").font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.8)
                         Text(l.valueText).font(.caption2.monospacedDigit())
+                        if let c = l.caption {
+                            Text(c).font(.system(size: 9).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        }
                     }
                     .padding(.vertical, 5).frame(maxWidth: .infinity)
                     .background(l.level.color.opacity(0.22), in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(l.level.color, lineWidth: 1))
                 }
             }
-            Text("交通灯按英国 FSA 每 100 g（饮料每 100 mL）标准").font(.caption2).foregroundStyle(.secondary)
+            Text(lightsNote).font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var lightsNote: String {
+        switch report.standard {
+        case .eu: return "交通灯按英国食品标准局\(report.lightsBasis)的阈值"
+        case .china: return "\(report.lightsBasis)：低按中国营养声称条件，高为达到每日参考量（营养素参考值 / 膳食指南上限）的 20%"
+        case .fda: return "\(report.lightsBasis)占每日参考值的百分比：≤5% 低，≥20% 高"
         }
     }
 
@@ -317,7 +357,7 @@ struct ChipFlow: Layout {
 struct ProductHealthBadge: View {
     let food: CustomFood
     var body: some View {
-        if food.ingredientsText?.isEmpty == false, let g = food.healthReport.grade {
+        if food.ingredientsText?.isEmpty == false, let g = food.healthReport(standard: .current).grade {
             FoodTag(text: g.title, color: g.color)
                 .accessibilityLabel("成分健康度\(g.title)")
         }
@@ -328,15 +368,18 @@ struct ProductHealthBadge: View {
 struct EntryProductHealthSection: View {
     let entry: FoodEntry
     @Query private var foods: [CustomFood]
+    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
+    @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
 
     var body: some View {
         let list = entry.ingredients
         if list.count == 1, let i = list.first {
             let text = i.ingredientsText ?? foods.first { $0.kind == .product && $0.displayName == i.name }?.ingredientsText
             if let text, !text.isEmpty {
-                let report = ProductHealth.analyze(ingredients: text, nutrition: Self.nutrition(i))
+                let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
+                let report = ProductHealth.analyze(ingredients: text, nutrition: Self.nutrition(i), standard: std)
                 Section {
-                    ProductHealthCard(report: report)
+                    ProductHealthCard(report: report, standard: $healthStdRaw)
                 } header: {
                     Text("成分健康度")
                 } footer: {
@@ -349,9 +392,11 @@ struct EntryProductHealthSection: View {
     static func nutrition(_ i: Ingredient) -> HealthNutrition {
         let e = i.extras ?? []
         func m(_ x: Micro) -> Double { x.rawValue < e.count ? (e[x.rawValue] ?? -1) : -1 }
+        let serving = !["g", "mL"].contains(i.unit) && i.unitGrams > 0 ? i.unitGrams : nil
         return HealthNutrition(per100g: i.per100.fat,
-                               extras: NutrientExtras(sugar: m(.sugar), sodiumMg: m(.sodium), saturatedFat: m(.saturatedFat)),
-                               liquidDensity: i.density)
+                               extras: NutrientExtras(sugar: m(.sugar), sodiumMg: m(.sodium), saturatedFat: m(.saturatedFat),
+                                                      fiber: m(.fiber)),
+                               liquidDensity: i.density, kcal: i.per100.kcal, protein: i.per100.protein, servingGrams: serving)
     }
 }
 
@@ -365,6 +410,7 @@ enum ProductHealthDemo {
         var e = LabelEdit()
         e.name = "示例夹心饼干"; e.brand = "示例"
         e.kcal = 486; e.protein = 6.5; e.fat = 21; e.saturatedFat = 9.8; e.carbs = 66; e.sugar = 24; e.sodiumMg = 310; e.transFat = 0
+        e.fiber = 2.1; e.addedSugar = 22; e.servingGrams = 30
         e.ingredientsText = ingredients
         return e
     }
@@ -372,11 +418,16 @@ enum ProductHealthDemo {
 
 struct ProductHealthDebugScreen: View {
     @State private var edit = ProductHealthDemo.edit
+    @AppStorage(HealthStandard.storageKey) private var healthStdRaw = ""
+    @AppStorage(NutritionStandard.storageKey) private var nutritionStdRaw = NutritionStandard.both.rawValue
     var body: some View {
         NavigationStack {
             Form {
                 Section { LabeledContent("名称", value: "\(edit.brand) \(edit.name)") }
-                ProductIngredientsSections(edit: $edit)
+                // 截图时先看到卡片：成分健康度在前，配料表录入在后
+                let std = HealthStandard.resolve(stored: healthStdRaw, nutrition: NutritionStandard(rawValue: nutritionStdRaw) ?? .both)
+                Section("成分健康度") { ProductHealthCard(report: edit.healthReport(standard: std), standard: $healthStdRaw) }
+                IngredientsCaptureSection(text: $edit.ingredientsText)
             }
             .navigationTitle("成分健康度（示例）")
             .navigationBarTitleDisplayMode(.inline)

@@ -221,7 +221,7 @@ struct NutritionLabelScanView: View {
         Section {
             ForEach(found) { m in
                 EditValueRow(title: m.title, value: microBinding(m), unit: m.unit, decimals: 2,
-                             note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按 %DV 推算" : "按 NRV% 推算") : nil)
+                             note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按每日参考值推算" : "按营养素参考值推算") : nil)
             }
             DisclosureGroup(found.isEmpty ? "补充维生素、矿物质（包装上有就填）" : "补充其他项") {
                 ForEach(Micro.additional.filter { !found.contains($0) }) { m in
@@ -231,7 +231,7 @@ struct NutritionLabelScanView: View {
         } header: {
             Text(found.isEmpty ? "维生素、矿物质" : "维生素、矿物质（识别到 \(found.count) 项）")
         } footer: {
-            Text("按\(edit.basisTitle)。只印了 NRV% / %DV 的项按参考值推算（中国 GB 28050、美国 FDA），请对照包装核对。")
+            Text("按\(edit.basisTitle)。只印了营养素参考值百分比 / 每日参考值百分比的项按参考值推算（中国标准、美国 FDA），请对照包装核对。")
         }
     }
 
@@ -496,7 +496,7 @@ struct LabelAnalysisView: View {
         var out: [String] = []
         let u = unitWord, half = isLiquid ? 0.5 : 1.0
         func n(_ v: Double) -> String { v.cleanString }
-        if b100.protein >= 12 * half { out.append("高蛋白（≥\(n(12 * half)) g/\(u)，GB 28050）") }
+        if b100.protein >= 12 * half { out.append("高蛋白（≥\(n(12 * half)) g/\(u)）") }
         else if b100.protein >= 6 * half { out.append("蛋白质来源（≥\(n(6 * half)) g/\(u)）") }
         if isLiquid && b100.kcal <= 4 { out.append("无能量（≤4 千卡/100 mL）") }
         else if isLiquid && b100.kcal <= 20 { out.append("低能量（≤20 千卡/100 mL）") }
@@ -544,7 +544,7 @@ struct LabelAnalysisView: View {
     private var usSection: some View {
         let n = us
         return VStack(alignment: .leading, spacing: 6) {
-            Text("美国标准（每份 \(servingText)，FDA %DV）").font(.subheadline.bold())
+            Text("美国标准（每份 \(servingText)，FDA 每日参考值）").font(.subheadline.bold())
             Text("Calories \(Int(perServing(per100.kcal)))").font(.footnote.bold())
             ForEach(Self.dailyValues, id: \.0) { name, key, dv, u in
                 let value = n[keyPath: key]
@@ -562,7 +562,7 @@ struct LabelAnalysisView: View {
                     }
                 }
             }
-            Text("FDA 判断法：单项 ≤5% DV 为低，≥20% DV 为高（纤维、蛋白质越高越好；脂肪、饱和脂肪、钠、添加糖越低越好）")
+            Text("FDA 判断法：单项占每日参考值 ≤5% 为低、≥20% 为高（纤维、蛋白质越高越好；脂肪、饱和脂肪、钠、添加糖越低越好）")
                 .font(.caption2).foregroundStyle(.secondary)
             ForEach(usClaims, id: \.self) { Label($0, systemImage: "checkmark.seal").font(.footnote).foregroundStyle(Color.brand) }
             ForEach(usCautions, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange) }
@@ -589,17 +589,17 @@ struct LabelAnalysisView: View {
             else if n.sodiumMg <= 140 { out.append("Low sodium（≤140 mg）") }
         }
         if extras.sugar >= 0 && perServing(extras.sugar) < 0.5 { out.append("Sugar free（<0.5 g）") }
-        if n.protein >= 10 { out.append("High protein（≥20% DV）") } else if n.protein >= 5 { out.append("Good source of protein（≥10% DV）") }
-        if n.fiber >= 5.6 { out.append("High fiber（≥20% DV）") } else if n.fiber >= 2.8 { out.append("Good source of fiber（≥10% DV）") }
+        if n.protein >= 10 { out.append("High protein（≥ 每日参考值 20%）") } else if n.protein >= 5 { out.append("Good source of protein（≥ 每日参考值 10%）") }
+        if n.fiber >= 5.6 { out.append("High fiber（≥ 每日参考值 20%）") } else if n.fiber >= 2.8 { out.append("Good source of fiber（≥ 每日参考值 10%）") }
         return out
     }
 
     private var usCautions: [String] {
         let n = us
         var out: [String] = []
-        if n.sodiumMg / 2300 >= 0.2 { out.append("High sodium：一份 ≥20% DV（每日上限 2300 mg）") }
-        if n.saturatedFat >= 0 && n.saturatedFat / 20 >= 0.2 { out.append("High saturated fat：一份 ≥20% DV") }
-        if n.addedSugar >= 0 && n.addedSugar / 50 >= 0.2 { out.append("High added sugars：一份 ≥20% DV（美国膳食指南：添加糖 <10% 总热量）") }
+        if n.sodiumMg / 2300 >= 0.2 { out.append("High sodium：一份 ≥ 每日参考值 20%（每日上限 2300 mg）") }
+        if n.saturatedFat >= 0 && n.saturatedFat / 20 >= 0.2 { out.append("High saturated fat：一份 ≥ 每日参考值 20%") }
+        if n.addedSugar >= 0 && n.addedSugar / 50 >= 0.2 { out.append("High added sugars：一份 ≥ 每日参考值 20%（美国膳食指南：添加糖 <10% 总热量）") }
         if extras.transFat > 0 { out.append("含反式脂肪，应尽量避免") }
         return out
     }

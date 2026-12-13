@@ -81,6 +81,12 @@ enum AdditiveTier: Int, Comparable, Codable {
     }
 }
 
+/// 某个标准下的监管状态（与默认说明不同时）
+struct RegionalNote: Hashable {
+    let tier: AdditiveTier
+    let note: String
+}
+
 /// 词典里的一种添加剂（或同一组：山梨酸及其钾盐）
 struct AdditiveEntry: Identifiable, Hashable {
     let id: String
@@ -185,16 +191,16 @@ enum AdditiveCatalog {
         // MARK: 防腐剂
         AdditiveEntry(id: "sorbate", name: "山梨酸及其钾盐", category: .preservative, tier: .permitted,
                       synonyms: ["山梨酸钾", "山梨酸钙", "山梨酸", "sorbic acid", "potassium sorbate", "calcium sorbate"], codes: ["200", "202", "203"],
-                      note: "最常用的防腐剂之一，在体内可像脂肪酸一样代谢；GB 2760 许可限量使用。"),
+                      note: "最常用的防腐剂之一，在体内可像脂肪酸一样代谢；中国许可限量使用。"),
         AdditiveEntry(id: "benzoate", name: "苯甲酸及其钠盐", category: .preservative, tier: .permitted,
                       synonyms: ["苯甲酸钠", "苯甲酸钾", "苯甲酸", "安息香酸钠", "benzoic acid", "sodium benzoate", "potassium benzoate"], codes: ["210", "211", "212"],
-                      note: "常用于饮料、酱菜；GB 2760 许可限量使用。与维生素 C 同在酸性饮料中可能生成微量苯，正规产品检测通常远低于饮用水标准。"),
+                      note: "常用于饮料、酱菜；中国许可限量使用。与维生素 C 同在酸性饮料中可能生成微量苯，正规产品检测通常远低于饮用水标准。"),
         AdditiveEntry(id: "dehydroacetate", name: "脱氢乙酸及其钠盐", category: .preservative, tier: .note,
                       synonyms: ["脱氢乙酸钠", "脱氢醋酸钠", "脱氢乙酸", "dehydroacetic acid", "sodium dehydroacetate"], codes: ["265", "266"],
-                      note: "GB 2760-2024 收窄了它的使用范围（如面包、糕点等不再许可）。"),
+                      note: "中国 2024 年新版添加剂标准收窄了它的使用范围（如面包、糕点等不再许可）。"),
         AdditiveEntry(id: "propionate", name: "丙酸及其钠盐、钙盐", category: .preservative, tier: .permitted,
                       synonyms: ["丙酸钙", "丙酸钠", "丙酸", "propionic acid", "calcium propionate", "sodium propionate"], codes: ["280", "281", "282"],
-                      note: "常用于面包、糕点防霉，在体内正常代谢；GB 2760 许可限量使用。"),
+                      note: "常用于面包、糕点防霉，在体内正常代谢；中国许可限量使用。"),
         AdditiveEntry(id: "paraben", name: "对羟基苯甲酸酯类", category: .preservative, tier: .note,
                       synonyms: ["对羟基苯甲酸酯类", "对羟基苯甲酸甲酯", "对羟基苯甲酸乙酯", "对羟基苯甲酸丙酯", "对羟基苯甲酸甲酯钠",
                                  "对羟基苯甲酸乙酯钠", "尼泊金甲酯", "尼泊金乙酯", "尼泊金丙酯", "尼泊金酯", "尼泊金",
@@ -202,10 +208,10 @@ enum AdditiveCatalog {
                       note: "俗称尼泊金酯；欧盟 2006 年起不再许可丙酯用于食品，甲酯、乙酯仍许可。"),
         AdditiveEntry(id: "nitrite", name: "亚硝酸盐", category: .preservative, tier: .caution,
                       synonyms: ["亚硝酸钠", "亚硝酸钾", "亚硝酸盐", "sodium nitrite", "potassium nitrite", "nitrite"], codes: ["249", "250"],
-                      note: "用于肉制品护色、防肉毒杆菌，GB 2760 限量使用。IARC 将加工肉制品列为 1 类致癌物，亚硝酸盐是相关因素之一，建议少吃加工肉。"),
+                      note: "用于肉制品护色、防肉毒杆菌，中国许可限量使用。IARC 将加工肉制品列为 1 类致癌物，亚硝酸盐是相关因素之一，建议少吃加工肉。"),
         AdditiveEntry(id: "nitrate", name: "硝酸盐", category: .preservative, tier: .caution,
                       synonyms: ["硝酸钠", "硝酸钾", "sodium nitrate", "potassium nitrate", "nitrate"], codes: ["251", "252"],
-                      note: "用于腌腊肉制品，可转化为亚硝酸盐；GB 2760 限量使用。建议少吃加工肉。"),
+                      note: "用于腌腊肉制品，可转化为亚硝酸盐；中国许可限量使用。建议少吃加工肉。"),
         AdditiveEntry(id: "sulfite", name: "二氧化硫及亚硫酸盐", category: .bleaching, tier: .note,
                       synonyms: ["二氧化硫", "焦亚硫酸钠", "焦亚硫酸钾", "亚硫酸氢钠", "亚硫酸钠", "低亚硫酸钠", "亚硫酸盐", "硫磺",
                                  "sulfur dioxide", "sulphur dioxide", "sodium metabisulfite", "sodium metabisulphite", "potassium metabisulfite",
@@ -225,21 +231,21 @@ enum AdditiveCatalog {
                       note: "醋酸来源的防腐剂。"),
         AdditiveEntry(id: "edta", name: "乙二胺四乙酸二钠", category: .antioxidant, tier: .permitted,
                       synonyms: ["乙二胺四乙酸二钠", "乙二胺四乙酸二钠钙", "edta", "calcium disodium edta", "disodium edta"], codes: ["385", "386"],
-                      note: "螯合金属离子，防止变色变质；GB 2760 限量使用。"),
+                      note: "螯合金属离子，防止变色变质；中国许可限量使用。"),
 
         // MARK: 色素
         AdditiveEntry(id: "tartrazine", name: "柠檬黄", category: .colorant, tier: .note,
                       synonyms: ["柠檬黄", "酒石黄", "tartrazine", "yellow 5", "fd&c yellow no. 5", "fd&c yellow 5"], codes: ["102"],
-                      note: "合成色素。2007 年南安普顿研究提示与部分儿童多动相关，欧盟要求加注提示语；GB 2760 许可限量使用。"),
+                      note: "合成色素。2007 年南安普顿研究提示与部分儿童多动相关，欧盟要求加注提示语；中国许可限量使用。"),
         AdditiveEntry(id: "sunsetyellow", name: "日落黄", category: .colorant, tier: .note,
                       synonyms: ["日落黄", "晚霞黄", "sunset yellow", "yellow 6", "fd&c yellow no. 6", "fd&c yellow 6"], codes: ["110"],
-                      note: "合成色素。2007 年南安普顿研究提示与部分儿童多动相关，欧盟要求加注提示语；GB 2760 许可限量使用。"),
+                      note: "合成色素。2007 年南安普顿研究提示与部分儿童多动相关，欧盟要求加注提示语；中国许可限量使用。"),
         AdditiveEntry(id: "ponceau4r", name: "胭脂红", category: .colorant, tier: .note,
                       synonyms: ["胭脂红", "丽春红4r", "ponceau 4r", "cochineal red a"], codes: ["124"],
                       note: "合成色素（与天然的胭脂虫红不同）。南安普顿研究六种色素之一，欧盟要求加注提示语；美国未批准。"),
         AdditiveEntry(id: "allurared", name: "诱惑红", category: .colorant, tier: .note,
                       synonyms: ["诱惑红", "阿洛拉红", "allura red", "allura red ac", "red 40", "fd&c red no. 40", "fd&c red 40"], codes: ["129"],
-                      note: "合成色素。南安普顿研究六种色素之一，欧盟要求加注提示语；GB 2760 许可限量使用。"),
+                      note: "合成色素。南安普顿研究六种色素之一，欧盟要求加注提示语；中国许可限量使用。"),
         AdditiveEntry(id: "amaranth", name: "苋菜红", category: .colorant, tier: .note,
                       synonyms: ["苋菜红", "amaranth"], codes: ["123"],
                       note: "合成色素；中国、欧盟许可限量使用，美国 1976 年起禁用。"),
@@ -248,21 +254,21 @@ enum AdditiveCatalog {
                       note: "合成色素；美国 FDA 2025 年宣布撤销其食品用途许可（动物研究中的甲状腺肿瘤）；中国仍许可限量使用。"),
         AdditiveEntry(id: "brilliantblue", name: "亮蓝", category: .colorant, tier: .permitted,
                       synonyms: ["亮蓝", "brilliant blue", "brilliant blue fcf", "blue 1", "fd&c blue no. 1", "fd&c blue 1"], codes: ["133"],
-                      note: "合成色素，GB 2760 许可限量使用。"),
+                      note: "合成色素，中国许可限量使用。"),
         AdditiveEntry(id: "indigotine", name: "靛蓝", category: .colorant, tier: .permitted,
                       synonyms: ["靛蓝", "indigotine", "indigo carmine", "blue 2", "fd&c blue no. 2"], codes: ["132"],
-                      note: "合成色素，GB 2760 许可限量使用。"),
+                      note: "合成色素，中国许可限量使用。"),
         AdditiveEntry(id: "caramel34", name: "焦糖色（氨法 / 亚硫酸铵法）", category: .colorant, tier: .note,
                       synonyms: ["焦糖色亚硫酸铵法", "亚硫酸铵法焦糖色", "焦糖色氨法", "氨法焦糖色", "焦糖色加氨生产", "焦糖色(加氨生产)",
                                  "ammonia caramel", "sulfite ammonia caramel", "sulphite ammonia caramel", "caramel color iv", "caramel colour iv",
                                  "caramel color iii", "caramel colour iii", "class iv caramel", "class iii caramel"], codes: ["150c", "150d"],
-                      note: "可能含微量 4-甲基咪唑（IARC 2B 类）；GB 2760 对其用量和杂质都有限定。常见于可乐、酱油、卤味。"),
+                      note: "可能含微量 4-甲基咪唑（IARC 2B 类）；中国标准对其用量和杂质都有限定。常见于可乐、酱油、卤味。"),
         AdditiveEntry(id: "caramel", name: "焦糖色", category: .colorant, tier: .permitted,
                       synonyms: ["焦糖色", "焦糖色素", "酱色", "caramel color", "caramel colour", "caramel"], codes: ["150", "150a", "150b"],
                       note: "最常用的色素。普通法焦糖色就是加热的糖；氨法、亚硫酸铵法的标签上一般会注明。"),
         AdditiveEntry(id: "tio2", name: "二氧化钛", category: .colorant, tier: .caution,
                       synonyms: ["二氧化钛", "钛白粉", "titanium dioxide"], codes: ["171"],
-                      note: "白色色素。EFSA 2021 年认为不能再视为安全（无法排除遗传毒性），欧盟 2022 年起禁止用于食品；中国 GB 2760 仍许可在部分食品中使用。"),
+                      note: "白色色素。欧洲食品安全局 2021 年认为不能再视为安全（无法排除遗传毒性），欧盟 2022 年起禁止用于食品；中国仍许可在部分食品中使用。"),
         AdditiveEntry(id: "carmine", name: "胭脂虫红", category: .colorant, tier: .note,
                       synonyms: ["胭脂虫红", "胭脂虫红铝色淀", "洋红", "carmine", "cochineal", "carminic acid"], codes: ["120"],
                       note: "从胭脂虫提取的天然色素（动物来源）；少数人可能过敏。"),
@@ -274,7 +280,7 @@ enum AdditiveCatalog {
                                  "beetroot red", "beet juice", "chlorophyll", "chlorophyllin", "anthocyanins", "vegetable carbon", "lutein",
                                  "lycopene", "spirulina extract", "annatto"],
                       codes: ["100", "101", "140", "141", "153", "160a", "160b", "160c", "160d", "161b", "162", "163"],
-                      note: "植物或微生物来源的色素，GB 2760 许可使用。"),
+                      note: "植物或微生物来源的色素，中国许可使用。"),
 
         // MARK: 增味剂 / 香精
         AdditiveEntry(id: "msg", name: "谷氨酸钠", category: .flavorEnhancer, tier: .permitted,
@@ -300,7 +306,7 @@ enum AdditiveCatalog {
                                  "乙基香兰素", "natural flavor", "natural flavors", "natural flavour", "natural flavours", "artificial flavor",
                                  "artificial flavors", "artificial flavour", "flavoring", "flavouring", "flavorings", "flavourings", "flavor", "flavour",
                                  "vanillin", "ethyl vanillin", "ethyl maltol"], codes: ["636", "637"],
-                      note: "调整风味，用量很小；GB 2760 有允许使用的香料名单。"),
+                      note: "调整风味，用量很小；中国标准有允许使用的香料名单。"),
 
         // MARK: 增稠 / 稳定 / 凝固
         AdditiveEntry(id: "carrageenan", name: "卡拉胶", category: .thickener, tier: .note,
@@ -328,7 +334,7 @@ enum AdditiveCatalog {
         AdditiveEntry(id: "cmc", name: "羧甲基纤维素钠", category: .thickener, tier: .note,
                       synonyms: ["羧甲基纤维素钠", "羧甲基纤维素", "cmc", "cmc-na", "carboxymethyl cellulose", "carboxymethylcellulose",
                                  "cellulose gum", "sodium carboxymethyl cellulose"], codes: ["466"],
-                      note: "常用增稠剂，GB 2760 许可使用。动物研究及小规模人体试验提示可能影响肠道菌群，证据仍有限。"),
+                      note: "常用增稠剂，中国许可使用。动物研究及小规模人体试验提示可能影响肠道菌群，证据仍有限。"),
         AdditiveEntry(id: "cellulose", name: "纤维素类", category: .thickener, tier: .permitted,
                       synonyms: ["微晶纤维素", "羟丙基甲基纤维素", "甲基纤维素", "羟丙基纤维素", "microcrystalline cellulose", "hydroxypropyl methylcellulose",
                                  "methylcellulose", "hpmc"], codes: ["460", "461", "463", "464"], note: "植物纤维素来源的增稠剂 / 抗结剂。"),
@@ -354,11 +360,11 @@ enum AdditiveCatalog {
                       synonyms: ["单,双甘油脂肪酸酯", "单双甘油脂肪酸酯", "单、双甘油脂肪酸酯", "单甘油脂肪酸酯", "单甘酯", "分子蒸馏单甘酯", "单硬脂酸甘油酯",
                                  "甘油单硬脂酸酯", "mono- and diglycerides of fatty acids", "mono- and diglycerides", "mono and diglycerides",
                                  "monoglycerides", "diglycerides", "mono-and diglycerides"], codes: ["471"],
-                      note: "最常用的乳化剂，EFSA 2017 再评估无安全担忧；有观察性研究关注乳化剂与健康的关联，尚无定论。"),
+                      note: "最常用的乳化剂，欧洲食品安全局 2017 年再评估无安全担忧；有观察性研究关注乳化剂与健康的关联，尚无定论。"),
         AdditiveEntry(id: "polysorbate", name: "聚山梨酯类", category: .emulsifier, tier: .note,
                       synonyms: ["聚氧乙烯山梨醇酐单油酸酯", "聚山梨酯80", "聚山梨酯60", "聚山梨酯", "吐温80", "吐温60", "polysorbate 80", "polysorbate 60",
                                  "polysorbate", "tween 80"], codes: ["432", "433", "434", "435", "436"],
-                      note: "GB 2760 许可限量使用。动物研究提示可能影响肠道菌群和肠道屏障，人体证据有限。"),
+                      note: "中国许可限量使用。动物研究提示可能影响肠道菌群和肠道屏障，人体证据有限。"),
         AdditiveEntry(id: "sucroseesters", name: "蔗糖脂肪酸酯", category: .emulsifier, tier: .permitted,
                       synonyms: ["蔗糖脂肪酸酯", "蔗糖酯", "sucrose esters of fatty acids", "sucrose esters"], codes: ["473"], note: "常用乳化剂。"),
         AdditiveEntry(id: "ssl", name: "硬脂酰乳酸钠 / 钙", category: .emulsifier, tier: .permitted,
@@ -385,15 +391,15 @@ enum AdditiveCatalog {
         // MARK: 抗氧化剂
         AdditiveEntry(id: "bha", name: "丁基羟基茴香醚（BHA）", category: .antioxidant, tier: .caution,
                       synonyms: ["丁基羟基茴香醚", "叔丁基羟基茴香醚", "bha", "butylated hydroxyanisole"], codes: ["320"],
-                      note: "油脂抗氧化剂，GB 2760 限量使用；IARC 列为 2B 类（动物研究证据）。"),
+                      note: "油脂抗氧化剂，中国许可限量使用；IARC 列为 2B 类（动物研究证据）。"),
         AdditiveEntry(id: "bht", name: "二丁基羟基甲苯（BHT）", category: .antioxidant, tier: .note,
                       synonyms: ["二丁基羟基甲苯", "bht", "butylated hydroxytoluene"], codes: ["321"],
-                      note: "油脂抗氧化剂，GB 2760 限量使用；IARC 第 3 类（无法分类）。"),
+                      note: "油脂抗氧化剂，中国许可限量使用；IARC 第 3 类（无法分类）。"),
         AdditiveEntry(id: "tbhq", name: "特丁基对苯二酚（TBHQ）", category: .antioxidant, tier: .note,
                       synonyms: ["特丁基对苯二酚", "叔丁基对苯二酚", "叔丁基氢醌", "tbhq", "tert-butylhydroquinone", "tertiary butylhydroquinone"], codes: ["319"],
-                      note: "油脂抗氧化剂；中国、美国许可限量使用，欧盟未许可。"),
+                      note: "油脂抗氧化剂；中国、美国、欧盟均许可限量使用。"),
         AdditiveEntry(id: "propylgallate", name: "没食子酸丙酯", category: .antioxidant, tier: .note,
-                      synonyms: ["没食子酸丙酯", "propyl gallate"], codes: ["310"], note: "油脂抗氧化剂，GB 2760 限量使用。"),
+                      synonyms: ["没食子酸丙酯", "propyl gallate"], codes: ["310"], note: "油脂抗氧化剂，中国许可限量使用。"),
         AdditiveEntry(id: "ascorbate", name: "抗坏血酸（维生素 C）类", category: .antioxidant, tier: .permitted,
                       synonyms: ["l-抗坏血酸钠", "l-抗坏血酸", "抗坏血酸钠", "抗坏血酸钙", "抗坏血酸棕榈酸酯", "抗坏血酸", "d-异抗坏血酸钠", "异抗坏血酸钠",
                                  "异抗坏血酸", "维生素c", "ascorbic acid", "sodium ascorbate", "ascorbyl palmitate", "sodium erythorbate", "erythorbic acid",
@@ -435,35 +441,105 @@ enum AdditiveCatalog {
                                  "sodium hexametaphosphate", "sodium acid pyrophosphate", "tetrasodium pyrophosphate", "calcium phosphate",
                                  "monocalcium phosphate", "dipotassium phosphate", "phosphates"],
                       codes: ["338", "339", "340", "341", "343", "450", "451", "452"],
-                      note: "保水、改善口感，可乐里的磷酸也属此类。EFSA 2019 设定了总磷酸盐的每日允许摄入量；肾功能不全者需控制磷摄入。"),
+                      note: "保水、改善口感，可乐里的磷酸也属此类。欧洲食品安全局 2019 年设定了总磷酸盐的每日允许摄入量；肾功能不全者需控制磷摄入。"),
 
         // MARK: 膨松剂
         AdditiveEntry(id: "alum", name: "含铝膨松剂", category: .leavening, tier: .caution,
                       synonyms: ["硫酸铝钾", "硫酸铝铵", "钾明矾", "铵明矾", "明矾", "potassium aluminium sulphate", "potassium aluminum sulfate",
                                  "ammonium aluminium sulphate", "sodium aluminum phosphate", "alum"], codes: ["521", "522", "523", "541"],
-                      note: "油条、粉丝等的传统膨松剂。长期过量摄入铝不利健康，GB 2760-2014 起已收紧其使用范围和铝残留量。"),
+                      note: "油条、粉丝等的传统膨松剂。长期过量摄入铝不利健康，中国 2014 年版添加剂标准起已收紧其使用范围和铝残留量。"),
         AdditiveEntry(id: "leavening", name: "膨松剂", category: .leavening, tier: .permitted,
                       synonyms: ["碳酸氢铵", "复配膨松剂", "泡打粉", "臭粉", "ammonium bicarbonate", "baking powder"], codes: ["503"],
                       note: "让面点蓬松，加热后大部分分解。"),
         AdditiveEntry(id: "bromate", name: "溴酸钾", category: .leavening, tier: .caution,
                       synonyms: ["溴酸钾", "potassium bromate"], codes: ["924"],
-                      note: "IARC 2B 类；中国 2005 年起禁止用于面粉，欧盟、英国等也已禁用，美国部分地区仍许可。"),
+                      note: "IARC 2B 类；中国 2005 年起禁止用于面粉，欧盟、英国不许可；美国联邦仍许可，加州已立法自 2027 年起禁用。"),
 
         // MARK: 其他
         AdditiveEntry(id: "silica", name: "二氧化硅", category: .other, tier: .permitted,
                       synonyms: ["二氧化硅", "silicon dioxide", "silica"], codes: ["551"], note: "抗结剂，防止粉末结块。"),
         AdditiveEntry(id: "ferrocyanide", name: "亚铁氰化钾", category: .other, tier: .permitted,
                       synonyms: ["亚铁氰化钾", "亚铁氰化钠", "黄血盐钾", "potassium ferrocyanide", "sodium ferrocyanide"], codes: ["535", "536"],
-                      note: "食盐的抗结剂，用量极小，GB 2760 许可。"),
+                      note: "食盐的抗结剂，用量极小，中国许可。"),
         AdditiveEntry(id: "shellac", name: "被膜剂", category: .other, tier: .permitted,
                       synonyms: ["紫胶", "虫胶", "巴西棕榈蜡", "蜂蜡", "shellac", "carnauba wax", "beeswax"], codes: ["901", "903", "904"],
                       note: "糖果、巧克力表面上光。"),
         AdditiveEntry(id: "propyleneglycol", name: "丙二醇", category: .other, tier: .permitted,
-                      synonyms: ["丙二醇", "1,2-丙二醇", "propylene glycol"], codes: ["1520"], note: "保湿剂 / 溶剂，GB 2760 限量使用。"),
+                      synonyms: ["丙二醇", "1,2-丙二醇", "propylene glycol"], codes: ["1520"], note: "保湿剂 / 溶剂，中国许可限量使用。"),
+        AdditiveEntry(id: "bvo", name: "溴化植物油", category: .emulsifier, tier: .caution,
+                      synonyms: ["溴化植物油", "溴化油", "brominated vegetable oil", "bvo"], codes: ["443"],
+                      note: "曾用于柑橘味汽水，让香精油均匀悬浮。美国 FDA 2024 年已撤销其食品用途许可，欧盟不许可。"),
+        AdditiveEntry(id: "ada", name: "偶氮甲酰胺", category: .bleaching, tier: .note,
+                      synonyms: ["偶氮甲酰胺", "偶氮二甲酰胺", "azodicarbonamide", "ada"], codes: ["927a"],
+                      note: "面粉处理剂（漂白、增筋）。美国许可限量使用，欧盟不许可。"),
         AdditiveEntry(id: "glycerol", name: "甘油", category: .other, tier: .permitted,
                       synonyms: ["丙三醇", "甘油", "glycerol", "glycerin", "glycerine"], codes: ["422"], note: "保湿剂，也提供少量热量。"),
     ]
     // swiftlint:enable line_length
+
+    // MARK: 地区差异
+
+    // 各地监管状态不同的添加剂：只收录确定的事实（代码注释里写依据，界面上用短名）。
+    // - 二氧化钛 E171：欧盟 Commission Regulation (EU) 2022/63，2022-08-07 起禁止用于食品（EFSA 2021 意见）；
+    //   美国 21 CFR 73.575 许可（≤1% 食品重量）；中国 GB 2760 许可在部分食品中使用。
+    // - 赤藓红（FD&C Red No. 3，E127）：FDA 2025-01-15 依据 Delaney 条款撤销食品和口服药用途许可，食品须在 2027-01-15 前停用；
+    //   欧盟 Reg. (EC) 1333/2008 附录 II 只许可用于鸡尾酒樱桃、糖渍樱桃。
+    // - 甜蜜素（E952）：美国 1970 年起禁止用于食品；欧盟、中国许可。
+    // - 苋菜红（FD&C Red No. 2，E123）：美国 1976 年禁用。
+    // - 柠檬黄、日落黄、诱惑红、胭脂红等（南安普顿六种）：欧盟 Reg. (EC) 1333/2008 附录 V 要求加注
+    //   “may have an adverse effect on activity and attention in children”。柠檬黄在美国须在配料中单独标明（21 CFR 74.705）。
+    //   FDA 2025-04 宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。
+    // - 溴化植物油：FDA 2024-07 终裁撤销许可（2024-08-02 生效，合规期至 2025-08-02）；欧盟未许可。
+    // - 溴酸钾：美国 21 CFR 172.730 许可；加州 AB 418（2023）自 2027 年起禁用；欧盟、英国、中国（2005）不许可。
+    // - 偶氮甲酰胺：美国 21 CFR 172.806 许可（≤45 ppm）；欧盟未许可为食品添加剂，且 Directive 2004/1/EC 禁止用作接触食品塑料的发泡剂。
+    static let regional: [String: [HealthStandard: RegionalNote]] = [
+        "tio2": [
+            .china: RegionalNote(tier: .note, note: "白色色素，中国许可在部分食品中限量使用。欧盟因无法排除遗传毒性，2022 年起已禁用。"),
+            .fda: RegionalNote(tier: .note, note: "白色色素，美国 FDA 许可使用（不超过食品重量的 1%）。欧盟因无法排除遗传毒性，2022 年起已禁用。"),
+            .eu: RegionalNote(tier: .caution, note: "欧盟已禁用：欧洲食品安全局 2021 年认为无法排除遗传毒性，2022 年起禁止用于食品。进口或其他地区的产品仍可能含有。"),
+        ],
+        "erythrosine": [
+            .china: RegionalNote(tier: .note, note: "合成色素，中国许可限量使用。美国 FDA 2025 年已撤销批准（高剂量下大鼠甲状腺肿瘤），食品须在 2027 年 1 月前停用。"),
+            .fda: RegionalNote(tier: .caution, note: "FDA 已撤销批准：2025 年 1 月撤销其食品用途许可（高剂量下雄性大鼠甲状腺肿瘤），食品须在 2027 年 1 月 15 日前停用。"),
+            .eu: RegionalNote(tier: .note, note: "欧盟只许可用于鸡尾酒樱桃、糖渍樱桃等极少数食品；美国 FDA 2025 年已撤销批准。"),
+        ],
+        "cyclamate": [
+            .fda: RegionalNote(tier: .caution, note: "美国未批准：1970 年起禁止用于食品。中国、欧盟许可限量使用。WHO 2023 不建议用非糖甜味剂来控制体重。"),
+        ],
+        "amaranth": [
+            .fda: RegionalNote(tier: .caution, note: "美国 1976 年起禁用；中国、欧盟许可限量使用。"),
+        ],
+        "ponceau4r": [
+            .fda: RegionalNote(tier: .caution, note: "美国未批准用于食品；中国、欧盟许可限量使用（欧盟要求加注可能影响儿童注意力的提示语）。"),
+            .eu: RegionalNote(tier: .note, note: "欧盟许可限量使用，但须在包装上加注“可能影响儿童的活动和注意力”。美国未批准。"),
+        ],
+        "tartrazine": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（黄色 5 号），须在配料表中单独标明（少数人可能过敏）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
+            .eu: RegionalNote(tier: .note, note: "欧盟许可限量使用，但须在包装上加注“可能影响儿童的活动和注意力”（南安普顿研究六种色素之一）。"),
+        ],
+        "sunsetyellow": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（黄色 6 号）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
+            .eu: RegionalNote(tier: .note, note: "欧盟许可限量使用，但须在包装上加注“可能影响儿童的活动和注意力”（南安普顿研究六种色素之一）。"),
+        ],
+        "allurared": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可的合成色素（红色 40 号）。FDA 2025 年宣布推动逐步淘汰石油基合成色素（自愿，尚非禁令）。"),
+            .eu: RegionalNote(tier: .note, note: "欧盟许可限量使用，但须在包装上加注“可能影响儿童的活动和注意力”（南安普顿研究六种色素之一）。"),
+        ],
+        "bvo": [
+            .china: RegionalNote(tier: .caution, note: "曾用于柑橘味汽水。美国 FDA 2024 年已撤销批准（动物研究显示对甲状腺有不良影响），欧盟不许可。"),
+            .fda: RegionalNote(tier: .caution, note: "FDA 已撤销批准：2024 年 8 月起不再许可用于食品（动物研究显示对甲状腺有不良影响），2025 年 8 月前完成合规。"),
+            .eu: RegionalNote(tier: .caution, note: "欧盟不许可用于食品；美国 FDA 2024 年也已撤销批准。"),
+        ],
+        "bromate": [
+            .china: RegionalNote(tier: .caution, note: "中国 2005 年起禁止用于面粉；IARC 2B 类。欧盟不许可，美国联邦仍许可。"),
+            .fda: RegionalNote(tier: .caution, note: "美国 FDA 仍许可用于面粉；IARC 2B 类。加州已立法自 2027 年起禁用，中国、欧盟不许可。"),
+            .eu: RegionalNote(tier: .caution, note: "欧盟不许可用于食品；IARC 2B 类。美国联邦仍许可。"),
+        ],
+        "ada": [
+            .fda: RegionalNote(tier: .note, note: "美国 FDA 许可作面粉漂白 / 熟化剂（不超过 45 mg/kg）。欧盟不许可。"),
+            .eu: RegionalNote(tier: .caution, note: "欧盟不许可用作食品添加剂，也禁止用于接触食品的塑料发泡。美国许可限量使用。"),
+        ],
+    ]
 
     // MARK: 查找
 

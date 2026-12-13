@@ -18,19 +18,33 @@ struct HealthNutrition: Equatable {
     var sugar: Double?
     var sodiumMg: Double?
     var transFat: Double?
+    var kcal: Double?
+    var protein: Double?
+    var fiber: Double?
+    var addedSugar: Double?
+    /// 每份份量（与基准同单位：克或毫升）；nil = 不知道（FDA 按每 100 估算）
+    var serving: Double?
 
-    /// 由每 100 g 的数值（-1 = 未知）构造；液体按密度换成每 100 mL
-    init(perML: Bool = false, fat: Double?, saturatedFat: Double?, sugar: Double?, sodiumMg: Double?, transFat: Double? = nil) {
+    init(perML: Bool = false, fat: Double?, saturatedFat: Double?, sugar: Double?, sodiumMg: Double?, transFat: Double? = nil,
+         kcal: Double? = nil, protein: Double? = nil, fiber: Double? = nil, addedSugar: Double? = nil, serving: Double? = nil) {
         self.perML = perML
         self.fat = fat; self.saturatedFat = saturatedFat; self.sugar = sugar; self.sodiumMg = sodiumMg; self.transFat = transFat
+        self.kcal = kcal; self.protein = protein; self.fiber = fiber; self.addedSugar = addedSugar
+        self.serving = serving.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    init(per100g fat: Double, extras e: NutrientExtras, liquidDensity: Double?) {
+    /// 由每 100 g 的数值（-1 = 未知）构造；液体按密度换成每 100 mL。servingGrams：每份克数（液体换成毫升）
+    init(per100g fat: Double, extras e: NutrientExtras, liquidDensity: Double?,
+         kcal: Double? = nil, protein: Double? = nil, servingGrams: Double? = nil) {
         let k = liquidDensity ?? 1
         func v(_ x: Double) -> Double? { x < 0 ? nil : x * k }
-        self.init(perML: liquidDensity != nil, fat: fat * k, saturatedFat: v(e.saturatedFat), sugar: v(e.sugar),
-                  sodiumMg: v(e.sodiumMg), transFat: v(e.transFat))
+        self.init(perML: liquidDensity != nil, fat: v(fat), saturatedFat: v(e.saturatedFat), sugar: v(e.sugar),
+                  sodiumMg: v(e.sodiumMg), transFat: v(e.transFat), kcal: kcal.flatMap(v), protein: protein.flatMap(v),
+                  fiber: v(e.fiber), addedSugar: v(e.addedSugar), serving: servingGrams.map { $0 / k })
     }
+
+    /// 每 100 g（mL）的能量（kJ）
+    var kJ: Double? { kcal.map { $0 * 4.184 } }
 }
 
 enum TrafficLevel: Int, Comparable {
@@ -47,6 +61,8 @@ struct NutrientLight: Identifiable, Equatable {
     let level: TrafficLevel
     let low: Double
     let high: Double
+    /// 占每日参考量的说明（“每日参考值 12%”）；FSA 交通灯为 nil
+    var caption: String? = nil
     var id: String { nutrient }
     var valueText: String { unit == "g" ? String(format: "%.1f g", value) : "\(Int(value.rounded())) \(unit)" }
 }
@@ -77,11 +93,24 @@ struct FoundAdditive: Identifiable, Hashable {
     let category: AdditiveCategory
     var id: String { entry?.id ?? "?" + printed }
     var name: String { entry?.name ?? printed }
-    var tier: AdditiveTier { entry?.tier ?? .permitted }
-    var note: String { entry?.note ?? "词典里没有这一项；GB 2760 许可的添加剂按规定范围和限量使用。" }
+    /// 按哪个标准显示监管状态
+    var standard: HealthStandard = .eu
+    var tier: AdditiveTier { regional?.tier ?? entry?.tier ?? .permitted }
+    var note: String {
+        if let r = regional { return r.note }
+        if let n = entry?.note { return n }
+        switch standard {
+        case .china: return "词典里没有这一项；中国许可的添加剂按规定范围和限量使用。"
+        case .fda: return "词典里没有这一项；美国许可的食品添加剂或公认安全物质按规定使用。"
+        case .eu: return "词典里没有这一项；欧盟许可的添加剂（E 编号）按规定范围和限量使用。"
+        }
+    }
+    /// 该标准下与默认说明不同的监管状态
+    var regional: RegionalNote? { entry.flatMap { AdditiveCatalog.regional[$0.id]?[standard] } }
 }
 
 struct ProductHealthReport {
+    var standard: HealthStandard = .eu
     var list = ParsedIngredientList()
     var hasIngredients = false
     var additives: [FoundAdditive] = []
@@ -93,6 +122,10 @@ struct ProductHealthReport {
     var nova: Int?
     var reasons: [HealthReason] = []
     var grade: HealthGrade?
+    /// 欧盟标准下的营养评分（Nutri-Score）估算；数据不够或其他标准为 nil
+    var nutriScore: NutriScore?
+    /// 交通灯的基准：“每 100 g”“每份 30 g”
+    var lightsBasis = ""
 
     /// 汇总卡片上的分类计数（代糖 2、防腐剂 1…），按类别固定顺序
     var counts: [(group: String, count: Int)] {
@@ -107,9 +140,25 @@ struct ProductHealthReport {
 }
 
 enum ProductHealth {
-    // MARK: 交通灯
+    // MARK: 交通灯（三种标准）
 
-    static func lights(_ n: HealthNutrition) -> [NutrientLight] {
+    /// 各标准的营养高低。欧盟：FSA 每 100 g / mL；中国：GB 28050 声称条件 + 每日参考量 20%；FDA：每份 %DV
+    static func lights(_ n: HealthNutrition, standard: HealthStandard = .eu) -> [NutrientLight] {
+        switch standard {
+        case .eu: return fsaLights(n)
+        case .china: return chinaLights(n)
+        case .fda: return fdaLights(n)
+        }
+    }
+
+    /// 判断基准的文字
+    static func basis(_ n: HealthNutrition?, standard: HealthStandard) -> String {
+        let u = n?.perML == true ? "mL" : "g"
+        if standard == .fda, let s = n?.serving { return "每份 \(s.cleanString) \(u)" }
+        return "每 100 \(u)"
+    }
+
+    static func fsaLights(_ n: HealthNutrition) -> [NutrientLight] {
         let food: [(String, Double?, Double, Double, String)] = [
             ("脂肪", n.fat, n.perML ? 1.5 : 3, n.perML ? 8.75 : 17.5, "g"),
             ("饱和脂肪", n.saturatedFat, n.perML ? 0.75 : 1.5, n.perML ? 2.5 : 5, "g"),
@@ -122,8 +171,108 @@ enum ProductHealth {
         }
     }
 
+    /// 中国：低 = GB 28050 “低”声称条件（饱和脂肪另需供能 ≤10%）；高 = 每 100 g（mL）≥ 每日参考量的 20%
+    static func chinaLights(_ n: HealthNutrition) -> [NutrientLight] {
+        let liquid = n.perML, share = HealthReference.chinaHighShare
+        typealias R = HealthReference
+        let rows: [(String, Double?, Double, Double, String, String)] = [
+            ("脂肪", n.fat, liquid ? 1.5 : 3, R.chinaFat, "g", "参考值"),
+            ("饱和脂肪", n.saturatedFat, liquid ? 0.75 : 1.5, R.chinaSatFat, "g", "参考值"),
+            ("糖", n.sugar, 5, R.chinaSugar, "g", "日上限"),
+            ("钠", n.sodiumMg, 120, R.chinaSodiumMg, "mg", "参考值"),
+        ]
+        return rows.compactMap { name, v, low, ref, unit, refName in
+            guard let v, v >= 0 else { return nil }
+            let high = ref * share
+            var lv: TrafficLevel = v <= low + 1e-9 ? .low : (v >= high - 1e-9 ? .high : .medium)
+            // 低饱和脂肪还要求饱和脂肪供能 ≤ 10%
+            if name == "饱和脂肪", lv == .low, let kcal = n.kcal, kcal > 0, v * 9 / kcal > 0.1 + 1e-9 { lv = .medium }
+            return NutrientLight(nutrient: name, value: v, unit: unit, level: lv, low: low, high: high,
+                                 caption: "\(refName) \(Int((v / ref * 100).rounded()))%")
+        }
+    }
+
+    /// FDA：每份（没有份量按每 100）占每日参考值的百分比；≤5% 低、≥20% 高。总糖没有 DV：只有标了添加糖才显示
+    static func fdaLights(_ n: HealthNutrition) -> [NutrientLight] {
+        typealias R = HealthReference
+        let k = (n.serving ?? 100) / 100
+        let rows: [(String, Double?, Double, String)] = [
+            ("脂肪", n.fat, R.dvFat, "g"),
+            ("饱和脂肪", n.saturatedFat, R.dvSatFat, "g"),
+            ("添加糖", n.addedSugar, R.dvAddedSugar, "g"),
+            ("钠", n.sodiumMg, R.dvSodiumMg, "mg"),
+        ]
+        return rows.compactMap { name, v100, dv, unit in
+            guard let v100, v100 >= 0 else { return nil }
+            let v = v100 * k, pct = v / dv
+            let lv: TrafficLevel = pct <= R.fdaLow + 1e-9 ? .low : (pct >= R.fdaHigh - 1e-9 ? .high : .medium)
+            return NutrientLight(nutrient: name, value: v, unit: unit, level: lv, low: dv * R.fdaLow, high: dv * R.fdaHigh,
+                                 caption: "日参考值 \(Int((pct * 100).rounded()))%")
+        }
+    }
+
     static func level(_ v: Double, low: Double, high: Double) -> TrafficLevel {
         v <= low ? .low : (v > high ? .high : .medium)
+    }
+
+    // MARK: 营养声称（“低 / 无 / 高”）
+
+    /// 中国：GB 28050 附录 C（每 100 g / mL）
+    static func chinaClaims(_ n: HealthNutrition) -> [String] {
+        var out: [String] = []
+        let l = n.perML, half = l ? 0.5 : 1.0
+        if let kJ = n.kJ {
+            if l && kJ <= 17 { out.append("无能量") } else if kJ <= (l ? 80 : 170) { out.append("低能量") }
+        }
+        if let f = n.fat { if f <= 0.5 { out.append("无脂") } else if f <= 3 * half { out.append("低脂") } }
+        if let sf = n.saturatedFat, n.fat.map({ $0 > 0.5 }) ?? true {
+            let energyOK = n.kcal.map { $0 <= 0 || sf * 9 / $0 <= 0.1 + 1e-9 } ?? true
+            if sf <= 0.1 { out.append("无饱和脂肪") } else if sf <= 1.5 * half, energyOK { out.append("低饱和脂肪") }
+        }
+        if let s = n.sugar { if s <= 0.5 { out.append("无糖") } else if s <= 5 { out.append("低糖") } }
+        if let na = n.sodiumMg {
+            if na <= 5 { out.append("无钠") } else if na <= 40 { out.append("极低钠") } else if na <= 120 { out.append("低钠") }
+        }
+        if let p = n.protein { if p >= 12 * half { out.append("高蛋白") } else if p >= 6 * half { out.append("蛋白质来源") } }
+        if let f = n.fiber { if f >= 6 * half { out.append("高膳食纤维") } else if f >= 3 * half { out.append("膳食纤维来源") } }
+        return out
+    }
+
+    /// FDA：21 CFR 101.54 / 60 / 61 / 62，按每份（标签份量近似参考份量）。没有份量返回空
+    static func fdaClaims(_ n: HealthNutrition) -> [String] {
+        guard let serving = n.serving else { return [] }
+        let k = serving / 100
+        var out: [String] = []
+        if let f = n.fat.map({ $0 * k }) { if f < 0.5 { out.append("无脂") } else if f <= 3 { out.append("低脂") } }
+        if let sf = n.saturatedFat.map({ $0 * k }), n.fat.map({ $0 * k >= 0.5 }) ?? true {
+            let trans = n.transFat.map { $0 * k } ?? 0
+            let energyOK = n.kcal.map { $0 <= 0 || sf * 9 / ($0 * k) <= 0.15 + 1e-9 } ?? true
+            if sf < 0.5 && trans < 0.5 { out.append("无饱和脂肪") } else if sf <= 1, energyOK { out.append("低饱和脂肪") }
+        }
+        if let na = n.sodiumMg.map({ $0 * k }) {
+            if na < 5 { out.append("无钠") } else if na <= 35 { out.append("极低钠") } else if na <= 140 { out.append("低钠") }
+        }
+        if let s = n.sugar.map({ $0 * k }), s < 0.5 { out.append("无糖") }
+        if let f = n.fiber.map({ $0 * k / HealthReference.dvFiber }) {
+            if f >= 0.2 - 1e-9 { out.append("高膳食纤维") } else if f >= 0.1 - 1e-9 { out.append("膳食纤维良好来源") }
+        }
+        return out
+    }
+
+    // MARK: 营养评分（Nutri-Score）
+
+    static let waterWords = ["饮用水", "纯净水", "矿泉水", "天然矿泉水", "水", "water", "mineral water", "spring water"]
+
+    static func nutriScore(_ n: HealthNutrition, list: ParsedIngredientList, additives: [FoundAdditive]) -> NutriScore? {
+        if n.perML {
+            let top = list.ingredients.filter { $0.depth == 0 }
+            let isWater = !top.isEmpty && top.allSatisfy { i in waterWords.contains { IngredientText.key($0) == IngredientText.key(i.name) } }
+            let sweetened = additives.contains { $0.entry?.isNonSugarSweetener == true }
+            return NutriScore.beverage(kJ: n.kJ, sugar: n.sugar, saturatedFat: n.saturatedFat, sodiumMg: n.sodiumMg,
+                                       protein: n.protein, fiber: n.fiber, sweetened: sweetened, isWater: isWater)
+        }
+        return NutriScore.food(kJ: n.kJ, sugar: n.sugar, saturatedFat: n.saturatedFat, sodiumMg: n.sodiumMg,
+                               protein: n.protein, fiber: n.fiber)
     }
 
     // MARK: 分析
@@ -133,14 +282,16 @@ enum ProductHealth {
                                   "人造奶油", "转化糖", "maltodextrin", "high fructose", "corn syrup", "protein isolate", "hydrolyzed", "hydrolysed",
                                   "hydrogenated", "invert sugar", "shortening"]
 
-    static func analyze(ingredients text: String?, nutrition: HealthNutrition?) -> ProductHealthReport {
+    static func analyze(ingredients text: String?, nutrition: HealthNutrition?, standard: HealthStandard = .eu) -> ProductHealthReport {
         var r = ProductHealthReport()
+        r.standard = standard
+        r.lightsBasis = basis(nutrition, standard: standard)
         let raw = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !raw.isEmpty {
             r.list = IngredientParser.parse(raw)
             r.hasIngredients = !r.list.ingredients.isEmpty || !r.list.allergenStatement.isEmpty
         }
-        if let nutrition { r.lights = lights(nutrition) }
+        if let nutrition { r.lights = lights(nutrition, standard: standard) }
 
         // 添加剂、配料提示、过敏原
         var seen = Set<String>()
@@ -151,7 +302,8 @@ enum ProductHealth {
             allergens.formUnion(IngredientFlags.allergens(in: item.name))
             let k = IngredientText.key(item.name)
             if industrialWords.contains(where: { k.contains(IngredientText.key($0)) }) { industrial = true }
-            if let a = additive(for: item) {
+            if var a = additive(for: item) {
+                a.standard = standard
                 if seen.insert(a.id).inserted { r.additives.append(a) }
                 continue
             }
@@ -170,6 +322,7 @@ enum ProductHealth {
             else { r.nova = 1 }
         }
 
+        if standard == .eu, let nutrition { r.nutriScore = nutriScore(nutrition, list: r.list, additives: r.additives) }
         r.reasons = reasons(r, nutrition: nutrition, topSugarIndex: topSugarIndex)
         r.grade = grade(r)
         return r
@@ -199,23 +352,70 @@ enum ProductHealth {
 
     static func reasons(_ r: ProductHealthReport, nutrition: HealthNutrition?, topSugarIndex: Int?) -> [HealthReason] {
         var out: [HealthReason] = []
-        let basis = nutrition?.perML == true ? "每 100 mL" : "每 100 g"
+        let std = r.standard
+        let basis = r.lightsBasis
 
-        // 营养交通灯
+        // 营养高低（按所选标准）
         for l in r.lights where l.level == .high {
-            out.append(HealthReason(id: "high.\(l.nutrient)", title: "\(l.nutrient)偏高（\(basis) \(l.valueText)）",
-                                    detail: "按英国 FSA 正面营养标签的标准，\(basis)\(l.nutrient)超过 \(l.high.cleanString) g 为“高”（红灯）。偶尔吃问题不大，常吃需要留意份量。",
-                                    severity: .minor))
+            let detail: String
+            switch std {
+            case .eu:
+                detail = "按英国食品标准局包装正面营养标识的标准，\(basis)\(l.nutrient)超过 \(l.high.cleanString) g 为“高”（红灯）。偶尔吃问题不大，常吃需要留意份量。"
+            case .china:
+                detail = "\(basis)\(l.nutrient) \(l.valueText)，\(l.caption ?? "")。中国营养标签只规定“低 / 无”的条件，没有“高”的定义；本应用以每 100 g（mL）达到每日参考量的 20%（\(l.high.cleanString) \(l.unit)）记为“高”。"
+            case .fda:
+                detail = "\(basis)含 \(l.valueText)，\(l.caption ?? "")。美国 FDA 建议：每日参考值 5% 以下算低、20% 以上算高。"
+                    + (nutrition?.serving == nil ? "营养表没有每份份量，这里按每 100 估算。" : "")
+            }
+            out.append(HealthReason(id: "high.\(l.nutrient)", title: "\(l.nutrient)偏高（\(basis) \(l.valueText)）", detail: detail, severity: .minor))
         }
-        let greens = r.lights.filter { $0.level == .low }.map(\.nutrient)
-        if !greens.isEmpty {
-            out.append(HealthReason(id: "low", title: "低\(greens.joined(separator: "、低"))",
-                                    detail: "按英国 FSA 正面营养标签的标准，这几项在\(basis)里属于“低”（绿灯）。",
-                                    severity: .positive))
+        switch std {
+        case .eu:
+            let greens = r.lights.filter { $0.level == .low }.map(\.nutrient)
+            if !greens.isEmpty {
+                out.append(HealthReason(id: "low", title: "低\(greens.joined(separator: "、低"))",
+                                        detail: "按英国食品标准局包装正面营养标识的标准，这几项在\(basis)里属于“低”（绿灯）。",
+                                        severity: .positive))
+            }
+            if let ns = r.nutriScore {
+                let sev: HealthReason.Severity = ns.letter <= .B ? .positive : (ns.letter == .C ? .info : .minor)
+                var d = "营养评分（Nutri-Score）2023 年更新算法\(ns.beverage ? "（饮料）" : "")：不利项 \(ns.negative) 分 − 有利项 \(ns.positive) 分 = \(ns.score) 分，评为 \(ns.letter.rawValue)（A 最好、E 最差）。"
+                if !ns.proteinCounted { d += "不利项达到 11 分，按规则不计蛋白质。" }
+                d += "不知道果蔬豆类含量时按 0 计，实际可能好一点；只在同类食品之间比较才有意义。"
+                out.append(HealthReason(id: "nutriscore", title: "营养评分 \(ns.letter.rawValue)（估算）", detail: d, severity: sev))
+            }
+        case .china:
+            if let n = nutrition {
+                let claims = chinaClaims(n)
+                if !claims.isEmpty {
+                    out.append(HealthReason(id: "claims", title: "符合“\(claims.joined(separator: "、"))”条件",
+                                            detail: "按中国营养标签的营养声称条件（\(basis)）判断，包装上可以这样标示。",
+                                            severity: .positive))
+                }
+            }
+        case .fda:
+            if let n = nutrition {
+                let claims = fdaClaims(n)
+                if !claims.isEmpty {
+                    out.append(HealthReason(id: "claims", title: "符合 FDA “\(claims.joined(separator: "、"))”条件",
+                                            detail: "按美国 FDA 的营养声称条件，以标签上每份（\(basis)）近似参考份量判断。",
+                                            severity: .positive))
+                }
+                let lows = r.lights.filter { $0.level == .low }.map(\.nutrient)
+                if !lows.isEmpty, claims.isEmpty {
+                    out.append(HealthReason(id: "low", title: "低\(lows.joined(separator: "、低"))",
+                                            detail: "\(basis)不超过每日参考值的 5%，按美国 FDA 的说法属于“低”。", severity: .positive))
+                }
+                if n.addedSugar == nil, let sugar = n.sugar, sugar > 0 {
+                    out.append(HealthReason(id: "fda.sugar", title: "营养表没有标添加糖",
+                                            detail: "美国 FDA 只给添加糖设了每日参考值（50 g），总糖没有；这里不评价总糖的高低，可以看配料表里糖排在第几位。",
+                                            severity: .info))
+                }
+            }
         }
         if let t = nutrition?.transFat, t > 0.3 {
             out.append(HealthReason(id: "transfat", title: "营养表标有反式脂肪（\(t.cleanString) g）",
-                                    detail: "WHO 建议反式脂肪越少越好（< 1% 总能量）；中国标签 ≤ 0.3 g/100 g 可标为 0。",
+                                    detail: "WHO 建议反式脂肪越少越好（< 1% 总能量）；中国标签 ≤ 0.3 g/100 g 可标为 0，美国每份 < 0.5 g 可标为 0。",
                                     severity: .major))
         }
 
@@ -223,7 +423,7 @@ enum ProductHealth {
         if let list = r.flags[.hydrogenatedOil] {
             let zero = nutrition?.transFat == 0
             out.append(HealthReason(id: "hydrogenated", title: "含氢化油（\(names(list))）",
-                                    detail: zero ? "营养表标注反式脂肪为 0（中国标准 ≤ 0.3 g/100 g 即可标 0）。氢化油仍多为饱和脂肪，适量为宜。"
+                                    detail: zero ? "营养表标注反式脂肪为 0（中国 ≤ 0.3 g/100 g、美国每份 < 0.5 g 即可标 0）。氢化油仍多为饱和脂肪，适量为宜。"
                                                  : "部分氢化油是反式脂肪的主要来源，WHO 建议尽量避免；完全氢化的油反式脂肪很少，但饱和脂肪高。",
                                     severity: zero ? .minor : .major))
         } else if let list = r.flags[.transFatRisk] {
@@ -279,8 +479,9 @@ enum ProductHealth {
         }
         let preservatives = r.additives.filter { $0.category == .preservative }
         if !preservatives.isEmpty {
+            let who = std == .china ? "中国" : std == .fda ? "美国" : "欧盟"
             out.append(HealthReason(id: "preservative", title: "含防腐剂 \(preservatives.count) 种（\(names(preservatives.map(\.name)))）",
-                                    detail: "GB 2760 许可的防腐剂按规定范围和限量使用是安全的；有防腐剂本身不说明食品不健康，只是保质期更长。",
+                                    detail: "\(who)许可的防腐剂按规定范围和限量使用是安全的；有防腐剂本身不说明食品不健康，只是保质期更长。",
                                     severity: .info))
         }
 
@@ -306,7 +507,9 @@ enum ProductHealth {
         // 盐、精制碳水、过敏原（不影响评级）
         if r.flags[.salt] != nil, nutrition?.sodiumMg == nil {
             out.append(HealthReason(id: "salt", title: "含盐 / 高钠调料（\(names(r.flags[.salt]!))）",
-                                    detail: "营养表里没有钠的数据；中国居民膳食指南建议每天食盐不超过 5 g。",
+                                    detail: std == .fda ? "营养表里没有钠的数据；美国膳食指南建议每天钠少于 2300 mg。"
+                                                        : std == .china ? "营养表里没有钠的数据；中国居民膳食指南建议每天食盐不超过 5 g。"
+                                                        : "营养表里没有钠的数据；WHO 建议每天食盐少于 5 g。",
                                     severity: .info))
         }
         if let first = r.list.ingredients.first(where: { $0.depth == 0 }),
@@ -317,10 +520,18 @@ enum ProductHealth {
         }
         if !r.allergens.isEmpty {
             out.append(HealthReason(id: "allergen", title: "含过敏原：\(r.allergens.map(\.title).joined(separator: "、"))",
-                                    detail: "按配料和“致敏物质提示”识别（GB 7718 推荐标示的类别）。对这些食物过敏请以包装为准。",
+                                    detail: allergenDetail(std),
                                     severity: .info))
         }
         return out.sorted { $0.severity > $1.severity }
+    }
+
+    static func allergenDetail(_ s: HealthStandard) -> String {
+        switch s {
+        case .china: return "按配料和“致敏物质提示”识别（中国标签推荐标示的类别）。对这些食物过敏请以包装为准。"
+        case .fda: return "按配料和过敏原声明识别（美国规定必须标示的 9 类主要过敏原，含芝麻）。对这些食物过敏请以包装为准。"
+        case .eu: return "按配料和过敏原提示识别（欧盟规定必须突出标示的 14 类过敏原）。对这些食物过敏请以包装为准。"
+        }
     }
 
     /// 评级：有重要问题（如氢化油）或 3 项以上需注意 → 注意；有 1–2 项 → 一般；否则较好。
@@ -336,21 +547,31 @@ enum ProductHealth {
 }
 
 extension CustomFood {
-    /// 成分健康度：配料表 + 营养（每 100 g / mL）
-    var healthReport: ProductHealthReport {
-        ProductHealth.analyze(ingredients: ingredientsText,
-                              nutrition: HealthNutrition(per100g: fat, extras: extras, liquidDensity: liquidDensity))
+    /// 成分健康度：配料表 + 营养（每 100 g / mL）；成品每份份量用于 FDA 每份的每日参考值
+    func healthReport(standard: HealthStandard = .current) -> ProductHealthReport {
+        let serving = kind == .product && unitGrams > 0 && !["g", "mL", "克", "毫升"].contains(unit) ? unitGrams : nil
+        return ProductHealth.analyze(ingredients: ingredientsText,
+                                     nutrition: HealthNutrition(per100g: fat, extras: extras, liquidDensity: liquidDensity,
+                                                                kcal: kcal, protein: protein, servingGrams: serving),
+                                     standard: standard)
     }
+    var healthReport: ProductHealthReport { healthReport() }
 }
 
 extension LabelEdit {
     /// 表单 / 扫描页当前内容的成分健康度
-    var healthReport: ProductHealthReport {
+    func healthReport(standard: HealthStandard = .current) -> ProductHealthReport {
+        ProductHealth.analyze(ingredients: ingredientsText, nutrition: healthNutrition, standard: standard)
+    }
+    var healthReport: ProductHealthReport { healthReport() }
+
+    var healthNutrition: HealthNutrition? {
+        guard kcal != nil || fat != nil else { return nil }
         let p = per100Values
-        let hasNutrition = kcal != nil || fat != nil
-        return ProductHealth.analyze(ingredients: ingredientsText,
-                                     nutrition: hasNutrition ? HealthNutrition(per100g: fat == nil ? -1 : p.fat, extras: p.extras,
-                                                                               liquidDensity: liquid ? max(density, 0.01) : nil)
-                                                             : nil)
+        let d = liquid ? max(density, 0.01) : 1
+        // servingGrams：液体时是毫升数 → 克
+        return HealthNutrition(per100g: fat == nil ? -1 : p.fat, extras: p.extras, liquidDensity: liquid ? d : nil,
+                               kcal: kcal == nil ? nil : p.kcal, protein: protein == nil ? nil : p.protein,
+                               servingGrams: servingGrams > 0 ? servingGrams * d : nil)
     }
 }

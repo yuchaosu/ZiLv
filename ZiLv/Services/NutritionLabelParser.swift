@@ -233,7 +233,7 @@ enum NutritionLabelParser {
     static func noteMicrosFromPercent(_ r: inout LabelReading) {
         guard !r.microsFromPercent.isEmpty else { return }
         let names = Micro.allCases.filter(r.microsFromPercent.contains).map(\.title).joined(separator: "、")
-        let std = r.format.contains("美国") ? "%DV（FDA 每日参考值）" : "NRV%（GB 28050 营养素参考值）"
+        let std = r.format.contains("美国") ? "每日参考值百分比（美国 FDA）" : "营养素参考值百分比（中国标准）"
         r.warnings.append("\(names)只识别到\(std)，已按参考值推算含量，请对照包装核对。")
     }
 
