@@ -364,11 +364,11 @@ extension WorkoutTitles {
 }
 
 extension WorkoutRecord {
-    /// 显示名称：旧版自动写的「力量日」「有氧」等日子性质，按备注里记下的实际动作显示（不改存的数据）
-    var displayName: String {
-        guard WorkoutTitles.isGeneric(exerciseName) else { return exerciseName }
+    /// 旧版自动写的「力量日」「有氧」等日子性质，按备注里记下的实际动作显示（不改存的数据）；不是这类名称返回 nil
+    var genericNameReplacement: String? {
+        guard WorkoutTitles.isGeneric(exerciseName) else { return nil }
         let names = WorkoutTitles.noteExerciseNames(note)
-        guard !names.isEmpty else { return exerciseName }
+        guard !names.isEmpty else { return nil }
         return WorkoutTitles.display(exerciseName) { WorkoutTitles.auto(names: names) }
     }
 }

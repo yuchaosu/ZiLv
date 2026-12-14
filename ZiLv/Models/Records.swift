@@ -235,7 +235,7 @@ final class WorkoutRecord {
     }
 
     /// 显示名：按变体区分室内 / 户外（「跑步 · 室内」「跑步 · 户外」）
-    var displayName: String { LocationNaming.displayName(exerciseName, variant: variant, indoor: indoor) }
+    var displayName: String { genericNameReplacement ?? LocationNaming.displayName(exerciseName, variant: variant, indoor: indoor) }
 
     /// 距离文字（带「估算」等来源；没有距离 = nil）
     var distanceText: String? {
