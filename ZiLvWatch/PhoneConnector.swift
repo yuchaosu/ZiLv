@@ -65,23 +65,73 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         session.transferUserInfo([WatchBarPathPayload.userInfoKey: data])
     }
 
-    // MARK: 实时状态
+    // MARK: 实时状态（握手确认）
 
-    /// 训练进行中把状态即时发给 iPhone（只在可连接时发送；连不上就跳过，下次再发）
+    /// iPhone 装了紫律（否则完全不做训练同步：不发、不等回执、不重发）
+    var canSyncTraining: Bool {
+        guard let session, session.activationState == .activated else { return false }
+        return session.isCompanionAppInstalled
+    }
+
+    private var transport: LiveLink.Transport {
+        LiveLink.Transport(canSync: { [weak self] in self?.canSyncTraining ?? false },
+                           isReachable: { [weak self] in self?.session?.isReachable ?? false },
+                           send: { [weak self] message, reply, failure in
+                               guard let session = self?.session else { return }
+                               session.sendMessage(message, replyHandler: { reply(LiveReply($0)) }, errorHandler: failure)
+                           })
+    }
+
+    /// 手表训练的状态：最新一版，iPhone 确认前一直重发
+    private(set) var stateOutbox = LiveStateOutbox()
+    private lazy var stateLink: LiveLink = {
+        let l = LiveLink(name: "手表训练状态 → iPhone", transport: transport)
+        l.next = { [weak self] in
+            guard let p = self?.stateOutbox.pending else { return nil }
+            return ([WatchLiveState.key: p.data], p.version, p.uid)
+        }
+        l.onAck = { [weak self] uid, v, _ in self?.stateOutbox.ack(uid: uid, version: v) }
+        return l
+    }()
+
+    /// 对 iPhone 训练的操作：排队，iPhone 确认前一直重发
+    private(set) var commandQueue = LiveCommandQueue()
+    private lazy var commandLink: LiveLink = {
+        let l = LiveLink(name: "手表操作 → iPhone", transport: transport)
+        l.next = { [weak self] in
+            guard let b = self?.commandQueue.batch, let d = WatchCoding.encode(b), let top = b.items.last?.seq else { return nil }
+            return ([LiveCommandBatch.key: d], top, b.uid)
+        }
+        l.onAck = { [weak self] uid, seq, _ in self?.commandQueue.ack(uid: uid, upTo: seq) }
+        return l
+    }()
+
+    /// iPhone 对手表训练的操作（按编号去重）
+    private(set) var inbox = LiveCommandInbox()
+
+    /// 训练进行中把状态发给 iPhone：带版本号，iPhone 确认前一直重发；连不上时排队，连上后补发最新一版
     func publishLive(_ s: WatchLiveState) {
-        guard let session, session.activationState == .activated, session.isReachable,
-              let data = WatchCoding.encode(s) else { return }
-        session.sendMessage([WatchLiveState.key: data], replyHandler: nil, errorHandler: nil)
+        guard canSyncTraining else { return }
+        var st = s
+        stateOutbox.stage(uid: s.uid, encode: { v in st.version = v; return WatchCoding.encode(st) })
+        stateLink.kick()
     }
 
-    /// 对 iPhone 上训练的操作
+    /// 对 iPhone 上训练的操作：排队，iPhone 确认前一直重发
     func sendPhoneCommand(_ c: WatchLiveCommand) {
-        guard let session, session.activationState == .activated, session.isReachable,
-              let data = WatchCoding.encode(c) else { return }
-        session.sendMessage([PhoneLive.commandKey: data], replyHandler: { _ in }, errorHandler: { error in
-            Self.log.error("操作未送达 iPhone：\(error.localizedDescription, privacy: .public)")
-        })
+        guard canSyncTraining, let uid = WatchStore.shared.phoneLiveUID else { return }
+        let seq = commandQueue.enqueue(c, uid: uid)
+        Self.log.info("操作排队 \(uid, privacy: .public) #\(seq)")
+        commandLink.kick()
     }
+
+    /// 还没被 iPhone 执行的操作（seq 之后的）
+    func unackedCommands(after seq: Int?, uid: String) -> [WatchLiveCommand] {
+        commandQueue.unacked(after: seq, uid: uid)
+    }
+
+    /// iPhone 已执行到对方的哪条操作
+    func appliedPhoneCommand(uid: String) -> Int? { inbox.appliedSeq(uid: uid) }
 
     // MARK: 为 iPhone 训练测量
 
@@ -106,7 +156,8 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
     }
 
     func publishLiveEnded(uid: String) {
-        guard let session, session.activationState == .activated, session.isReachable else { return }
+        if stateOutbox.uid == uid { stateOutbox.clear(); stateLink.reset() }
+        guard canSyncTraining, let session, session.isReachable else { return }
         session.sendMessage([WatchLiveState.endedKey: uid], replyHandler: nil, errorHandler: nil)
     }
 
@@ -266,7 +317,7 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         }
     }
 
-    /// iPhone 上训练的实时状态（不需要回执）
+    /// iPhone 上训练的实时状态（旧版 iPhone 不要回执）
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         if let d = message[PhoneLive.stateKey] as? Data {
             Task { @MainActor in if let s = WatchCoding.decode(WatchLiveState.self, from: d) { WatchStore.shared.applyPhoneState(s) } }
@@ -285,7 +336,34 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
     /// iPhone 发来的请求（目前只有"立即补发待同步的训练"）
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
-        // iPhone 对进行中训练的操作：执行后回传最新状态
+        // iPhone 训练的状态（带版本号）：回执确认收到的版本（旧版本也确认，iPhone 不用再重发）
+        if let d = message[PhoneLive.stateKey] as? Data {
+            let s = WatchCoding.decode(WatchLiveState.self, from: d)
+            Task { @MainActor in
+                if let s { WatchStore.shared.applyPhoneState(s) }
+                replyHandler(["ack": s?.version ?? 0])
+            }
+            return
+        }
+        // iPhone 对手表训练的一批操作：按编号去重执行，回执已执行到的编号和最新状态
+        if let bd = message[LiveCommandBatch.key] as? Data {
+            let b = WatchCoding.decode(LiveCommandBatch.self, from: bd)
+            Task { @MainActor in
+                guard let b else { replyHandler([:]); return }
+                let fresh = self.inbox.accept(b)
+                for c in fresh { await WatchStore.shared.apply(c) }
+                var reply: [String: Any] = ["ack": self.inbox.appliedSeq(uid: b.uid) ?? 0]
+                if let s = WatchStore.shared.liveState() {
+                    // 执行操作后已排好的最新一版状态顺带回传（iPhone 按版本号判断新旧）
+                    if let p = self.stateOutbox.pending, p.uid == s.uid { reply["state"] = p.data }
+                } else {
+                    reply["ended"] = true
+                }
+                replyHandler(reply)
+            }
+            return
+        }
+        // 旧版 iPhone：单条操作，执行后回传最新状态
         if let data = message[WatchLiveCommand.key] as? Data {
             Task { @MainActor in
                 guard let c = WatchCoding.decode(WatchLiveCommand.self, from: data) else { replyHandler([:]); return }
@@ -313,7 +391,14 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
     /// iPhone 变为可连接时，把还没发出的训练补发
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         guard session.isReachable else { return }
-        Task { @MainActor in self.flush() }
+        Task { @MainActor in
+            self.flush()
+            // 补发还没被确认的训练状态（最新完整的一版）和操作
+            Self.log.info("iPhone 可连接：补发训练状态 / 操作")
+            if WatchStore.shared.training != nil || WatchStore.shared.outdoor != nil { WatchStore.shared.publishLive() }
+            self.stateLink.kick()
+            self.commandLink.kick()
+        }
     }
 
     /// 排队传输失败：允许下次 flush 再排队（训练仍在待发送队列里）

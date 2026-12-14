@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 手表训练进行中时显示在训练页、首页顶部的卡片
+/// 手表上的训练进行中时显示在训练页、首页顶部的卡片
 struct WatchLiveBanner: View {
     @State private var showing = false
     private var sync: WatchSync { WatchSync.shared }
@@ -13,7 +13,7 @@ struct WatchLiveBanner: View {
                     HStack(spacing: 10) {
                         Image(systemName: "applewatch.radiowaves.left.and.right").font(.title2).foregroundStyle(Color.brand)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(s.outdoor == nil ? "手表训练" : (s.outdoor?.indoor == true ? "手表有氧" : "手表户外"))进行中 · \(s.displayTitle)").font(.subheadline.bold())
+                            Text("训练中 · \(s.displayTitle)").font(.subheadline.bold())
                             Text(subtitle(s, now: ctx.date)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -69,8 +69,10 @@ struct WatchLiveSessionView: View {
         var id: String { switch self { case .add: return "add"; case .replace(let i): return "r\(i)" } }
     }
     @State private var confirmFinish = false
-    /// set 为 nil 时表示一键修改该动作所有未完成的组
-    @State private var editing: (exercise: Int, set: Int?)?
+    /// set 为 nil 时表示一键修改：从 from 组到最后一组（跳过已完成的组）
+    @State private var editing: (exercise: Int, set: Int?, from: Int)?
+    /// 打开修改表单时这一组的值（保存时只发改动的字段）
+    @State private var original: WatchSetDTO?
     @State private var weight: Double = 0
     @State private var weightEntry: WeightAmount?
     @State private var reps = 0
@@ -97,7 +99,7 @@ struct WatchLiveSessionView: View {
                                            timer: (e.recordType == .time || e.recordType == .distanceTime) && !set.done && s.setTimer == nil
                                                ? { startTimer(exercise: ei, set: si, dto: set) } : nil,
                                            toggle: { sync.sendLiveCommand(.toggleSet(exercise: ei, set: si)) },
-                                           edit: { editing = (ei, si); weight = set.weight; weightEntry = set.weightEntry(.left); reps = set.reps })
+                                           edit: { editing = (ei, si, si); original = set; weight = set.weight; weightEntry = set.weightEntry(.left); reps = set.reps })
                                         .swipeActions {
                                             if e.sets.count > 1 {
                                                 Button(role: .destructive) { sync.sendLiveCommand(.removeSet(exercise: ei, set: si)) } label: {
@@ -109,11 +111,14 @@ struct WatchLiveSessionView: View {
                                 HStack {
                                     Button { sync.sendLiveCommand(.addSet(exercise: ei)) } label: { Label("加一组", systemImage: "plus") }
                                     Spacer()
-                                    if e.recordType == .weightReps, e.sets.contains(where: { !$0.done }) {
+                                    let from = RemainingSets.start(from: nil, sets: e.sets.map(\.done), current: ei == s.current ? s.currentSet : nil)
+                                    let n = RemainingSets.indices(from: from, done: e.sets.map(\.done)).count
+                                    if e.recordType == .weightReps || e.recordType == .reps, n > 0 {
                                         Button {
-                                            let ref = e.sets.first { !$0.done } ?? e.sets[0]
-                                            editing = (ei, nil); weight = ref.weight; weightEntry = ref.weightEntry(.left); reps = ref.reps
-                                        } label: { Label("一键修改", systemImage: "square.on.square") }
+                                            let ref = e.sets.indices.contains(from) ? e.sets[from] : (e.sets.first { !$0.done } ?? e.sets[0])
+                                            editing = (ei, nil, from); original = nil
+                                            weight = ref.weight; weightEntry = ref.weightEntry(.left); reps = ref.reps
+                                        } label: { Label(RemainingSets.label(n), systemImage: "square.on.square") }
                                     }
                                 }
                                 .font(.subheadline).buttonStyle(.borderless)
@@ -147,6 +152,9 @@ struct WatchLiveSessionView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        // 实时页打开着：不显示「训练中」悬浮气泡
+        .onAppear { TrainingBubbleState.shared.watchLiveOpen += 1 }
+        .onDisappear { TrainingBubbleState.shared.watchLiveOpen = max(0, TrainingBubbleState.shared.watchLiveOpen - 1) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let s = sync.liveFromWatch {
@@ -175,11 +183,16 @@ struct WatchLiveSessionView: View {
             NavigationStack {
                 Form {
                     let u = editingUnit
-                    NumberField(title: "重量", value: $weight.inWeightUnit(u, entry: $weightEntry), unit: u.symbol, fractionDigits: 1,
-                                range: u.range(kg: 0...500))
+                    if editingRecordType == .weightReps {
+                        NumberField(title: "重量", value: $weight.inWeightUnit(u, entry: $weightEntry), unit: u.symbol, fractionDigits: 1,
+                                    range: u.range(kg: 0...500))
+                    }
                     NumberField("次数", value: $reps, unit: "次", range: 0...200)
+                    if editing?.set == nil {
+                        Text("从当前组到最后一组，跳过已完成的组。").font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                .navigationTitle(editing?.set == nil ? "未完成的组都改为" : "修改这一组").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(editing?.set == nil ? "更新剩余的组" : "修改这一组").navigationBarTitleDisplayMode(.inline)
                 .keyboardDoneButton()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { editing = nil } }
@@ -187,12 +200,16 @@ struct WatchLiveSessionView: View {
                         Button("保存") {
                             if let e = editing {
                                 if let i = e.set {
-                                    sync.sendLiveCommand(.editSet(exercise: e.exercise, set: i, weight: weight, reps: reps, entry: weightEntry))
+                                    // 只发改动的字段（只改次数就只发次数，手表上的重量不动）
+                                    if let o = original, let p = Self.patch(original: o, weight: weight, entry: weightEntry, reps: reps) {
+                                        sync.sendLiveCommand(.patchSet(exercise: e.exercise, set: i, setID: o.id, patch: p))
+                                    }
                                 } else {
-                                    sync.sendLiveCommand(.editRemaining(exercise: e.exercise, weight: weight, reps: reps, entry: weightEntry))
+                                    sync.sendLiveCommand(.editRemaining(exercise: e.exercise, weight: weight, reps: reps, entry: weightEntry, from: e.from))
                                 }
                             }
                             editing = nil
+                            original = nil
                         }
                     }
                 }
@@ -344,6 +361,28 @@ struct WatchLiveSessionView: View {
 
     /// 动作的重量单位：手表发来的；旧版手表没有时按 iPhone 的设置解析
     private func unit(_ e: WatchFinishedExercise) -> WeightUnit { e.weightUnit ?? WeightUnit.forExercise(e.name) }
+    private var editingRecordType: WatchRecordType {
+        guard let i = editing?.exercise, let list = sync.liveFromWatch?.exercises, list.indices.contains(i) else { return .weightReps }
+        return list[i].recordType
+    }
+
+    /// 修改表单 → 只含改动字段的操作；什么都没改返回 nil
+    static func patch(original o: WatchSetDTO, weight: Double, entry: WeightAmount?, reps: Int) -> WatchSetPatch? {
+        var v = o
+        var fields: [WatchSetPatch.Field] = []
+        if abs(weight - o.weight) > 1e-9 || (entry != nil && entry != o.weightEntry(.left)) {
+            v.setWeight(kg: max(0, weight), entry: entry)
+            v.markFilled(.weight)
+            fields.append(.weight)
+        }
+        if reps != o.reps {
+            v.reps = max(0, reps)
+            v.markFilled(.reps)
+            fields.append(.reps)
+        }
+        return fields.isEmpty ? nil : WatchSetPatch(fields: fields, value: v)
+    }
+
     private var editingUnit: WeightUnit {
         guard let i = editing?.exercise, let list = sync.liveFromWatch?.exercises, list.indices.contains(i) else { return .training }
         return unit(list[i])
@@ -367,7 +406,9 @@ struct WatchLiveSessionView: View {
                     .accessibilityLabel("计时")
             }
             Button(action: edit) {
+                // 没填的显示灰色参考值
                 Text((set.weight > 0 ? set.weightText(in: unit) + " × " : "") + "\(set.reps) 次").monospacedDigit()
+                    .foregroundStyle(!set.done && (set.showsHint(.weight) || set.showsHint(.reps)) ? Color.secondary : Color.brand)
             }
             .buttonStyle(.borderless)
         }

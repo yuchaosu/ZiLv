@@ -231,7 +231,7 @@ final class WatchStore {
         pe.seconds = 0
         pe.scheme = nil
         let prev = previous[pe.name] ?? []
-        let base = pe.initialSets(previous: prev)
+        let base = pe.hintedSets(previous: prev)
         let sets: [WatchSetDTO] = (0..<pe.sets).map { i in
             var s = i < base.count ? base[i] : (base.last ?? WatchSetDTO())
             if i >= base.count { s.kind = .working }
@@ -262,7 +262,7 @@ final class WatchStore {
         let previous = plan?.previousSets ?? [:]
         let exercises = day.exercises.map {
             WatchFinishedExercise(name: $0.name, recordType: $0.recordType, restSeconds: $0.restSeconds,
-                                  sets: $0.initialSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
+                                  sets: $0.hintedSets(previous: previous[$0.name] ?? []), scheme: $0.scheme,
                                   durationUnit: $0.durationUnit, distanceUnit: $0.distanceUnit,
                                   unilateral: $0.resolvedSideMode.legacyUnilateral, sideMode: $0.resolvedSideMode,
                                   variant: $0.variant, variantOptions: $0.variantOptions, weightUnit: $0.weightUnit)
@@ -283,6 +283,8 @@ final class WatchStore {
                         let step = unit.coarseStep(group: pe?.weightGroup ?? .barbell, weightKg: s.weight * 0.9, custom: pe?.stepCustom)
                         let v = (unit.fromKg(s.weight * 0.9) / step).rounded() * step
                         s.setWeight(kg: unit.toKg(v), entry: unit.amount(v))
+                        // 参考值跟着减量
+                        if s.hint?.weight != nil { s.hint?.weight = s.weight; s.hint?.weightEntry = s.weightEntry }
                     }
                     return s
                 }
@@ -380,17 +382,58 @@ final class WatchStore {
     /// 修改进行中的训练（并延迟写入文件）
     func update(_ body: (inout InProgressTraining) -> Void) {
         guard var t = training else { return }
+        let old = t
         body(&t)
         training = t
         if mirroringPhone {
-            if !applyingRemote {
-                PhoneConnector.shared.sendPhoneCommand(.syncTraining(exercises: t.exercises, current: t.current, currentSet: t.currentSet))
-            }
+            if !applyingRemote { sendMirrorChanges(from: old.exercises, to: t.exercises) }
             return
         }
         scheduleSave()
         publishLive()
         refreshAutoSet()
+    }
+
+    /// iPhone 上的训练：只把改动的字段发给 iPhone（只改次数就只发次数）；动作 / 组的结构变了才发整份
+    private func sendMirrorChanges(from old: [WatchFinishedExercise], to new: [WatchFinishedExercise]) {
+        for c in Self.mirrorCommands(from: old, to: new) { PhoneConnector.shared.sendPhoneCommand(c) }
+    }
+
+    /// 两份训练之间的差异 → 要发给 iPhone 的操作（纯逻辑，便于测试）
+    static func mirrorCommands(from old: [WatchFinishedExercise], to new: [WatchFinishedExercise]) -> [WatchLiveCommand] {
+        let sameShape = old.count == new.count && zip(old, new).allSatisfy { a, b in
+            var a0 = a, b0 = b
+            a0.sets = []; b0.sets = []
+            return a0 == b0 && a.sets.map(\.id) == b.sets.map(\.id)
+        }
+        guard sameShape else { return [.syncTraining(exercises: new, current: 0, currentSet: 0)] }
+        var out: [WatchLiveCommand] = []
+        for e in new.indices {
+            for i in new[e].sets.indices {
+                if let p = WatchSetPatch.diff(old[e].sets[i], new[e].sets[i]) {
+                    out.append(.patchSet(exercise: e, set: i, setID: new[e].sets[i].id, patch: p))
+                }
+            }
+        }
+        return out
+    }
+
+    /// 切换这个动作的重量单位（按动作记住：iPhone 收到后也记住）
+    func setWeightUnit(_ u: WeightUnit, exercise e: Int) {
+        update { t in
+            guard t.exercises.indices.contains(e) else { return }
+            t.exercises[e].weightUnit = u
+            if t.plan.indices.contains(e), t.plan[e].name == t.exercises[e].name { t.plan[e].weightUnit = u }
+        }
+    }
+
+    /// 改一组的某个字段（用户输入：记为已填，填 0 也算）
+    func edit(exercise e: Int, set i: Int, _ field: SetFields, _ change: @escaping (inout WatchSetDTO) -> Void) {
+        update { t in
+            guard t.exercises.indices.contains(e), t.exercises[e].sets.indices.contains(i) else { return }
+            change(&t.exercises[e].sets[i])
+            t.exercises[e].sets[i].markFilled(field)
+        }
     }
 
     /// 换当前动作的变体（nil = 标准）
@@ -460,9 +503,10 @@ final class WatchStore {
               t.exercises[t.current].sets.indices.contains(t.currentSet) else { return }
         let e = t.current, i = t.currentSet
         update { t in
-            // 没填的组沿用上次同一组的成绩（与完成整组一致）
+            // 没填的字段按灰色参考值记录；旧数据没有参考值时沿用上次同一组的成绩（与完成整组一致）
             let s = t.exercises[e].sets[i]
-            if s.weight == 0 && s.reps == 0 && s.seconds == 0, let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
+            if !t.exercises[e].sets[i].adoptHint(), s.weight == 0 && s.reps == 0 && s.seconds == 0,
+               let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
                 let p = prev[min(i, prev.count - 1)]
                 t.exercises[e].sets[i].copyWeight(from: p)
                 t.exercises[e].sets[i].reps = p.reps
@@ -494,9 +538,10 @@ final class WatchStore {
         let e = t.current, i = t.currentSet
         var rest = t.exercises[e].restSeconds
         update { t in
-            // 没填的组完成时沿用上次同一组的成绩（与 iPhone 一致）
+            // 没填的字段按灰色参考值记录（与 iPhone 一致）；旧数据没有参考值时沿用上次同一组的成绩
             let s = t.exercises[e].sets[i]
-            if s.weight == 0 && s.reps == 0 && s.seconds == 0, let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
+            if !t.exercises[e].sets[i].adoptHint(), s.weight == 0 && s.reps == 0 && s.seconds == 0,
+               let prev = t.previousSets[t.exercises[e].name], !prev.isEmpty {
                 let p = prev[min(i, prev.count - 1)]
                 t.exercises[e].sets[i].copyWeight(from: p)
                 t.exercises[e].sets[i].reps = p.reps
@@ -505,10 +550,14 @@ final class WatchStore {
             }
             t.exercises[e].sets[i].done = true
             t.exercises[e].finalizeSides(set: i, plan: t.plan.indices.contains(e) ? t.plan[e] : nil)  // 单侧：补上右侧
-            // 后面还没填重量的组沿用这组的重量
+            // 后面没填重量、也没有参考重量的组：参考这组的重量
             let src = t.exercises[e].sets[i]
-            for j in t.exercises[e].sets.indices where j > i && !t.exercises[e].sets[j].done && t.exercises[e].sets[j].weight == 0 {
+            for j in t.exercises[e].sets.indices where j > i && !t.exercises[e].sets[j].done && t.exercises[e].sets[j].weight == 0
+                && !t.exercises[e].sets[j].isFilled(.weight) && src.weight > 0 {
                 t.exercises[e].sets[j].copyWeight(from: src)
+                var h = t.exercises[e].sets[j].hint ?? SetHint()
+                h.weight = src.weight; h.weightEntry = src.weightEntry
+                t.exercises[e].sets[j].hint = h
             }
             // 超级组：接着做下一个动作的同一轮（不休息）；做完下一个动作再回到超级组的第一个动作
             if t.exercises[e].scheme == .superset, e + 1 < t.exercises.count,
@@ -539,19 +588,29 @@ final class WatchStore {
         WKInterfaceDevice.current().play(.click)
     }
 
-    /// 一键修改：把指定组的重量、次数（或时长、距离）应用到该动作后面所有未完成的组
+    /// 一键修改：把指定组的重量、次数（或时长、距离）应用到这一组之后到最后一组（跳过已完成的组）
     func applyToRemaining(exercise e: Int, from i: Int) {
-        update { t in
-            guard t.exercises.indices.contains(e), t.exercises[e].sets.indices.contains(i) else { return }
-            let src = t.exercises[e].sets[i]
-            for j in t.exercises[e].sets.indices where j != i && !t.exercises[e].sets[j].done {
-                t.exercises[e].sets[j].copyWeight(from: src)
-                t.exercises[e].sets[j].reps = src.reps
-                t.exercises[e].sets[j].seconds = src.seconds
-                t.exercises[e].sets[j].distanceKm = src.distanceKm
-            }
-        }
+        update { t in Self.applyToRemaining(&t.exercises, exercise: e, from: i) }
         WKInterfaceDevice.current().play(.success)
+    }
+
+    /// 纯逻辑（便于测试）：第 i 组的数值复制到它后面没做的组，记为已填
+    static func applyToRemaining(_ ex: inout [WatchFinishedExercise], exercise e: Int, from i: Int) {
+        guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
+        let src = ex[e].sets[i]
+        for j in RemainingSets.indices(from: i + 1, done: ex[e].sets.map(\.done)) {
+            ex[e].sets[j].copyWeight(from: src)
+            ex[e].sets[j].reps = src.reps
+            ex[e].sets[j].seconds = src.seconds
+            ex[e].sets[j].distanceKm = src.distanceKm
+            ex[e].sets[j].markFilled([.weight, .reps, .seconds, .distance])
+        }
+    }
+
+    /// 当前组之后还没做的组数
+    static func remainingAfter(_ ex: [WatchFinishedExercise], exercise e: Int, set i: Int) -> Int {
+        guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return 0 }
+        return RemainingSets.indices(from: i + 1, done: ex[e].sets.map(\.done)).count
     }
 
     func applyCurrentToRemaining() {
@@ -600,8 +659,14 @@ final class WatchStore {
         let e = t.current
         update { t in
             for i in t.exercises[e].sets.indices where !t.exercises[e].sets[i].done && t.exercises[e].sets[i].kind == .working {
-                if let w = pe.adviceWeight { t.exercises[e].sets[i].setWeight(kg: w, entry: pe.unit.snapped(w)) }
-                if let r = pe.adviceReps { t.exercises[e].sets[i].reps = r }
+                // 建议作为参考值（灰色），没改过的字段完成时按建议记录
+                var h = t.exercises[e].sets[i].hint ?? SetHint()
+                if let w = pe.adviceWeight {
+                    t.exercises[e].sets[i].setWeight(kg: w, entry: pe.unit.snapped(w))
+                    h.weight = w; h.weightEntry = t.exercises[e].sets[i].weightEntry
+                }
+                if let r = pe.adviceReps { t.exercises[e].sets[i].reps = r; h.reps = r }
+                t.exercises[e].sets[i].hint = h.isEmpty ? nil : h
             }
             for _ in 0..<(pe.adviceExtraSets ?? 0) {
                 var s = t.exercises[e].sets.last(where: { $0.kind == .working }) ?? WatchSetDTO()
@@ -613,14 +678,11 @@ final class WatchStore {
         WKInterfaceDevice.current().play(.success)
     }
 
-    /// 控制页按钮文字（没有其他未完成的组时为 nil）
+    /// 按钮文字「更新剩余 N 组」（当前组之后没有未完成的组时为 nil）
     var applyToRemainingLabel: String? {
-        guard let t = training, t.exercises.indices.contains(t.current),
-              t.exercises[t.current].sets.indices.contains(t.currentSet) else { return nil }
-        let ex = t.exercises[t.current]
-        let others = ex.sets.indices.filter { $0 != t.currentSet && !ex.sets[$0].done }.count
-        guard others > 0 else { return nil }
-        return "其余 \(others) 组都改为 " + ex.summary(ex.sets[t.currentSet])
+        guard let t = training else { return nil }
+        let n = Self.remainingAfter(t.exercises, exercise: t.current, set: t.currentSet)
+        return n > 0 ? RemainingSets.label(n) : nil
     }
 
     static func nextUnfinished(after e: Int, in exercises: [WatchFinishedExercise]) -> Int? {
@@ -721,6 +783,7 @@ final class WatchStore {
         let name = t.exercises[e].name
         update { t in
             t.exercises[e].sets[i].reps = ev.count
+            t.exercises[e].sets[i].markFilled(.reps)
             // 没填重量：沿用这个动作上一组（或上次同一组）的重量
             if t.exercises[e].sets[i].weight == 0 {
                 if let src = t.exercises[e].sets[..<i].last(where: { $0.done && $0.weight > 0 }) {
@@ -762,6 +825,7 @@ final class WatchStore {
             guard t.exercises.indices.contains(n.exercise), t.exercises[n.exercise].name == n.exerciseName,
                   let i = t.exercises[n.exercise].sets.firstIndex(where: { $0.id == n.setID }) else { return }
             t.exercises[n.exercise].sets[i].reps = max(0, t.exercises[n.exercise].sets[i].reps + delta)
+            t.exercises[n.exercise].sets[i].markFilled(.reps)
         }
         WKInterfaceDevice.current().play(.click)
         scheduleAutoLogDismiss()
@@ -915,16 +979,26 @@ final class WatchStore {
 
     /// 当前状态（没有进行中的训练时为 nil）
     func liveState(now: Date = .now) -> WatchLiveState? {
-        if let o = outdoor { return o.started ? o.liveState(now: now) : nil }
+        if let o = outdoor {
+            guard o.started else { return nil }
+            var s = o.liveState(now: now)
+            s.commandSeq = PhoneConnector.shared.appliedPhoneCommand(uid: s.uid)
+            return s
+        }
         guard let t = training else { return nil }
-        return WatchLiveState(uid: t.uid, title: t.title, startedAt: t.startedAt,
+        var s = WatchLiveState(uid: t.uid, title: t.title, startedAt: t.startedAt,
                               elapsed: workout.elapsed(at: now) ?? now.timeIntervalSince(t.startedAt), sentAt: now,
                               heartRate: workout.heartRate, activeEnergy: workout.activeEnergy,
                               exercises: t.exercises, current: t.current, currentSet: t.currentSet,
                               restEnd: restEnd, restTotal: restTotal, isPaused: workout.isPaused,
                               restIsSideSwitch: restIsSideSwitch && restEnd != nil ? true : nil,
                               setTimer: setTimer)
+        s.commandSeq = PhoneConnector.shared.appliedPhoneCommand(uid: t.uid)
+        return s
     }
+
+    /// 正在显示的 iPhone 训练 / 户外记录的 uid（手表对它的操作发给 iPhone）
+    var phoneLiveUID: String? { mirroringPhone ? training?.uid : phoneOutdoor?.uid }
 
     func publishLive() {
         guard !mirroringPhone, let s = liveState() else { return }
@@ -974,15 +1048,11 @@ final class WatchStore {
                 guard t.exercises.indices.contains(e), t.exercises[e].sets.indices.contains(i) else { return }
                 t.exercises[e].sets[i].setWeight(kg: max(0, w), entry: entry)
                 t.exercises[e].sets[i].reps = max(0, r)
+                t.exercises[e].sets[i].markFilled([.weight, .reps])
             }
-        case .editRemaining(let e, let w, let r, let entry):
-            update { t in
-                guard t.exercises.indices.contains(e) else { return }
-                for j in t.exercises[e].sets.indices where !t.exercises[e].sets[j].done {
-                    t.exercises[e].sets[j].setWeight(kg: max(0, w), entry: entry)
-                    t.exercises[e].sets[j].reps = max(0, r)
-                }
-            }
+        case .patchSet, .editRemaining:
+            // 只改列出的字段 / 从起始组到最后一组（没有起始组 = 当前组）
+            update { t in LiveCommandReplay.apply(c, to: &t.exercises, current: t.current, currentSet: t.currentSet) }
         case .skipRest:
             skipRest()
         case .shiftRest(let s):
@@ -1004,7 +1074,7 @@ final class WatchStore {
         case .addExercise(let pe, let prev):
             update { t in
                 t.exercises.append(WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: pe.restSeconds,
-                                                         sets: pe.initialSets(previous: prev),
+                                                         sets: pe.hintedSets(previous: prev),
                                                          durationUnit: pe.durationUnit, distanceUnit: pe.distanceUnit,
                                                          unilateral: pe.resolvedSideMode.legacyUnilateral, sideMode: pe.resolvedSideMode,
                                                          weightUnit: pe.weightUnit))
@@ -1043,8 +1113,15 @@ final class WatchStore {
     // MARK: iPhone 上的训练
 
     /// 收到 iPhone 训练的最新状态：自动进入训练模式（手表自己有训练在进行时不打扰）
+    @ObservationIgnored private var phoneGate = LiveVersionGate()
+
     func applyPhoneState(_ s: WatchLiveState) {
         guard s.origin == .phone, s.uid != ignoredPhoneUID, outdoor == nil else { return }
+        // 只应用比当前更新的版本：乱序到达的旧状态（包括 applicationContext 里留着的）不盖掉新的
+        guard phoneGate.check(uid: s.uid, version: s.version) == .apply else {
+            liveSyncLog.info("丢弃 iPhone 的旧状态 \(s.uid, privacy: .public) v\(s.version ?? 0)（已有 v\(self.phoneGate.applied)）")
+            return
+        }
         syncPhoneWorkout(with: s)
         if s.outdoor != nil {
             guard training == nil else { return }
@@ -1058,6 +1135,13 @@ final class WatchStore {
         defer { applyingRemote = false }
         var t = InProgressTraining(uid: s.uid, title: s.title, weekdayIndex: nil, activityTypeRaw: 0, startedAt: s.startedAt,
                                    exercises: s.exercises, plan: [], previousSets: s.previousSets ?? [:])
+        // 手表上刚改、iPhone 还没执行到的操作：在 iPhone 的状态上重放（旧回传不会盖掉正在改的值）
+        let unacked = PhoneConnector.shared.unackedCommands(after: s.commandSeq, uid: s.uid)
+        for c in unacked { LiveCommandReplay.apply(c, to: &t.exercises) }
+        let restPending = unacked.contains { c in
+            switch c { case .startRest, .skipRest, .shiftRest: return true; default: return false }
+        }
+        let timerPending = unacked.contains { c in if case .setTimer = c { return true } else { return false } }
         // 保留手表上正在看的动作和组（还有效时）
         if !isNew, let old = training, t.exercises.indices.contains(old.current),
            t.exercises[old.current].sets.indices.contains(old.currentSet) {
@@ -1071,12 +1155,14 @@ final class WatchStore {
         mirroringPhone = true
         autoSet.stop()
         phoneHeartRate = s.heartRate
-        restIsSideSwitch = s.restEnd != nil && s.restIsSideSwitch == true
-        if restEnd != s.restEnd {
-            restEnd = s.restEnd
-            if s.restEnd != nil { restTotal = max(s.restTotal, 1); scheduleRestEnd() } else { restTask?.cancel() }
+        if !restPending {
+            restIsSideSwitch = s.restEnd != nil && s.restIsSideSwitch == true
+            if restEnd != s.restEnd {
+                restEnd = s.restEnd
+                if s.restEnd != nil { restTotal = max(s.restTotal, 1); scheduleRestEnd() } else { restTask?.cancel() }
+            }
         }
-        applyRemoteSetTimer(s.setTimer)
+        if !timerPending { applyRemoteSetTimer(s.setTimer) }
         if isNew { WKInterfaceDevice.current().play(.start) }
     }
 

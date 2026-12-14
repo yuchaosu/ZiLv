@@ -29,6 +29,8 @@ struct SessionView: View {
     @State private var confirmDiscard = false
     @State private var loaded = false
     @State private var finishing = false
+    /// 已计入「训练页打开着」（悬浮气泡不显示）
+    @State private var countedOpen = false
     private var live: LiveWorkoutManager { LiveWorkoutManager.shared }
     private var watch: WatchWorkoutCoordinator { WatchWorkoutCoordinator.shared }
     /// 使用指南的示例训练（只在内存里）：不连手表、不发通知、不开始实时记录、不保存
@@ -91,6 +93,11 @@ struct SessionView: View {
             }
             .background(Color(.systemGroupedBackground))
             .scrollDismissesKeyboard(.interactively)
+            // 点进数字输入框：已有的数值全选，直接输入就替换
+            .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { n in
+                guard let tf = n.object as? UITextField, tf.keyboardType == .decimalPad || tf.keyboardType == .numberPad else { return }
+                DispatchQueue.main.async { tf.selectAll(nil) }
+            }
             .overlay(alignment: .bottom) {
                 if let restEnd {
                     RestTimerBar(end: $restEnd, total: $restTotal, endDate: restEnd, title: restIsSwitch ? "换边 · 接着做右侧" : "组间休息")
@@ -171,6 +178,8 @@ struct SessionView: View {
                     exercises = session.exercises
                     if session.isActive { prefillFromHistory() }
                 }
+                // 训练页打开着：不显示「训练中」悬浮气泡
+                if session.isActive, !isDemo, !countedOpen { countedOpen = true; TrainingBubbleState.shared.sessionOpen += 1 }
                 // 手表上对这场训练的操作直接改这里的数据
                 if session.isActive, !isDemo {
                     // 自建动作的变体也发给手表（手表上可以换）
@@ -183,6 +192,7 @@ struct SessionView: View {
                 }
             }
             .onDisappear {
+                if countedOpen { countedOpen = false; TrainingBubbleState.shared.sessionOpen = max(0, TrainingBubbleState.shared.sessionOpen - 1) }
                 guard !isDemo else { return }
                 PhoneSessionBridge.shared.handler = nil
                 PhoneSessionBridge.shared.republish = nil
@@ -442,36 +452,13 @@ struct SessionView: View {
         exercises[i].sets = done + generated.dropFirst(min(doneWorking, generated.count))
     }
 
-    /// 还没做、也没填的组：直接填入上次同一组的重量和次数（之后可以随手改）
+    /// 还没做的组：计划 / 上次同一组的数值作为灰色参考值（没填），完成时没改的字段按参考值记录
     private func prefillFromHistory() {
         for e in exercises.indices {
-            for i in exercises[e].sets.indices {
-                let s = exercises[e].sets[i]
-                guard !s.done, let p = SessionStore.previousSet(exercises[e].name, variant: exercises[e].effectiveVariant, index: i,
-                                                                  sessions: sessions, excluding: session.uid) else { continue }
-                switch exercises[e].recordType {
-                case .weightReps:
-                    // 重量还没填（计划只给了次数）：重量和次数都按上次
-                    guard s.weight == 0 else { continue }
-                    exercises[e].sets[i].copyWeight(from: p)
-                    if p.reps > 0 { exercises[e].sets[i].reps = p.reps }
-                case .reps:
-                    if s.reps == 0 && p.reps > 0 { exercises[e].sets[i].reps = p.reps }
-                case .time:
-                    if p.seconds > 0 && s.seconds == 0 { exercises[e].sets[i].seconds = p.seconds }
-                case .distanceTime:
-                    // 有氧以计时为主：距离不按上次预填（结束时选填，不给建议值）
-                    continue
-                }
-                // 分左右的动作：右侧也按上次（重量连同输入原值）；双手各一个只带右手重量
-                let mode = exercises[e].sideMode
-                if mode != .bilateral, p.hasSides, !s.hasSides {
-                    if exercises[e].recordType == .weightReps { exercises[e].sets[i].copyRightWeight(from: p) }
-                    if mode.recordsSides {
-                        exercises[e].sets[i].rightReps = p.rightReps
-                        exercises[e].sets[i].rightSeconds = p.rightSeconds
-                    }
-                }
+            for i in exercises[e].sets.indices where !exercises[e].sets[i].done && exercises[e].sets[i].filled == nil {
+                let p = SessionStore.previousSet(exercises[e].name, variant: exercises[e].effectiveVariant, index: i,
+                                                 sessions: sessions, excluding: session.uid)
+                SessionHints.prepare(&exercises[e].sets[i], recordType: exercises[e].recordType, mode: exercises[e].sideMode, previous: p)
             }
         }
     }
@@ -703,11 +690,11 @@ struct ExerciseCard: View {
                             }
                         }
                     }
-                    if exercise.recordType == .weightReps || exercise.recordType == .reps {
+                    if (exercise.recordType == .weightReps || exercise.recordType == .reps) && exercise.remainingCount > 0 {
                         Button {
                             let ref = exercise.sets.first { !$0.done } ?? exercise.sets.last ?? WorkoutSet()
                             bulkWeight = ref.weight; bulkEntry = ref.weightEntry(.left); bulkReps = ref.reps; bulkEditing = true
-                        } label: { Label("一键修改未完成的组", systemImage: "square.on.square") }
+                        } label: { Label(RemainingSets.label(exercise.remainingCount), systemImage: "square.on.square") }
                     }
                     if exercise.recordType == .weightReps {
                         // 这台器械 / 这副哑铃是磅（或公斤）：只改显示，记住到这个动作
@@ -854,23 +841,15 @@ struct ExerciseCard: View {
                                     fractionDigits: 1, range: exercise.weightUnit.range(kg: 0...500))
                     }
                     NumberField("次数", value: $bulkReps, unit: "次", range: 0...200)
-                    Text("应用到「\(exercise.name)」所有未完成的组（\(exercise.sets.filter { !$0.done }.count) 组）。")
+                    Text("从当前组到最后一组，跳过已完成的组（\(exercise.remainingCount) 组）。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                .navigationTitle("一键修改").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(RemainingSets.label(exercise.remainingCount)).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { bulkEditing = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("应用") {
-                            for i in exercise.sets.indices where !exercise.sets[i].done {
-                                if exercise.recordType == .weightReps {
-                                    exercise.sets[i].setWeight(kg: bulkWeight, entry: bulkEntry)
-                                    exercise.sets[i].rightWeight = nil; exercise.sets[i].rightWeightEntry = nil
-                                }
-                                exercise.sets[i].reps = bulkReps
-                                // 单侧：两侧一起改
-                                if exercise.sets[i].rightReps != nil { exercise.sets[i].rightReps = bulkReps }
-                            }
+                            exercise.applyToRemaining(from: nil, weight: bulkWeight, reps: bulkReps, entry: bulkEntry)
                             bulkEditing = false
                         }
                     }
@@ -1102,7 +1081,7 @@ struct SetRow: View {
                 .tourAnchor(doneAnchor)
             } else {
             Button {
-                if !set.done, let previous, isEmpty { fill(from: previous) }
+                if !set.done { complete() }
                 set.done.toggle()
                 // 交替：左右都做完才勾选（一个勾选框管一对），右侧没单独改过就与左侧相同
                 if set.done && mode.recordsSides && recordType != .distanceTime { set.fillRightSide() }
@@ -1129,16 +1108,16 @@ struct SetRow: View {
     private var fields: some View {
         switch recordType {
         case .weightReps:
-            field($set.weight.inWeightUnit(weightUnit, entry: $set.weightEntry), placeholder: previous.map { $0.displayWeight(in: weightUnit) })
-            intField($set.reps, placeholder: previous?.reps)
+            field($set.weight.inWeightUnit(weightUnit, entry: $set.weightEntry), filled: .weight, placeholder: weightPlaceholder(.left))
+            intField($set.reps, filled: .reps, placeholder: set.hint?.reps ?? previous?.reps)
         case .reps:
-            intField($set.reps, placeholder: previous?.reps)
+            intField($set.reps, filled: .reps, placeholder: set.hint?.reps ?? previous?.reps)
         case .time:
-            field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+            field(durationBinding, filled: .seconds, placeholder: secondsPlaceholder)
             timerButton
         case .distanceTime:
             // 时长在前；距离选填，输入框起始为空，不显示上次的距离作建议
-            field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+            field(durationBinding, filled: .seconds, placeholder: set.hint?.seconds.map { durationUnit.value(fromSeconds: $0) })
             // 用户改了距离：以用户为准（不再标「来自健康」）
             field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) },
                           set: { v in
@@ -1147,7 +1126,7 @@ struct SetRow: View {
                               set.distanceKm = km
                               set.distanceSource = nil
                           }),
-                  placeholder: nil, emptyHint: "选填")
+                  filled: .distance, placeholder: nil, emptyHint: "选填")
                 .overlay(alignment: .bottomTrailing) {
                     if set.distanceFromHealth {
                         Text("健康").font(.system(size: 8)).foregroundStyle(.secondary).offset(y: 9)
@@ -1185,12 +1164,12 @@ struct SetRow: View {
             if side == .left {
                 if set.done { return }   // 整组已完成：先取消右侧
                 if set.leftDone == true { set.leftDone = nil; return }
-                if let previous, isEmpty { fill(from: previous) }
+                complete()
                 set.leftDone = true
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onSideDone()
             } else {
-                if !set.done, let previous, isEmpty { fill(from: previous) }
+                if !set.done { complete() }
                 set.done.toggle()
                 if set.done {
                     set.leftDone = nil
@@ -1227,17 +1206,19 @@ struct SetRow: View {
                 .accessibilityLabel(side == .left ? "左侧" : "右侧")
             switch recordType {
             case .weightReps:
-                field(weight, placeholder: previous.map { $0.displayWeight(side, in: weightUnit) })
+                field(weight, filled: side == .left ? .weight : nil, placeholder: weightPlaceholder(side))
                 if mode == .dual {
                     // 双手各一个：次数只有一个（左手一行）
-                    if side == .left { intField($set.reps, placeholder: previous?.reps) } else { Text("同").font(.caption).foregroundStyle(.tertiary).frame(width: 64) }
+                    if side == .left { intField($set.reps, filled: .reps, placeholder: set.hint?.reps ?? previous?.reps) } else { Text("同").font(.caption).foregroundStyle(.tertiary).frame(width: 64) }
                 } else {
-                    intField(reps, placeholder: previous.map { $0.reps(side) })
+                    intField(reps, filled: side == .left ? .reps : nil, placeholder: (side == .left ? set.hint?.reps : nil) ?? previous.map { $0.reps(side) })
                 }
             case .reps:
-                intField(reps, placeholder: previous.map { $0.reps(side) })
+                intField(reps, filled: side == .left ? .reps : nil, placeholder: (side == .left ? set.hint?.reps : nil) ?? previous.map { $0.reps(side) })
             case .time:
-                field(seconds, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds(side)) })
+                field(seconds, filled: side == .left ? .seconds : nil,
+                      placeholder: (side == .left ? set.hint?.seconds : nil).map { durationUnit.value(fromSeconds: $0) }
+                        ?? previous.map { durationUnit.value(fromSeconds: $0.seconds(side)) })
                 if side == .left { timerButton } else { Color.clear.frame(width: 30) }
             case .distanceTime:
                 EmptyView()
@@ -1272,6 +1253,7 @@ struct SetRow: View {
             SetTimerSheet(title: exerciseName, target: set.seconds > 0 ? set.seconds : (previous?.seconds ?? 0),
                           unit: durationUnit, setID: set.id) { seconds in
                 set.seconds = seconds
+                set.markFilled(.seconds)
                 if !set.done {
                     set.done = true
                     onDone()
@@ -1279,6 +1261,13 @@ struct SetRow: View {
             }
             .presentationDetents([.medium, .large])
         }
+    }
+
+    /// 输入框里显示数值（否则空着，显示灰色参考值）：填过的（填 0 也显示）；完成了的非 0 值
+    private func shown(_ value: Double, _ f: SetFields?) -> Bool {
+        guard let f else { return value != 0 }
+        if set.done { return value != 0 || set.isFilled(f) }
+        return set.isFilled(f) && (value != 0 || set.filled != nil)
     }
 
     private var kindColor: Color {
@@ -1299,6 +1288,22 @@ struct SetRow: View {
         }
     }
 
+    /// 完成这一组时：没填的字段按灰色参考值记录；旧数据没有参考值、又没填时按上次同一组
+    private func complete() {
+        set.adoptHint()
+        if let previous, isEmpty { fill(from: previous) }
+    }
+
+    /// 灰色参考值（没有时按上次同一组）
+    private func weightPlaceholder(_ side: BodySide) -> Double? {
+        if side == .left, let w = set.hint?.weight { return weightUnit.value(w, entry: set.hint?.weightEntry) }
+        return previous.map { $0.displayWeight(side, in: weightUnit) }
+    }
+
+    private var secondsPlaceholder: Double? {
+        (set.hint?.seconds ?? previous?.seconds).map { durationUnit.value(fromSeconds: $0) }
+    }
+
     private func fill(from p: WorkoutSet) {
         if set.weight == 0 { set.copyWeight(from: p) }
         if set.reps == 0 { set.reps = p.reps }
@@ -1311,9 +1316,14 @@ struct SetRow: View {
         // 有氧距离不按上次补（没填 = 没有，不是上次的值）
     }
 
-    private func field(_ v: Binding<Double>, placeholder: Double?, emptyHint: String = "0") -> some View {
+    /// filled：这个输入框对应的字段（没填时显示灰色参考值；输入了就记为已填，填 0 也算；清空 = 回到没填）
+    private func field(_ v: Binding<Double>, filled f: SetFields?, placeholder: Double?, emptyHint: String = "0") -> some View {
         TextField(placeholder.map { $0.cleanString } ?? emptyHint,
-                  value: Binding(get: { v.wrappedValue == 0 ? nil : v.wrappedValue }, set: { v.wrappedValue = $0 ?? 0 }),
+                  value: Binding(get: { shown(v.wrappedValue, f) ? v.wrappedValue : nil },
+                                 set: { n in
+                                     guard let f else { v.wrappedValue = n ?? 0; return }
+                                     if let n { v.wrappedValue = n; set.markFilled(f) } else { set.clearFilled(f) }
+                                 }),
                   format: .number)
             .keyboardType(.decimalPad)
             .multilineTextAlignment(.center)
@@ -1322,9 +1332,13 @@ struct SetRow: View {
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6))
     }
 
-    private func intField(_ v: Binding<Int>, placeholder: Int?) -> some View {
+    private func intField(_ v: Binding<Int>, filled f: SetFields?, placeholder: Int?) -> some View {
         TextField(placeholder.map(String.init) ?? "0",
-                  value: Binding(get: { v.wrappedValue == 0 ? nil : v.wrappedValue }, set: { v.wrappedValue = $0 ?? 0 }),
+                  value: Binding(get: { shown(Double(v.wrappedValue), f) ? v.wrappedValue : nil },
+                                 set: { n in
+                                     guard let f else { v.wrappedValue = n ?? 0; return }
+                                     if let n { v.wrappedValue = n; set.markFilled(f) } else { set.clearFilled(f) }
+                                 }),
                   format: .number)
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)

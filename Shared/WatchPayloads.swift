@@ -446,6 +446,10 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     var indoor: Bool? = nil
     /// 进行中的一组计时（正计时 / 倒计时；没有 = nil）
     var setTimer: SetTimerSync? = nil
+    /// 这份状态的版本号（每场训练内单调递增；接收方只应用更新的版本。旧版本没有 = 照旧应用）
+    var version: Int? = nil
+    /// 发送方已执行到对方的哪条操作（LiveCommandItem.seq）；更晚的操作接收方在这份状态上重放（旧版本没有）
+    var commandSeq: Int? = nil
 
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
     var totalSetCount: Int { exercises.reduce(0) { $0 + $1.sets.count } }
@@ -499,8 +503,10 @@ enum WatchLiveCommand: Codable, Sendable, Equatable {
     case addSet(exercise: Int)
     /// entry：输入的原值（数值 + 单位；旧版本没有 = nil）
     case editSet(exercise: Int, set: Int, weight: Double, reps: Int, entry: WeightAmount? = nil)
-    /// 一键修改：把重量和次数应用到该动作所有未完成的组
-    case editRemaining(exercise: Int, weight: Double, reps: Int, entry: WeightAmount? = nil)
+    /// 一键修改：把重量和次数应用到该动作从 from 组到最后一组（跳过已完成的组）。旧版本没有 from = 从当前组开始
+    case editRemaining(exercise: Int, weight: Double, reps: Int, entry: WeightAmount? = nil, from: Int? = nil)
+    /// 只改一组里改动过的字段（setID 优先，找不到再按下标；旧版本不认识这条操作会忽略）
+    case patchSet(exercise: Int, set: Int, setID: UUID?, patch: WatchSetPatch)
     case skipRest
     case shiftRest(Double)
     case togglePause

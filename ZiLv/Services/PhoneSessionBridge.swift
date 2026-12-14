@@ -95,6 +95,8 @@ final class PhoneSessionBridge {
             if let m = w.sideMode { base.sideModeRaw = m.rawValue; base.unilateralRaw = m.legacyUnilateral }
             else if let u = w.unilateral { base.sideModeRaw = SideMode.legacy(u)?.rawValue; base.unilateralRaw = u }
             base.variant = w.variant
+            // 手表上切换了这个动作的重量单位：按动作记住（和 iPhone 上切换一样）
+            if let u = w.weightUnit, w.recordType == .weightReps, base.weightUnit != u { base.weightUnit = u }
             return base
         }
     }
@@ -110,7 +112,7 @@ final class PhoneSessionBridge {
     static func state(session: WorkoutSession, exercises: [SessionExercise], restEnd: Date?, restTotal: Double,
                       heartRate: Double, energy: Double, previous: [String: [WatchSetDTO]], now: Date = .now,
                       watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil, sideSwitch: Bool = false,
-                      setTimer: SetTimerSync? = nil) -> WatchLiveState {
+                      setTimer: SetTimerSync? = nil, commandSeq: Int? = nil) -> WatchLiveState {
         let (c, cs) = current(exercises)
         var s = WatchLiveState(uid: session.uid, title: session.displayTitle, startedAt: session.startedAt,
                                elapsed: now.timeIntervalSince(session.startedAt), sentAt: now, heartRate: heartRate,
@@ -119,6 +121,7 @@ final class PhoneSessionBridge {
                                origin: .phone, previousSets: previous)
         if sideSwitch, s.restEnd != nil { s.restIsSideSwitch = true }
         s.setTimer = setTimer
+        s.commandSeq = commandSeq
         s.applyWatchMeasure(watchMeasure)
         return s
     }
@@ -140,6 +143,8 @@ final class PhoneSessionBridge {
         case .toggleSet(let e, let i):
             guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
             ex[e].sets[i].done.toggle()
+            // 没填的字段按灰色参考值记录
+            if ex[e].sets[i].done { ex[e].sets[i].adoptHint() }
             if ex[e].sets[i].done, ex[e].isUnilateral { ex[e].sets[i].fillRightSide() }
             if ex[e].sets[i].done { ex[e].sets[i].leftDone = nil }
             if ex[e].sets[i].done, ex[e].restSeconds > 0 {
@@ -153,9 +158,13 @@ final class PhoneSessionBridge {
         case .editSet(let e, let i, let w, let r, let entry):
             guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return }
             ex[e].sets[i].setWeight(kg: max(0, w), entry: entry); ex[e].sets[i].reps = max(0, r)
-        case .editRemaining(let e, let w, let r, let entry):
+            ex[e].sets[i].markFilled(.weight); ex[e].sets[i].markFilled(.reps)
+        case .patchSet(let e, let i, let id, let p):
+            guard let (x, j) = locate(e, i, id, in: ex) else { return }
+            p.apply(to: &ex[x].sets[j])
+        case .editRemaining(let e, let w, let r, let entry, let from):
             guard ex.indices.contains(e) else { return }
-            for j in ex[e].sets.indices where !ex[e].sets[j].done { ex[e].sets[j].setWeight(kg: max(0, w), entry: entry); ex[e].sets[j].reps = max(0, r) }
+            ex[e].applyToRemaining(from: from, weight: w, reps: r, entry: entry)
         case .skipRest:
             restEnd = nil; sideSwitch = false
         case .shiftRest(let s):
@@ -192,6 +201,26 @@ final class PhoneSessionBridge {
         }
     }
 
+    /// 找到要改的那一组：先按组的 id，再按下标
+    static func locate(_ e: Int, _ i: Int, _ id: UUID?, in ex: [SessionExercise]) -> (Int, Int)? {
+        if let id {
+            for x in ex.indices { if let j = ex[x].sets.firstIndex(where: { $0.id == id }) { return (x, j) } }
+            return nil
+        }
+        guard ex.indices.contains(e), ex[e].sets.indices.contains(i) else { return nil }
+        return (e, i)
+    }
+
+    /// 手表发来的操作（按编号去重，同一条不执行两次）
+    @ObservationIgnored private(set) var inbox = LiveCommandInbox()
+
+    /// 收到一批操作：执行还没执行过的，返回已执行到的编号（回执给手表）
+    func receive(_ b: LiveCommandBatch) -> Int {
+        let fresh = inbox.accept(b)
+        for c in fresh { _ = handle(c) }
+        return inbox.appliedSeq(uid: b.uid) ?? 0
+    }
+
     /// 手表发来的操作：训练页打开时交给训练页，否则直接改数据库里进行中的训练
     func handle(_ c: WatchLiveCommand) -> WatchLiveState? {
         if case .setTimer(let t) = c { setTimer = t }
@@ -226,19 +255,70 @@ final class PhoneSessionBridge {
     func publish(session: WorkoutSession, exercises: [SessionExercise], restEnd: Date?, restTotal: Double,
                  heartRate: Double = 0, energy: Double = 0, force: Bool = false) {
         guard session.isActive else { return }
-        // 连续修改时合并（至少间隔 0.2 秒），心率等定时刷新时不必强制
-        if !force, Date.now.timeIntervalSince(lastSent) < 0.2 { return }
+        // 连续修改时合并（至少间隔 0.2 秒），心率等定时刷新时不必强制；被合并掉的改动稍后补发最新一版
+        if !force, Date.now.timeIntervalSince(lastSent) < 0.2 {
+            pendingPublish = (session, exercises, restEnd, restTotal, heartRate, energy)
+            schedulePendingPublish()
+            return
+        }
+        pendingPublish = nil
         lastSent = .now
         let sessions = (try? container?.mainContext.fetch(FetchDescriptor<WorkoutSession>())) ?? []
         let prev = WatchPayloadMapper.previousSets(for: Set(exercises.map(\.name)), sessions: sessions.filter { $0.uid != session.uid })
         WatchSync.shared.sendPhoneLive(Self.state(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
                                                   heartRate: heartRate, energy: energy, previous: prev,
                                                   watchMeasure: WatchWorkoutCoordinator.shared.measureRequest(session.uid),
-                                                  sideSwitch: restIsSideSwitch, setTimer: setTimer))
+                                                  sideSwitch: restIsSideSwitch, setTimer: setTimer,
+                                                  commandSeq: inbox.appliedSeq(uid: session.uid)))
+    }
+
+    @ObservationIgnored private var pendingPublish: (WorkoutSession, [SessionExercise], Date?, Double, Double, Double)?
+    @ObservationIgnored private var pendingTask: Task<Void, Never>?
+
+    private func schedulePendingPublish() {
+        guard pendingTask == nil else { return }
+        pendingTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let self else { return }
+            self.pendingTask = nil
+            guard let p = self.pendingPublish else { return }
+            self.publish(session: p.0, exercises: p.1, restEnd: p.2, restTotal: p.3, heartRate: p.4, energy: p.5, force: true)
+        }
     }
 
     func ended(uid: String, discarded: Bool = false) {
+        pendingPublish = nil
         setTimer = nil
         WatchSync.shared.sendPhoneLiveEnded(uid: uid, discarded: discarded)
+    }
+}
+
+extension WorkoutSet: PatchableSet {
+    var kindRaw: String {
+        get { kind.rawValue }
+        set { kind = SetKind(rawValue: newValue) ?? kind }
+    }
+}
+
+extension SessionExercise {
+    /// 一键修改：从 from 组到最后一组（跳过已完成的组）都改成这个重量和次数；没有 from（旧版本）= 从当前组（第一个没做的组）开始
+    mutating func applyToRemaining(from: Int?, weight w: Double, reps r: Int, entry: WeightAmount?) {
+        let start = RemainingSets.start(from: from, sets: sets.map(\.done), current: nil)
+        for j in RemainingSets.indices(from: start, done: sets.map(\.done)) {
+            if recordType == .weightReps {
+                sets[j].setWeight(kg: max(0, w), entry: entry)
+                sets[j].rightWeight = nil; sets[j].rightWeightEntry = nil
+                sets[j].markFilled(.weight)
+            }
+            sets[j].reps = max(0, r)
+            sets[j].markFilled(.reps)
+            // 单侧：两侧一起改
+            if sets[j].rightReps != nil { sets[j].rightReps = max(0, r) }
+        }
+    }
+
+    /// 「更新剩余 N 组」的 N（从当前组 = 第一个没做的组到最后，跳过已完成的组）
+    var remainingCount: Int {
+        RemainingSets.indices(from: RemainingSets.start(from: nil, sets: sets.map(\.done), current: nil), done: sets.map(\.done)).count
     }
 }

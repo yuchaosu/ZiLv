@@ -235,10 +235,46 @@ final class WatchSync: NSObject, WCSessionDelegate {
         return now.timeIntervalSince(s.sentAt) > 30
     }
 
-    func handleLive(_ s: WatchLiveState) {
-        // 乱序到达的旧状态不覆盖新状态
-        if let cur = liveFromWatch, cur.uid == s.uid, cur.sentAt > s.sentAt { return }
+    /// 手表发来的最新状态（没叠加 iPhone 还没被确认的操作）
+    @ObservationIgnored private var liveBase: WatchLiveState?
+    /// 只应用比当前更新的版本
+    @ObservationIgnored private(set) var liveGate = LiveVersionGate()
+    /// iPhone 对手表训练的操作：排队，手表确认前一直重发
+    @ObservationIgnored private(set) var commandQueue = LiveCommandQueue()
+
+    /// 收到手表训练的状态。返回是否应用了（旧版本丢弃）
+    @discardableResult
+    func handleLive(_ s: WatchLiveState) -> Bool {
+        if s.version == nil, let cur = liveBase, cur.uid == s.uid, cur.sentAt > s.sentAt { return false }   // 旧版手表：按发送时间
+        guard liveGate.check(uid: s.uid, version: s.version) == .apply else {
+            Self.log.info("丢弃手表的旧状态 \(s.uid, privacy: .public) v\(s.version ?? 0)（已有 v\(self.liveGate.applied)）")
+            return false
+        }
+        if liveBase?.uid != s.uid, commandQueue.uid != s.uid { commandQueue.clear() }
+        liveBase = s
+        Self.rememberUnits(s)
+        renderLive()
+        return true
+    }
+
+    /// 显示的状态 = 手表的状态 + iPhone 还没被手表执行的操作（旧回传不会盖掉刚改的值）
+    private func renderLive() {
+        guard var s = liveBase else { liveFromWatch = nil; return }
+        for c in commandQueue.unacked(after: s.commandSeq, uid: s.uid) {
+            LiveCommandReplay.apply(c, to: &s.exercises, current: s.current, currentSet: s.currentSet)
+        }
         liveFromWatch = s
+    }
+
+    /// 手表上切换了动作的重量单位：iPhone 也按动作记住（和 iPhone 上切换一样），再把计划推给手表保持一致
+    static func rememberUnits(_ s: WatchLiveState) {
+        var changed = false
+        for e in s.exercises {
+            guard let u = e.weightUnit, e.recordType == .weightReps else { continue }
+            let name = ExerciseLibrary.canonicalName(e.name)
+            if WeightUnit.forExercise(name) != u { WeightUnit.setExerciseOverride(u, for: name); changed = true }
+        }
+        if changed { shared.pushPlanIfPossible() }
     }
 
     #if DEBUG
@@ -255,39 +291,85 @@ final class WatchSync: NSObject, WCSessionDelegate {
             let o = OutdoorLive(activityName: "徒步登山", routeID: nil, routeName: route.name, distanceM: GeoMath.length(pts),
                                 ascentM: 182, descentM: 6, altitude: 311, speed: 1.2, fraction: 0.32, remainingM: 5300,
                                 isOffRoute: false, lastEvent: nil, track: pts)
-            liveFromWatch = WatchLiveState(uid: "demo-o", title: route.name, startedAt: .now.addingTimeInterval(-2900), elapsed: 2900,
+            liveBase = WatchLiveState(uid: "demo-o", title: route.name, startedAt: .now.addingTimeInterval(-2900), elapsed: 2900,
                                            sentAt: .now, heartRate: 118, activeEnergy: 236, exercises: [], current: 0, currentSet: 0,
                                            restEnd: nil, restTotal: 0, isPaused: false, outdoor: o)
+            renderLive()
             return
         }
-        liveFromWatch = WatchLiveState(uid: "demo", title: "上肢推", startedAt: .now.addingTimeInterval(-1100), elapsed: 1100,
+        liveBase = WatchLiveState(uid: "demo", title: "上肢推", startedAt: .now.addingTimeInterval(-1100), elapsed: 1100,
                                        sentAt: .now, heartRate: 128, activeEnergy: 142, exercises: ex, current: 0, currentSet: 2,
                                        restEnd: .now.addingTimeInterval(64), restTotal: 90, isPaused: false)
+        renderLive()
     }
     #endif
 
     func handleLiveEnded(uid: String) {
-        if liveFromWatch?.uid == uid { liveFromWatch = nil }
+        guard liveBase?.uid == uid || liveFromWatch?.uid == uid else { return }
+        liveBase = nil
+        liveFromWatch = nil
+        commandQueue.clear()
+        commandLink.reset()
     }
 
-    /// 在 iPhone 上操作手表进行中的训练
+    /// 在 iPhone 上操作手表进行中的训练：排队并先在 iPhone 上显示，手表确认前一直重发（连不上时等连上再发）
     func sendLiveCommand(_ c: WatchLiveCommand) {
-        guard let session, session.activationState == .activated, session.isReachable,
-              let data = WatchCoding.encode(c) else {
-            liveError = "暂时连不上手表：请让手表靠近 iPhone 并保持手表 App 在前台。"
-            return
-        }
+        guard canSyncTraining, let uid = liveBase?.uid ?? liveFromWatch?.uid else { return }
         liveError = nil
-        session.sendMessage([WatchLiveCommand.key: data], replyHandler: { reply in
-            let state = (reply[WatchLiveState.key] as? Data).flatMap { WatchCoding.decode(WatchLiveState.self, from: $0) }
-            let ended = reply["ended"] as? Bool == true
-            Task { @MainActor in
-                if let state { self.handleLive(state) } else if ended { self.liveFromWatch = nil }
-            }
-        }, errorHandler: { error in
-            Task { @MainActor in self.liveError = "操作没有送达手表：\(error.localizedDescription)" }
-        })
+        let seq = commandQueue.enqueue(c, uid: uid)
+        Self.log.info("操作排队 \(uid, privacy: .public) #\(seq)")
+        renderLive()
+        commandLink.kick()
     }
+
+    /// 手表确认执行到 seq
+    func ackCommands(uid: String, upTo seq: Int) {
+        commandQueue.ack(uid: uid, upTo: seq)
+        renderLive()
+    }
+
+    /// 有手表：已配对且装了紫律（否则完全不做训练同步：不发、不等回执、不重发）
+    var canSyncTraining: Bool {
+        guard let session, session.activationState == .activated else { return false }
+        return session.isPaired && session.isWatchAppInstalled
+    }
+
+    private var transport: LiveLink.Transport {
+        LiveLink.Transport(canSync: { [weak self] in self?.canSyncTraining ?? false },
+                           isReachable: { [weak self] in self?.session?.isReachable ?? false },
+                           send: { [weak self] message, reply, failure in
+                               guard let session = self?.session else { return }
+                               session.sendMessage(message, replyHandler: { reply(LiveReply($0)) }, errorHandler: failure)
+                           })
+    }
+
+    /// iPhone → 手表：操作手表上的训练
+    @ObservationIgnored private lazy var commandLink: LiveLink = {
+        let l = LiveLink(name: "iPhone 操作 → 手表", transport: transport)
+        l.next = { [weak self] in
+            guard let b = self?.commandQueue.batch, let d = WatchCoding.encode(b), let top = b.items.last?.seq else { return nil }
+            return ([LiveCommandBatch.key: d], top, b.uid)
+        }
+        l.onAck = { [weak self] uid, seq, reply in
+            guard let self else { return }
+            self.ackCommands(uid: uid, upTo: seq)
+            if let s = WatchCoding.decode(WatchLiveState.self, from: reply.state) { self.handleLive(s) }
+            else if reply.ended { self.handleLiveEnded(uid: uid) }
+        }
+        return l
+    }()
+
+    /// iPhone 训练的状态：最新一版，手表确认前一直重发
+    @ObservationIgnored private(set) var phoneOutbox = LiveStateOutbox()
+    @ObservationIgnored private lazy var phoneStateLink: LiveLink = {
+        let l = LiveLink(name: "iPhone 训练状态 → 手表", transport: transport)
+        l.next = { [weak self] in
+            guard let p = self?.phoneOutbox.pending else { return nil }
+            return ([PhoneLive.stateKey: p.data], p.version, p.uid)
+        }
+        l.onAck = { [weak self] uid, v, _ in self?.phoneOutbox.ack(uid: uid, version: v) }
+        return l
+    }()
 
     @ObservationIgnored private var container: ModelContainer?
     private var session: WCSession? { WCSession.isSupported() ? WCSession.default : nil }
@@ -328,21 +410,27 @@ final class WatchSync: NSObject, WCSessionDelegate {
         try? session.updateApplicationContext(message)
     }
 
-    /// iPhone 训练状态发给手表：可连接时即时发送；同时放进 applicationContext，手表打开 App 时也能接上
+    /// iPhone 训练状态发给手表：带版本号，手表确认前一直重发（连不上时排队，连上后补发最新一版）；
+    /// 同时放进 applicationContext，手表打开 App 时也能接上。没有手表时什么都不做
     func sendPhoneLive(_ s: WatchLiveState) {
-        guard let data = WatchCoding.encode(s) else { return }
-        Self.log.info("iPhone 训练状态 → 手表：\(s.exercises.count) 个动作，\(data.count) 字节，可连接 \(self.session?.isReachable ?? false)")
+        guard canSyncTraining else { return }
+        var st = s
+        guard let v = phoneOutbox.stage(uid: s.uid, encode: { v in st.version = v; return WatchCoding.encode(st) }),
+              let data = phoneOutbox.pending?.data else { return }
+        Self.log.debug("iPhone 训练状态 v\(v) → 手表：\(s.exercises.count) 个动作，\(data.count) 字节，可连接 \(self.session?.isReachable ?? false)")
         contextPhoneLive = data
         contextDiscardedUID = nil
         updateContext()
-        guard let session, session.activationState == .activated, session.isReachable else { return }
-        session.sendMessage([PhoneLive.stateKey: data], replyHandler: nil, errorHandler: nil)
+        phoneStateLink.kick()
     }
 
     /// discarded：在 iPhone 上放弃了这场训练（手表也放弃测量，不保存）
     func sendPhoneLiveEnded(uid: String, discarded: Bool = false) {
+        phoneOutbox.clear()
+        phoneStateLink.reset()
         contextPhoneLive = nil
         contextDiscardedUID = discarded ? uid : nil
+        guard canSyncTraining else { return }
         updateContext()
         guard let session, session.activationState == .activated, session.isReachable else { return }
         var m: [String: Any] = [PhoneLive.endedKey: uid]
@@ -450,7 +538,13 @@ final class WatchSync: NSObject, WCSessionDelegate {
     func resetForAppReset() {
         pendingFromWatch = []
         syncHint = nil
+        liveBase = nil
         liveFromWatch = nil
+        liveGate.reset()
+        commandQueue.clear()
+        commandLink.reset()
+        phoneOutbox.clear()
+        phoneStateLink.reset()
         liveError = nil
         contextPlan = nil
         contextPhoneLive = nil
@@ -474,6 +568,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
     /// 收到手表的户外记录：生成运动记录（按 uid 去重）
     func receiveOutdoor(_ o: WatchOutdoorResult, context: ModelContext) {
         let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+        handleLiveEnded(uid: o.uid)
         pendingFromWatch.removeAll { $0.uid == o.uid }
         guard !records.contains(where: { $0.sessionUID == o.uid }) else { return }
         // 之前从「健康」导入过同一条训练：先移除，避免重复
@@ -505,6 +600,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     /// 收到手表结束的训练：生成 WorkoutSession 和运动记录（按 uid 去重，重复传输不会多出记录）
     func receive(_ f: WatchFinishedSession, context: ModelContext) {
+        // 结束的训练送到了：实时状态也收起（「训练结束」的即时消息可能没送到）
+        handleLiveEnded(uid: f.uid)
         let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
         guard !sessions.contains(where: { $0.uid == f.uid }) else {
             Self.log.info("手表训练 \(f.uid, privacy: .public) 已存在，跳过")
@@ -628,6 +725,16 @@ final class WatchSync: NSObject, WCSessionDelegate {
         Task { @MainActor in self.pushIfPossible() }
     }
 
+    /// 手表变为可连接：补发还没被确认的训练状态和操作
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        guard session.isReachable else { return }
+        Task { @MainActor in
+            Self.log.info("手表可连接：补发训练状态 / 操作")
+            self.phoneStateLink.kick()
+            self.commandLink.kick()
+        }
+    }
+
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
@@ -694,7 +801,26 @@ final class WatchSync: NSObject, WCSessionDelegate {
     /// 手表在 iPhone 可连接时用 sendMessage 即时发来的训练：处理后回执，手表据此确认送达
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any],
                              replyHandler: @escaping ([String: Any]) -> Void) {
-        // 手表对 iPhone 训练的操作
+        // 手表训练的状态（带版本号）：回执确认收到的版本，旧版本也确认（手表不用再重发）
+        if let data = message[WatchLiveState.key] as? Data {
+            let s = WatchCoding.decode(WatchLiveState.self, from: data)
+            Task { @MainActor in
+                if let s { self.handleLive(s) }
+                replyHandler(["ack": s?.version ?? 0])
+            }
+            return
+        }
+        // 手表对 iPhone 训练的操作（按编号去重，回执确认执行到哪一条）
+        if let bd = message[LiveCommandBatch.key] as? Data {
+            let b = WatchCoding.decode(LiveCommandBatch.self, from: bd)
+            Task { @MainActor in
+                guard let b else { replyHandler([:]); return }
+                let ack = PhoneSessionBridge.shared.receive(b)
+                replyHandler(["ack": ack])
+            }
+            return
+        }
+        // 旧版手表：单条操作
         if let cd = message[PhoneLive.commandKey] as? Data {
             Task { @MainActor in
                 if let c = WatchCoding.decode(WatchLiveCommand.self, from: cd) { _ = PhoneSessionBridge.shared.handle(c) }

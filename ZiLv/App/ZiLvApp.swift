@@ -134,6 +134,8 @@ struct MainTabView: View {
             Tab("我的", systemImage: "person.crop.circle", value: 4) { ProfileView(profile: profile) }
         }
         .watchSyncPrompt()
+        // 「训练中」悬浮气泡：盖在所有页面（包括 sheet / 全屏页）上面的透明窗口
+        .onAppear { TrainingBubbleWindow.install(container: context.container) }
         // 限时进食：窗口外记录饮食时的温和提醒
         .modifier(DietNoticeOverlay())
         // 第一次使用：建好资料后问要不要走引导气泡（盖住标签栏和导航栏）；指南内容有新版本时只走新步骤
