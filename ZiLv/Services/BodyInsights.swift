@@ -27,8 +27,8 @@ enum ProteinPlan {
         let gap = target - eaten
         guard gap > 15, let fire = Calendar.current.date(bySettingHour: 19, minute: 30, second: 0, of: now), fire > now else { return }
         let c = UNMutableNotificationContent()
-        c.title = "蛋白质还差 \(Int(gap)) g"
-        c.body = "今天目标 \(Int(target)) g，已吃 \(Int(eaten)) g。晚餐可以多一份鸡蛋、鱼、瘦肉、豆腐或奶。"
+        c.title = "蛋白质还差 \(Int(gap)) 克"
+        c.body = "今天目标 \(Int(target)) 克，已吃 \(Int(eaten)) 克。晚餐可以多一份鸡蛋、鱼、瘦肉、豆腐或奶。"
         c.sound = .default
         let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         try? await center.add(UNNotificationRequest(identifier: reminderID, content: c,

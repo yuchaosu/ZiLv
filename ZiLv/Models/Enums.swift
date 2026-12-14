@@ -45,16 +45,17 @@ enum FitnessGoal: String, Codable, CaseIterable, Identifiable {
         case .keepFit, .endurance: return 0
         }
     }
-    /// 自定义速度允许的范围（kg/周）；减脂最多 2 kg/周（超过 1%/周会有警告），增肌 / 减脂增肌保持各自的范围
+    /// 自定义速度允许的范围（kg/周）。不再按目的设上限：速度快慢由 WeightRateAdvice 按情况提醒；
+    /// 只保留一个防误输入的界限（例如多打一个 0），这不是建议值
     var rateRange: ClosedRange<Double>? {
         switch self {
-        case .loseFat: return 0...2
-        case .recomp: return 0...0.5
-        case .gainMuscle: return 0...1
+        case .loseFat, .recomp, .gainMuscle: return 0...Self.rateInputMaxKg
         case .keepFit, .endurance: return nil
         }
     }
-    /// 把任意速度限制到合理范围（不再静默回退到默认值）
+    /// 防误输入的界限：每周 10 kg 远超任何正常计划，只用于挡住明显的输错
+    static let rateInputMaxKg = 10.0
+    /// 把任意速度限制到可用范围（负数 / 非数字不用；不再静默回退到默认值）
     func clampedRate(_ r: Double) -> Double {
         guard let range = rateRange, r.isFinite else { return defaultRate }
         return min(max(r, range.lowerBound), range.upperBound)

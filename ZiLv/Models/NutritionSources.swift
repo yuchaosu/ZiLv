@@ -21,6 +21,8 @@ enum NutrientField: String, CaseIterable, Identifiable {
         }
     }
 
+    /// 显示用：克写中文，mg 不变
+    var unitName: String { FoodMeasure.name(unit) }
     var unit: String {
         switch self {
         case .kcal: return "千卡"

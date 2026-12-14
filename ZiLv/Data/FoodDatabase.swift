@@ -67,7 +67,7 @@ struct FoodItem: Identifiable, Hashable {
     /// 列表里的份量说明：1盒 ≈ 250 mL / 1个 ≈ 50 g
     var servingText: String {
         if let d = density { return "1\(servingUnit) ≈ \(VolumeUnit.current.text(servingGrams / d))" }
-        return "1\(servingUnit) ≈ \(Int(servingGrams)) g"
+        return "1\(servingUnit) ≈ \(Int(servingGrams)) 克"
     }
 
     func ingredient(variant: FoodVariant? = nil, amount: Double = 1, inGrams: Bool = false) -> Ingredient {

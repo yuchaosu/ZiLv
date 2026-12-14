@@ -59,9 +59,9 @@ struct DietView: View {
                             let left = dietDay.targets.carbs - total.carbs
                             HStack(alignment: .firstTextBaseline) {
                                 Text(left >= 0 ? "碳水还剩" : "碳水已超出").font(.subheadline).foregroundStyle(.secondary)
-                                Text("\(Int(abs(left))) g").font(.title.bold().monospacedDigit())
+                                Text("\(Int(abs(left))) 克").font(.title.bold().monospacedDigit())
                                     .foregroundStyle(left >= 0 ? Color.carbsColor : .orange)
-                                Text("/ \(Int(dietDay.targets.carbs)) g").foregroundStyle(.secondary)
+                                Text("/ \(Int(dietDay.targets.carbs)) 克").foregroundStyle(.secondary)
                             }
                             ProgressView(value: min(total.carbs, dietDay.targets.carbs), total: max(dietDay.targets.carbs, 1)).tint(Color.carbsColor)
                             HStack(spacing: 12) {
@@ -117,7 +117,7 @@ struct DietView: View {
                             if ProteinPlan.countsPerMeal(m) && !items.isEmpty {
                                 let p = items.reduce(0) { $0 + $1.protein }
                                 let goal = ProteinPlan.perMeal(weightKg: profile.weightKg)
-                                Text("蛋白 \(Int(p))/\(Int(goal)) g").foregroundStyle(p >= goal ? Color.green : Color.orange)
+                                Text("蛋白 \(Int(p))/\(Int(goal)) 克").foregroundStyle(p >= goal ? Color.green : Color.orange)
                             }
                             if !items.isEmpty { Text("\(Int(items.reduce(0) { $0 + $1.calories })) 千卡") }
                         }
@@ -206,7 +206,7 @@ struct FoodEntryRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name)
                 HStack(spacing: 4) {
-                    Text((entry.grams > 0 ? "\(Int(entry.grams)) g · " : "") + entry.source.title).font(.caption).foregroundStyle(.secondary)
+                    Text((entry.grams > 0 ? "\(Int(entry.grams)) 克 · " : "") + entry.source.title).font(.caption).foregroundStyle(.secondary)
                     if outsideWindow { Text("窗口外").font(.caption2).foregroundStyle(.orange) }
                 }
             }
@@ -332,10 +332,17 @@ struct EntryAmountSection: View {
                           format: .number.precision(.fractionLength(0...(mode == .servings ? 2 : 0))).grouping(.never))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
                 unitLabel(mode: mode, unit: unit)
-                Stepper("", value: Binding(get: { entry.amount(in: mode) },
-                                           set: { entry.setAmount($0, in: mode) }),
-                        in: mode == .servings ? 0.5...100 : 1...100_000, step: mode == .servings ? 0.5 : 10)
-                    .labelsHidden()
+                if mode == .servings {
+                    // 份数：按整份加减（1.3 按 + 变 2、按 − 变 1），最少到 1；小于 1 或小数在框里手动输入
+                    Stepper("", onIncrement: { entry.setAmount(min(100, FoodMeasure.countUp(entry.amount(in: mode))), in: mode) },
+                            onDecrement: { entry.setAmount(FoodMeasure.countDown(entry.amount(in: mode)), in: mode) })
+                        .labelsHidden()
+                } else {
+                    Stepper("", value: Binding(get: { entry.amount(in: mode) },
+                                               set: { entry.setAmount($0, in: mode) }),
+                            in: 1...100_000, step: 10)
+                        .labelsHidden()
+                }
             }
         } header: {
             Text("份量")
@@ -347,15 +354,15 @@ struct EntryAmountSection: View {
     @ViewBuilder
     private func unitLabel(mode: EntryAmountMode, unit: FoodUnit?) -> some View {
         switch mode {
-        case .grams: Text("g").foregroundStyle(.secondary)
-        case .milliliters: Text("mL").foregroundStyle(.secondary)
+        case .grams: Text("克").foregroundStyle(.secondary)
+        case .milliliters: Text("毫升").foregroundStyle(.secondary)
         case .servings:
             let units = entry.servingUnits
             if units.count > 1, let unit {
                 // 成品的多种份量单位（1 瓶 / 1 片…）：换单位时克数不变
                 Menu {
                     ForEach(units, id: \.name) { u in
-                        Button("\(u.name)（≈\(u.grams.cleanString) g）") {
+                        Button("\(u.name)（≈\(u.grams.cleanString) 克）") {
                             entry.setAmount(entry.grams / max(u.grams, 0.01), in: .servings, unit: u)
                         }
                     }
@@ -375,7 +382,7 @@ struct EntryAmountSection: View {
                          ? "1 份 = 记录时的份量（约 \(Int(unit.grams.rounded())) 克）"
                          : "1 \(unit.name) ≈ \(unit.grams.cleanString) 克，共约 \(Int(entry.grams.rounded())) 克")
         }
-        if mode == .milliliters, entry.detailKind == .dish { parts.append("菜按 1 g ≈ 1 mL 估算。") }
+        if mode == .milliliters, entry.detailKind == .dish { parts.append("菜按 1 克 ≈ 1 毫升估算。") }
         if let max = entry.maxGrams { parts.append("最多 \(Int(max)) 克（这一锅剩下的都算上）。") }
         if !modes.contains(.milliliters), entry.detailKind == .product, entry.ingredients.count == 1 {
             parts.append("固体没有密度数据，不提供毫升。")

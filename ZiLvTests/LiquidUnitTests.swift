@@ -22,7 +22,7 @@ final class LiquidUnitTests: XCTestCase {
         XCTAssertEqual(oil.grams, 92, accuracy: 0.001)
         XCTAssertEqual(oil.milliliters ?? 0, 100, accuracy: 0.001)
         XCTAssertEqual(oil.nutrition.calories, 899 * 0.92, accuracy: 0.01)
-        XCTAssertEqual(oil.amountText, "100 mL")
+        XCTAssertEqual(oil.amountText, "100 毫升")
 
         let water = ing(250, Ingredient.ml, density: 1)
         XCTAssertEqual(water.grams, 250, accuracy: 0.001)
@@ -85,7 +85,7 @@ final class LiquidUnitTests: XCTestCase {
         c.mainContext.insert(b)
         // 整锅重量仍是克：20 mL 油 = 18.4 g
         XCTAssertEqual(b.weight, 318.4, accuracy: 0.01)
-        XCTAssertEqual(b.ingredients[0].amountText, "20 mL")
+        XCTAssertEqual(b.ingredients[0].amountText, "20 毫升")
     }
 
     // MARK: 自建食物 / 内置库
@@ -101,7 +101,7 @@ final class LiquidUnitTests: XCTestCase {
         f.isLiquid = true
         f.density = 1.25
         XCTAssertEqual(f.unitML, 200, accuracy: 0.001)
-        XCTAssertEqual(f.servingText, "1瓶 ≈ 200 mL")
+        XCTAssertEqual(f.servingText, "1瓶 ≈ 200 毫升")
         let i = f.ingredient()
         XCTAssertEqual(i.density ?? 0, 1.25, accuracy: 0.001)
         XCTAssertEqual(i.grams, 250)
@@ -111,11 +111,11 @@ final class LiquidUnitTests: XCTestCase {
     func testBuiltInDrinksAreLiquid() throws {
         let milk = try XCTUnwrap(FoodDatabase.named("牛奶"))
         XCTAssertEqual(milk.density, 1)
-        XCTAssertEqual(milk.servingText, "1盒 ≈ 250 mL")
+        XCTAssertEqual(milk.servingText, "1盒 ≈ 250 毫升")
         XCTAssertTrue(milk.ingredient().isLiquid)
         XCTAssertEqual(FoodDatabase.named("食用油")?.density, 0.92)
         XCTAssertNil(FoodDatabase.named("鸡蛋")?.density)
-        XCTAssertEqual(FoodDatabase.named("鸡蛋")?.servingText.hasSuffix(" g"), true)
+        XCTAssertEqual(FoodDatabase.named("鸡蛋")?.servingText.hasSuffix(" 克"), true)
         // 液体表里的名字都要在库里（防止改名后失效）
         for name in FoodDatabase.liquidDensity.keys { XCTAssertNotNil(FoodDatabase.named(name), name) }
     }
@@ -143,7 +143,7 @@ final class LiquidUnitTests: XCTestCase {
         let e = LabelEdit(r)
         XCTAssertTrue(e.liquid)
         XCTAssertFalse(e.perServing)
-        XCTAssertEqual(e.basisTitle, "每 100 mL")
+        XCTAssertEqual(e.basisTitle, "每 100 毫升")
         // 密度按 1：每 100 mL 的数 = 每 100 g 存储值
         XCTAssertEqual(e.per100Values.protein, 3.1, accuracy: 0.001)
 
@@ -172,9 +172,9 @@ final class VolumeUnitTests: XCTestCase {
         XCTAssertEqual(VolumeUnit.flOz.fromML(29.5735), 1, accuracy: 1e-9)
         XCTAssertEqual(VolumeUnit.flOz.toML(8), 236.588, accuracy: 0.001)
         XCTAssertEqual(VolumeUnit.ml.fromML(250), 250)
-        XCTAssertEqual(VolumeUnit.ml.text(250), "250 mL")
-        XCTAssertEqual(VolumeUnit.flOz.text(355), "12 fl oz")
-        XCTAssertEqual(VolumeUnit.flOz.text(250), "8.5 fl oz")
+        XCTAssertEqual(VolumeUnit.ml.text(250), "250 毫升")
+        XCTAssertEqual(VolumeUnit.flOz.text(355), "12 液量盎司")
+        XCTAssertEqual(VolumeUnit.flOz.text(250), "8.5 液量盎司")
         XCTAssertEqual(VolumeUnit.flOz.symbol, "fl oz")
         XCTAssertEqual(VolumeUnit.ml.symbol, Ingredient.ml)
         // 体积单位名和 Ingredient 的换算一致：1 fl oz 牛奶 = 29.57 mL × 密度
@@ -185,7 +185,7 @@ final class VolumeUnitTests: XCTestCase {
 
     func testDisplayFollowsSetting() {
         UserDefaults.standard.set(VolumeUnit.flOz.rawValue, forKey: VolumeUnit.defaultsKey)
-        XCTAssertEqual(FoodDatabase.named("可乐")?.servingText, "1罐 ≈ 11.2 fl oz")
+        XCTAssertEqual(FoodDatabase.named("可乐")?.servingText, "1罐 ≈ 11.2 液量盎司")
         // AI 给克数的库内液体按设置的体积单位显示，克数不变
         let mapped = FoodAIAnalyzer.toIngredients([
             AIIngredient(name: "牛奶", state: "", amount: 0, unit: "g", grams: 240,
@@ -193,6 +193,6 @@ final class VolumeUnitTests: XCTestCase {
         XCTAssertEqual(mapped[0].unit, "fl oz")
         XCTAssertEqual(mapped[0].grams, 240, accuracy: 1.5)
         UserDefaults.standard.removeObject(forKey: VolumeUnit.defaultsKey)
-        XCTAssertEqual(FoodDatabase.named("可乐")?.servingText, "1罐 ≈ 330 mL")
+        XCTAssertEqual(FoodDatabase.named("可乐")?.servingText, "1罐 ≈ 330 毫升")
     }
 }

@@ -24,7 +24,7 @@ final class HealthStandardTests: XCTestCase {
         XCTAssertEqual(lv(food(fat: 3.1), .china, "脂肪"), .medium)
         XCTAssertEqual(lv(food(fat: 11.9), .china, "脂肪"), .medium)
         XCTAssertEqual(lv(food(fat: 12), .china, "脂肪"), .high)
-        XCTAssertEqual(lv(food(fat: 1.5, ml: true), .china, "脂肪"), .low, "液体低脂 ≤1.5 g/100 mL")
+        XCTAssertEqual(lv(food(fat: 1.5, ml: true), .china, "脂肪"), .low, "液体低脂 ≤1.5 克/100 毫升")
         XCTAssertEqual(lv(food(fat: 1.6, ml: true), .china, "脂肪"), .medium)
         XCTAssertEqual(lv(food(sat: 1.5, kcal: 200), .china, "饱和脂肪"), .low, "供能 6.75% ≤ 10%")
         XCTAssertEqual(lv(food(sat: 1.5, kcal: 100), .china, "饱和脂肪"), .medium, "供能 13.5% > 10%，不算低")
@@ -48,13 +48,13 @@ final class HealthStandardTests: XCTestCase {
         XCTAssertEqual(ProductHealth.chinaClaims(food(fat: 3.1, sugar: 5.1, na: 121)), [])
         XCTAssertEqual(ProductHealth.chinaClaims(food(protein: 12, fiber: 3)), ["高蛋白", "膳食纤维来源"])
         XCTAssertEqual(ProductHealth.chinaClaims(food(protein: 6, fiber: 3, ml: true)), ["高蛋白", "高膳食纤维"], "液体阈值减半")
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 4, ml: true)), ["无能量"], "≤17 kJ/100 mL")
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 40)), ["低能量"], "≤170 kJ/100 g")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 4, ml: true)), ["无能量"], "≤17 千焦/100 毫升")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 40)), ["低能量"], "≤170 千焦/100 克")
         // 无能量对固体也适用（≤17 kJ/100 g）：4 kcal = 16.7 kJ；4.1 kcal = 17.2 kJ → 低能量
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 4)), ["无能量"], "固体 ≤17 kJ/100 g 也是无能量")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 4)), ["无能量"], "固体 ≤17 千焦/100 克也是无能量")
         XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 4.1)), ["低能量"])
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 19.1, ml: true)), ["低能量"], "79.9 kJ ≤ 80 kJ/100 mL")
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 19.2, ml: true)), [], "80.3 kJ > 80 kJ/100 mL")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 19.1, ml: true)), ["低能量"], "79.9 kJ ≤ 80 千焦/100 毫升")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 19.2, ml: true)), [], "80.3 kJ > 80 千焦/100 毫升")
         // 无 / 低能量还要求脂肪供能 ≤50%：40 kcal = 167.36 kJ；脂肪 2.26 g × 37 = 83.6 kJ（49.96%）可以，2.3 g（50.8%）不行
         XCTAssertEqual(ProductHealth.chinaClaims(food(fat: 2.26, kcal: 40)), ["低能量", "低脂"])
         XCTAssertEqual(ProductHealth.chinaClaims(food(fat: 2.3, kcal: 40)), ["低脂"], "脂肪供能 > 50% 不算低能量")
@@ -125,8 +125,8 @@ final class HealthStandardTests: XCTestCase {
         XCTAssertNil(ProductHealth.lights(food(sugar: 30), standard: .fda).first { $0.nutrient.contains("糖") })
         let r = ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 1, sugar: 30, na: 50, serving: 30), standard: .fda)
         XCTAssertTrue(r.reasons.contains { $0.id == "fda.sugar" })
-        XCTAssertEqual(r.lightsBasis, "每份 30 g")
-        XCTAssertEqual(ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 1, na: 50), standard: .fda).lightsBasis, "每 100 g")
+        XCTAssertEqual(r.lightsBasis, "每份 30 克")
+        XCTAssertEqual(ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 1, na: 50), standard: .fda).lightsBasis, "每 100 克")
     }
 
     func testFDAClaimsNeedServing() {
@@ -135,18 +135,18 @@ final class HealthStandardTests: XCTestCase {
         XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 7.5, na: 350, serving: 40)), ["低脂", "低钠"], "3 g、140 mg/份")
         XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 7.6, na: 351, serving: 40)), [])
         // 小份量（≤30 g）：每 50 g 也要满足。脂肪 10 g/100 g、30 g 一份 = 3 g/份，但每 50 g 5 g → 不算低脂；钠同理
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 10, na: 140.0 / 0.3, serving: 30)), [], "每 50 g：脂肪 5 g、钠 233 mg")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 6, na: 280, serving: 30)), ["低脂", "低钠"], "每 50 g 正好 3 g、140 mg")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 10, na: 140.0 / 0.3, serving: 30)), [], "每 50 克：脂肪 5 g、钠 233 mg")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 6, na: 280, serving: 30)), ["低脂", "低钠"], "每 50 克正好 3 g、140 mg")
         XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 6.1, na: 281, serving: 30)), [])
-        XCTAssertEqual(ProductHealth.fdaClaims(food(na: 70, serving: 15)), ["极低钠"], "每份 10.5 mg、每 50 g 35 mg")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(na: 71, serving: 15)), ["低钠"], "每 50 g 35.5 mg > 35，仍 ≤140")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(na: 70, serving: 15)), ["极低钠"], "每份 10.5 mg、每 50 克 35 mg")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(na: 71, serving: 15)), ["低钠"], "每 50 克 35.5 mg > 35，仍 ≤140")
         XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 5, sat: 4, kcal: 500, serving: 20)), ["低脂", "低饱和脂肪"],
                        "低饱和脂肪没有每 50 g 条件：0.8 g/份、7.2% 热量")
         XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 10, na: 140.0 / 0.3)), [], "没有份量不判断声称")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 5, sat: 2, kcal: 200, serving: 50)), ["低脂", "低饱和脂肪"], "1 g 饱和脂肪 = 9% 热量")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 5, sat: 2, kcal: 100, serving: 50)), ["低脂"], "1 g 饱和脂肪 = 18% 热量 > 15%")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fiber: 5.6 / 0.3, serving: 30)), ["高膳食纤维"], "5.6 g = 20% DV")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(fiber: 2.8 / 0.3, serving: 30)), ["膳食纤维良好来源"], "2.8 g = 10% DV")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 5, sat: 2, kcal: 200, serving: 50)), ["低脂", "低饱和脂肪"], "1 克饱和脂肪 = 9% 热量")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fat: 5, sat: 2, kcal: 100, serving: 50)), ["低脂"], "1 克饱和脂肪 = 18% 热量 > 15%")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fiber: 5.6 / 0.3, serving: 30)), ["高膳食纤维"], "5.6 克 = 20% DV")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(fiber: 2.8 / 0.3, serving: 30)), ["膳食纤维良好来源"], "2.8 克 = 10% DV")
     }
 
     func testServingFromLabelEditAndLiquid() {
@@ -157,8 +157,8 @@ final class HealthStandardTests: XCTestCase {
         // 液体：每份 250 mL，密度 1.04 → 份量按毫升
         let n = HealthNutrition(per100g: 0, extras: NutrientExtras(sodiumMg: 10), liquidDensity: 1.04, servingGrams: 260)
         XCTAssertEqual(n.serving!, 250, accuracy: 0.001)
-        XCTAssertEqual(ProductHealth.basis(n, standard: .fda), "每份 250 mL")
-        XCTAssertEqual(ProductHealth.basis(n, standard: .china), "每 100 mL")
+        XCTAssertEqual(ProductHealth.basis(n, standard: .fda), "每份 250 毫升")
+        XCTAssertEqual(ProductHealth.basis(n, standard: .china), "每 100 毫升")
     }
 
     // MARK: 欧盟：Nutri-Score（2023 更新算法）
@@ -221,26 +221,26 @@ final class HealthStandardTests: XCTestCase {
     func testFSAPerPortionRed() {
         func sugarLight(_ n: HealthNutrition) -> NutrientLight? { ProductHealth.lights(n, standard: .eu).first { $0.nutrient == "糖" } }
         // 食品每份 >100 g：每份糖 >27 g（30% × 90 g）判红
-        XCTAssertEqual(sugarLight(food(sugar: 18, serving: 150))?.level, .medium, "每份 27.0 g，不超过")
+        XCTAssertEqual(sugarLight(food(sugar: 18, serving: 150))?.level, .medium, "每份 27.0 克，不超过")
         let big = sugarLight(food(sugar: 18.2, serving: 150))!
-        XCTAssertEqual(big.level, .high); XCTAssertTrue(big.byPortion); XCTAssertEqual(big.caption, "每份 27.3 g")
-        XCTAssertEqual(sugarLight(food(sugar: 20, serving: 100))?.level, .medium, "份量正好 100 g 不适用每份规则")
-        XCTAssertEqual(sugarLight(food(sugar: 20))?.level, .medium, "没有份量只按每 100 g")
-        XCTAssertFalse(sugarLight(food(sugar: 23, serving: 150))!.byPortion, "每 100 g 已经是红")
+        XCTAssertEqual(big.level, .high); XCTAssertTrue(big.byPortion); XCTAssertEqual(big.caption, "每份 27.3 克")
+        XCTAssertEqual(sugarLight(food(sugar: 20, serving: 100))?.level, .medium, "份量正好 100 克不适用每份规则")
+        XCTAssertEqual(sugarLight(food(sugar: 20))?.level, .medium, "没有份量只按每 100 克")
+        XCTAssertFalse(sugarLight(food(sugar: 23, serving: 150))!.byPortion, "每 100 克已经是红")
         // 盐：每份 >1.8 g；脂肪 >21 g；饱和脂肪 >6 g
-        XCTAssertEqual(ProductHealth.lights(food(na: 500, serving: 200), standard: .eu).first?.level, .high, "盐 1.25 g/100 g、每份 2.5 g")
-        XCTAssertEqual(ProductHealth.lights(food(fat: 15, serving: 140), standard: .eu).first?.level, .medium, "每份 21.0 g")
+        XCTAssertEqual(ProductHealth.lights(food(na: 500, serving: 200), standard: .eu).first?.level, .high, "盐 1.25 克/100 克、每份 2.5 克")
+        XCTAssertEqual(ProductHealth.lights(food(fat: 15, serving: 140), standard: .eu).first?.level, .medium, "每份 21.0 克")
         XCTAssertEqual(ProductHealth.lights(food(fat: 15, serving: 141), standard: .eu).first?.level, .high)
-        XCTAssertEqual(ProductHealth.lights(food(sat: 4, serving: 151), standard: .eu).first?.level, .high, "每份 6.04 g")
+        XCTAssertEqual(ProductHealth.lights(food(sat: 4, serving: 151), standard: .eu).first?.level, .high, "每份 6.04 克")
         // 饮料每份 >150 mL：每份糖 >13.5 g（15% × 90 g）判红
-        XCTAssertEqual(sugarLight(food(sugar: 6, serving: 250, ml: true))?.level, .high, "每份 15 g")
-        XCTAssertEqual(sugarLight(food(sugar: 5.4, serving: 250, ml: true))?.level, .medium, "每份 13.5 g")
-        XCTAssertEqual(sugarLight(food(sugar: 10, serving: 150, ml: true))?.level, .medium, "150 mL 不适用每份规则")
+        XCTAssertEqual(sugarLight(food(sugar: 6, serving: 250, ml: true))?.level, .high, "每份 15 克")
+        XCTAssertEqual(sugarLight(food(sugar: 5.4, serving: 250, ml: true))?.level, .medium, "每份 13.5 克")
+        XCTAssertEqual(sugarLight(food(sugar: 10, serving: 150, ml: true))?.level, .medium, "150 毫升不适用每份规则")
         let r = ProductHealth.analyze(ingredients: nil, nutrition: food(fat: 1, sat: 0.5, sugar: 18.2, na: 100, serving: 150), standard: .eu)
-        XCTAssertEqual(r.lightsBasis, "每 100 g（每份 150 g）")
+        XCTAssertEqual(r.lightsBasis, "每 100 克（每份 150 克）")
         let reason = r.reasons.first { $0.id == "high.糖" }!
-        XCTAssertTrue(reason.detail.contains("30%") && reason.detail.contains("27 g"), reason.detail)
-        XCTAssertEqual(reason.title, "糖偏高（每份 27.3 g）")
+        XCTAssertTrue(reason.detail.contains("30%") && reason.detail.contains("27 克"), reason.detail)
+        XCTAssertEqual(reason.title, "糖偏高（每份 27.3 克）")
     }
 
     func testEUAnalyzeIncludesNutriScoreAndWater() {
@@ -458,7 +458,7 @@ final class HealthStandardTests: XCTestCase {
     // MARK: GB 28050-2025 声称与标示要求
 
     func testChinaTransFreeClaim() {
-        XCTAssertTrue(ProductHealth.chinaClaims(food(trans: 0.3)).contains("无反式脂肪酸"), "≤0.3 g/100 g")
+        XCTAssertTrue(ProductHealth.chinaClaims(food(trans: 0.3)).contains("无反式脂肪酸"), "≤0.3 克/100 克")
         XCTAssertFalse(ProductHealth.chinaClaims(food(trans: 0.31)).contains("无反式脂肪酸"))
         XCTAssertFalse(ProductHealth.chinaClaims(food(fat: 5)).contains("无反式脂肪酸"), "不知道反式脂肪时不判断")
     }
@@ -467,7 +467,7 @@ final class HealthStandardTests: XCTestCase {
         // 50 kcal = 209.2 kJ：蛋白质 4 g → 8.0 g/420 kJ ≥6 → 高蛋白；2 g → 4.0 g/420 kJ ≥3 → 蛋白质来源
         XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 50, protein: 4)).contains("高蛋白"))
         XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 50, protein: 2)).contains("蛋白质来源"))
-        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 300, protein: 2)), [], "2 g/100 g、2.8 g/420 kJ 都不够")
+        XCTAssertEqual(ProductHealth.chinaClaims(food(kcal: 300, protein: 2)), [], "2 克/100 克、2.8 g/420 kJ 都不够")
         // 60 kcal = 251 kJ：膳食纤维 1 g → 1.67 g/420 kJ ≥1.5 → 膳食纤维来源
         XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 60, fiber: 1)).contains("膳食纤维来源"))
         XCTAssertTrue(ProductHealth.chinaClaims(food(kcal: 60, fiber: 2)).contains("高膳食纤维"))
@@ -485,10 +485,10 @@ final class HealthStandardTests: XCTestCase {
     }
 
     func testChinaClaimConditionsMatchClaims() {
-        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: false), "≤3 g/100 g")
-        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: true), "≤1.5 g/100 mL")
-        XCTAssertEqual(ProductHealth.chinaClaimCondition("无能量", liquid: false), "≤17 kJ/100 g，脂肪供能 ≤50%")
-        XCTAssertEqual(ProductHealth.chinaClaimCondition("低饱和脂肪", liquid: true), "≤0.75 g/100 mL，供能 ≤10%")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: false), "≤3 克/100 克")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低脂", liquid: true), "≤1.5 克/100 毫升")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("无能量", liquid: false), "≤17 千焦/100 克，脂肪供能 ≤50%")
+        XCTAssertEqual(ProductHealth.chinaClaimCondition("低饱和脂肪", liquid: true), "≤0.75 克/100 毫升，供能 ≤10%")
         // 每个可能出现的声称都有条件文字
         let all = ProductHealth.chinaClaims(food(fat: 0, sugar: 0.5, na: 5, kcal: 4, protein: 12, fiber: 6, trans: 0))
             + ProductHealth.chinaClaims(food(fat: 3, sat: 1.5, sugar: 5, na: 40, kcal: 300, protein: 6, fiber: 3))
@@ -504,16 +504,16 @@ final class HealthStandardTests: XCTestCase {
             LabelAnalysisView.claimTexts(LabelAnalysisView.nutrition(per100: p, extras: e, liquidDensity: density, servingGrams: 100), standard: .china)
         }
         // 固体也能“无能量”（旧版只对液体判断）
-        XCTAssertTrue(texts(Per100(kcal: 4, protein: 0, carbs: 1, fat: 0)).contains("无能量（≤17 kJ/100 g，脂肪供能 ≤50%）"))
+        XCTAssertTrue(texts(Per100(kcal: 4, protein: 0, carbs: 1, fat: 0)).contains("无能量（≤17 千焦/100 克，脂肪供能 ≤50%）"))
         // 脂肪供能 > 50% 不算低能量（旧版没有这一条）
         XCTAssertFalse(texts(Per100(kcal: 40, protein: 0, carbs: 4, fat: 2.3)).contains { $0.hasPrefix("低能量") })
         XCTAssertTrue(texts(Per100(kcal: 40, protein: 0, carbs: 4, fat: 2.26)).contains { $0.hasPrefix("低能量") })
         // 钠分无钠 / 极低钠 / 低钠三档（旧版只有低钠）
-        XCTAssertTrue(texts(Per100(kcal: 200, protein: 0, carbs: 50, fat: 0), NutrientExtras(sodiumMg: 30)).contains("极低钠（≤40 mg/100 g）"))
+        XCTAssertTrue(texts(Per100(kcal: 200, protein: 0, carbs: 50, fat: 0), NutrientExtras(sodiumMg: 30)).contains("极低钠（≤40 mg/100 克）"))
         // 液体按每 100 mL（密度换算）
         let milk = texts(Per100(kcal: 60, protein: 3.1, carbs: 4.8, fat: 1.4), NutrientExtras(sugar: 4.8, sodiumMg: 40), density: 1.03)
-        XCTAssertTrue(milk.contains("低脂（≤1.5 g/100 mL）"))
-        XCTAssertTrue(milk.contains { $0.hasPrefix("蛋白质来源") }, "3.19 g/100 mL ≥3（液体高蛋白要 ≥6）；每 420 kJ 5.2 g 不到 6")
+        XCTAssertTrue(milk.contains("低脂（≤1.5 克/100 毫升）"))
+        XCTAssertTrue(milk.contains { $0.hasPrefix("蛋白质来源") }, "3.19 克/100 毫升 ≥3（液体高蛋白要 ≥6）；每 420 kJ 5.2 克不到 6")
 
         // 与 LabelEdit → 成分健康度卡片的判断一致
         var edit = LabelEdit()

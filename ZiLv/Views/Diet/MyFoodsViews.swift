@@ -210,12 +210,12 @@ struct CustomFoodFormView: View {
         guard let key = existing?.basedOnBuiltInKey, !key.isEmpty else { return nil }
         return key.hasSuffix("|") ? String(key.dropLast()) : key.replacingOccurrences(of: "|", with: "·")
     }
-    private var per100Title: String { edit.liquid ? "每 100 mL" : "每 100 g" }
+    private var per100Title: String { edit.liquid ? "每 100 毫升" : "每 100 克" }
     private var amountUnit: String { edit.liquid ? VolumeUnit.current.symbol : "g" }
     private var unitName: String { edit.unit.trimmingCharacters(in: .whitespaces).isEmpty ? "份" : edit.unit }
     private var basisTitle: String {
         guard edit.perServing else { return per100Title }
-        let amt = edit.servingGrams > 0 ? (edit.liquid ? VolumeUnit.current.text(edit.servingGrams) : "\(edit.servingGrams.trimmedNumber) g") : "份量未填"
+        let amt = edit.servingGrams > 0 ? (edit.liquid ? VolumeUnit.current.text(edit.servingGrams) : "\(edit.servingGrams.trimmedNumber) 克") : "份量未填"
         return "每\(unitName)（\(amt)）"
     }
 
@@ -240,7 +240,7 @@ struct CustomFoodFormView: View {
                     .tourAnchor("foodForm.kind")
                 } footer: {
                     Text(currentKind == .ingredient
-                         ? "食材：按每 100 g（液体每 100 mL）录入，如自家常吃但库里没有的肉、菜、粮。"
+                         ? "食材：按每 100 克（液体每 100 毫升）录入，如自家常吃但库里没有的肉、菜、粮。"
                          : "成品：包装食品，按包装上的营养成分表录入。")
                     + Text("两种都能直接记一餐；食材和标了「也可作为食材」的成品能放进菜谱。切换种类只换表单，已填的内容都保留。")
                 }
@@ -449,7 +449,7 @@ struct CustomFoodFormView: View {
             unitRows($edit.commonUnits, markDefault: true).id("units")
             addUnitControls($edit.commonUnits, chips: Self.commonUnitChips)
         } header: { Text("常用单位") } footer: {
-            Text("可以加多个，如 1 个 = 50 g、1 勺 = 15 mL、1 碗 = 200 g；按住拖动排序，左滑删除。记一餐时默认用第一个；做菜谱时默认按\(edit.liquid ? "毫升" : "克")。所有单位都在单位菜单里可选。")
+            Text("可以加多个，如 1 个 = 50 克、1 勺 = 15 毫升、1 碗 = 200 克；按住拖动排序，左滑删除。记一餐时默认用第一个；做菜谱时默认按\(edit.liquid ? "毫升" : "克")。所有单位都在单位菜单里可选。")
         }
         // 有任何营养数据就分析（0 千卡的也算；缺的项在卡片里注明）
         if let n = edit.healthNutrition {
@@ -647,11 +647,11 @@ struct CustomFoodFormView: View {
         Section {
             Picker("形态", selection: liquidBinding) {
                 Text("固体（克）").tag(false)
-                Text(VolumeUnit.current == .ml ? "液体（毫升）" : "液体（fl oz）").tag(true)
+                Text(VolumeUnit.current == .ml ? "液体（毫升）" : "液体（液量盎司）").tag(true)
             }
             .pickerStyle(.segmented)
             if edit.liquid {
-                EditValueRow(title: "密度", value: densityBinding, unit: "g/mL", decimals: 2, placeholder: "1")
+                EditValueRow(title: "密度", value: densityBinding, unit: "克/毫升", decimals: 2, placeholder: "1")
             }
         } footer: {
             if edit.liquid {
@@ -686,7 +686,7 @@ struct CustomFoodFormView: View {
                 Text("=").foregroundStyle(.secondary)
                 TextField("未填", value: amountBinding($u), format: .number.precision(.fractionLength(0...1)).grouping(.never))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 80)
-                Text(amountUnit).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
+                Text(FoodMeasure.name(amountUnit)).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
             }
             .tourAnchor(markDefault && u.id == list.wrappedValue.first?.id ? "foodForm.units" : nil)
             .contextMenu {

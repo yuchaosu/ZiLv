@@ -186,8 +186,8 @@ struct FoodInfo {
         let analysis = FoodAnalysisInput.dish(name: r.name, ingredients: list, cookedWeight: cooked)
             ?? FoodAnalysisInput(name: r.name, nutrition: HealthNutrition(fat: nil, saturatedFat: nil, sugar: nil, sodiumMg: nil),
                                  micros: Micros(), ingredientsText: nil, note: "还没有食材，无法分析。")
-        var sources = ["按菜谱食材（\(list.count) 样，共 \(Int(list.totalGrams.rounded())) g）相加；食材的营养来自食物库"]
-        if let latest { sources.append("最近一锅：\(latest.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))" + (cooked != nil ? "，熟重 \(Int(weight.rounded())) g" : "，没称熟重")) }
+        var sources = ["按菜谱食材（\(list.count) 样，共 \(Int(list.totalGrams.rounded())) 克）相加；食材的营养来自食物库"]
+        if let latest { sources.append("最近一锅：\(latest.cookedAt.formatted(.dateTime.month().day().locale(.zhCN)))" + (cooked != nil ? "，熟重 \(Int(weight.rounded())) 克" : "，没称熟重")) }
         return FoodInfo(name: r.name, subtitle: list.map(\.displayName).joined(separator: "、"), origin: .recipe, kind: .product,
                         usableAsIngredient: false,
                         per100: Per100(kcal: n.calories, protein: n.protein, carbs: n.carbs, fat: n.fat),
@@ -207,7 +207,7 @@ struct FoodInfo {
                         micros: grams100.micros100 ?? Micros(), glycemic: [one],
                         analysis: FoodAnalysisInput.of(one), ingredientsText: nil, barcode: nil,
                         sources: f.isFromCFCT
-                            ? ["营养：中国食物成分表（食物编码 \(v.code ?? "")），每 100 g 可食部", "表中没有的营养素不显示（不按 0 计）"]
+                            ? ["营养：中国食物成分表（食物编码 \(v.code ?? "")），每 100 克可食部", "表中没有的营养素不显示（不按 0 计）"]
                             : ["营养：《中国食物成分表标准版（第 6 版）》、USDA FoodData Central",
                                "熟食按烹调失水推算，菜肴按常见家庭做法估算"],
                         variants: f.variants.map(\.label))
@@ -241,7 +241,7 @@ struct FoodInfo {
                         micros: one.micros100 ?? Micros(), glycemic: [one],
                         analysis: FoodAnalysisInput.of(one, serving: item.gramsPerServing), ingredientsText: nil, barcode: nil,
                         sources: ["官方营养数据：\(r.source)（\(r.retrieved) 获取）"]
-                            + (item.servingGrams == nil ? ["官方没有给每份克数：按 1 份 = 100 g 计算每 100 g"] : []))
+                            + (item.servingGrams == nil ? ["官方没有给每份克数：按 1 份 = 100 克计算每 100 克"] : []))
     }
 }
 
@@ -265,9 +265,9 @@ extension FoodAnalysisInput {
     static func meal(name: String, ingredients list: [Ingredient]) -> FoodAnalysisInput? {
         let g = list.totalGrams
         guard var out = dish(name: name, ingredients: list, cookedWeight: nil, serving: g) else { return nil }
-        var note = "按这一顿的食材合计 \(Int(g.rounded())) g 折算每 100 g；每份按这一顿 \(Int(g.rounded())) g。"
+        var note = "按这一顿的食材合计 \(Int(g.rounded())) 克折算每 100 克；每份按这一顿 \(Int(g.rounded())) 克。"
         let unknown = list.totalMicros.unknownGrams
-        if unknown > 0.5 { note += "部分食材缺少营养素数据（约 \(Int(unknown.rounded())) g），糖、钠等可能偏低。" }
+        if unknown > 0.5 { note += "部分食材缺少营养素数据（约 \(Int(unknown.rounded())) 克），糖、钠等可能偏低。" }
         out.note = note
         return out
     }
@@ -297,6 +297,6 @@ extension FoodAnalysisInput {
         let n = HealthNutrition(per100g: e.fat * k, extras: NutrientExtras(), liquidDensity: nil,
                                 kcal: e.calories * k, protein: e.protein * k, servingGrams: e.grams)
         return FoodAnalysisInput(name: e.name, nutrition: n, micros: Micros(), ingredientsText: nil,
-                                 note: "手动输入：按记下的 \(Int(e.grams.rounded())) g 和三大营养素折算每 100 g。")
+                                 note: "手动输入：按记下的 \(Int(e.grams.rounded())) 克和三大营养素折算每 100 克。")
     }
 }

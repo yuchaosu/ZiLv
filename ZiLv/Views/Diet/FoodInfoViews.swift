@@ -96,7 +96,7 @@ struct FoodLibraryItemRow: View {
             let v = VolumeUnit.current
             parts.append("\(Int((ingredient.per100.kcal * d * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)")
         } else {
-            parts.append("\(Int(ingredient.per100.kcal.rounded())) 千卡/100g")
+            parts.append("\(Int(ingredient.per100.kcal.rounded())) 千卡/100 克")
         }
         if showAmount { parts.append(ingredient.amountText) }
         return parts.joined(separator: " · ")
@@ -171,12 +171,12 @@ struct FoodInfoSheet: View {
                     MicroNutrientRows(micros: info.micros, macros: info.per100.nutrition(grams: 100))
                     GlycemicRows(ingredients: info.glycemic)
                 } header: {
-                    Text(info.liquidDensity == nil ? "营养（每 100 g）" : "营养（每 100 g，密度 \(info.liquidDensity!.cleanString) g/mL）")
+                    Text(info.liquidDensity == nil ? "营养（每 100 克）" : "营养（每 100 克，密度 \(info.liquidDensity!.cleanString) 克/毫升）")
                 }
                 if !info.units.isEmpty {
                     Section("份量") {
                         ForEach(info.units, id: \.name) { u in
-                            LabeledContent("1 \(u.name)（\(u.grams.cleanString) g）",
+                            LabeledContent("1 \(u.name)（\(u.grams.cleanString) 克）",
                                            value: "\(Int((info.per100.kcal * u.grams / 100).rounded())) 千卡")
                         }
                     }

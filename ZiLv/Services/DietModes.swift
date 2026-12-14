@@ -45,10 +45,10 @@ enum DietMode: String, CaseIterable, Identifiable, Codable {
         case .timeRestricted: return "每天只在固定时间段内吃（16:8、18:6、20:4、一日一餐）"
         case .fiveTwo: return "每周 2 天吃约 500–600 千卡，其余 5 天正常"
         case .alternateDay: return "一天轻断食、一天正常，交替进行"
-        case .lowCarb: return "碳水 ≤ 约 100 g 或 26% 热量，蛋白质和脂肪补足"
-        case .keto: return "净碳水 20–50 g，脂肪为主要能量来源"
+        case .lowCarb: return "碳水 ≤ 约 100 克或 26% 热量，蛋白质和脂肪补足"
+        case .keto: return "净碳水 20–50 克，脂肪为主要能量来源"
         case .carbCycling: return "训练日多吃碳水，休息日少吃，每周总热量不变"
-        case .highProtein: return "蛋白质 1.6–2.2 g/kg，饱腹、帮助保留肌肉"
+        case .highProtein: return "蛋白质 1.6–2.2 克/千克，饱腹、帮助保留肌肉"
         case .plate211: return "每餐蔬菜 2 : 蛋白质 1 : 主食 1，少算热量"
         case .mealReplacement: return "每天用代餐替代 1–2 餐，其余正常吃"
         case .vlcd: return "每天 ≤ 800 千卡，仅限医生指导下、最多 12 周"
@@ -474,8 +474,8 @@ enum DietSafety {
     /// 减脂速度：> 1%/周 或 > 1 kg/周 → 注意；> 1.5%/周 或目标低于建议下限 → 警告
     static func rateLevel(rateKg: Double, weightKg: Double, belowFloor: Bool = false) -> RateLevel {
         let pct = weightKg > 0 ? rateKg / weightKg * 100 : 0
-        if pct > 1.5 || belowFloor { return .danger }
-        if pct > 1.0 || rateKg > 1.0 { return .caution }
+        if pct > WeightRateAdvice.lossDangerPct || belowFloor { return .danger }
+        if pct > WeightRateAdvice.lossCautionPct || rateKg > WeightRateAdvice.lossCautionKg { return .caution }
         return .ok
     }
 

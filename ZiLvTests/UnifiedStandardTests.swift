@@ -88,7 +88,7 @@ final class UnifiedStandardTests: XCTestCase {
         let r = NutritionLabelParser.parse(lines: lines)
         XCTAssertEqual(r.format, "欧盟营养声明")
         XCTAssertEqual(r.saturatedFat ?? -1, 1.2, accuracy: 0.001)
-        XCTAssertEqual(r.sodiumMg ?? -1, 200, accuracy: 0.01, "盐 0.5 g = 钠 200 mg")
+        XCTAssertEqual(r.sodiumMg ?? -1, 200, accuracy: 0.01, "盐 0.5 克 = 钠 200 mg")
         XCTAssertEqual(r.micros[.iron] ?? -1, 14 * 0.21, accuracy: 0.001, "按欧盟 RI 14 mg 换算，与设置无关")
         XCTAssertTrue(r.warnings.contains { $0.contains("参考摄入量百分比（欧盟）") })
         XCTAssertFalse(ChinaLabelRules.appliesTo(format: r.format, rawLines: lines))
@@ -146,13 +146,13 @@ final class UnifiedStandardTests: XCTestCase {
         XCTAssertEqual(ProductHealth.fdaClaims(food(kcal: 100, serving: 40)), ["低能量"])
         XCTAssertEqual(ProductHealth.fdaClaims(food(kcal: 101, serving: 40)), [])
         XCTAssertEqual(ProductHealth.fdaClaims(food(kcal: 10, serving: 40)), ["无能量"], "4 kcal/份 <5")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(kcal: 100, serving: 30)), [], "小份量：每 50 g 50 kcal > 40")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(protein: 25, serving: 40)), ["高蛋白"], "10 g = 20% DV")
-        XCTAssertEqual(ProductHealth.fdaClaims(food(protein: 12.5, serving: 40)), ["蛋白质良好来源"], "5 g = 10% DV")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(kcal: 100, serving: 30)), [], "小份量：每 50 克 50 kcal > 40")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(protein: 25, serving: 40)), ["高蛋白"], "10 克 = 20% DV")
+        XCTAssertEqual(ProductHealth.fdaClaims(food(protein: 12.5, serving: 40)), ["蛋白质良好来源"], "5 克 = 10% DV")
         for c in ["无能量", "低能量", "低脂", "低钠", "高蛋白", "蛋白质良好来源", "高膳食纤维"] {
             XCTAssertFalse(ProductHealth.fdaClaimCondition(c, small: true).isEmpty, c)
         }
-        XCTAssertTrue(ProductHealth.fdaClaimCondition("低脂", small: true).contains("每 50 g"))
+        XCTAssertTrue(ProductHealth.fdaClaimCondition("低脂", small: true).contains("每 50 克"))
     }
 
     // MARK: 成品营养分析与成分健康度卡片同一套规则（三种标准）
@@ -181,7 +181,7 @@ final class UnifiedStandardTests: XCTestCase {
         XCTAssertFalse(ProductHealth.claims(n, standard: .eu).isEmpty)
         XCTAssertFalse(ProductHealth.claims(n, standard: .fda).isEmpty)
         XCTAssertFalse(LabelAnalysisView.cautions(n, standard: .china).isEmpty)
-        XCTAssertTrue(LabelAnalysisView.cautions(n, standard: .eu).contains { $0.hasPrefix("盐偏高") }, "1.6 g 盐 / 100 g > 1.5")
+        XCTAssertTrue(LabelAnalysisView.cautions(n, standard: .eu).contains { $0.hasPrefix("盐偏高") }, "1.6 克盐 / 100 克 > 1.5")
     }
 
     // MARK: 各处读同一个设置

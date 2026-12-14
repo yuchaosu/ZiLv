@@ -275,18 +275,93 @@ final class WeeklyRateTargetTests: XCTestCase {
         XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 275, accuracy: 0.5)
     }
 
-    func testCustomRateHonouredAndClamped() {
-        // 自定义速度不再回退到默认值：0.75 在增肌范围内照常使用
+    func testCustomRateHonouredWithoutGoalCap() {
+        // 自定义速度不再按目的封顶：增肌 0.75、3 kg/周都照常使用
         let p = profile(.gainMuscle, weight: 65, target: 70, rate: 0.75)
         XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 0.75 * 1100, accuracy: 0.5)
-        // 超出范围按上限
         p.weeklyRateKg = 3
-        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 1.0 * 1100, accuracy: 0.5)
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, 3 * 1100, accuracy: 0.5)
+        // 只有防误输入的界限（10 kg/周）
+        p.weeklyRateKg = 50
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: p).requested, FitnessGoal.rateInputMaxKg * 1100, accuracy: 0.5)
         let l = profile(.loseFat, weight: 90, target: 80, rate: 0.6)
         XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, -0.6 * 1100, accuracy: 0.5)
+        // 减脂 5 kg/周：缺口照算，但每日目标仍有建议下限保护
         l.weeklyRateKg = 5
-        XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, -2.0 * 1100, accuracy: 0.5)
+        let plan = CalorieCalculator.targetPlan(for: l)
+        XCTAssertEqual(plan.requested, -5 * 1100, accuracy: 0.5)
+        XCTAssertTrue(plan.capped)
+        XCTAssertGreaterThanOrEqual(plan.calories, 1500)
+        XCTAssertTrue(plan.calories.isFinite)
+        // 减脂增肌 1 kg/周也照常计算
+        let r = profile(.recomp, weight: 80, target: 75, rate: 1.0)
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: r).requested, -1100, accuracy: 0.5)
         l.weeklyRateKg = -1
         XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, 0, accuracy: 0.5)
+        l.weeklyRateKg = .nan
+        XCTAssertEqual(CalorieCalculator.targetPlan(for: l).requested, -FitnessGoal.loseFat.defaultRate * 1100, accuracy: 0.5)
+    }
+}
+
+/// 每周体重变化：按目的和方向给出不同提醒
+final class WeightRateAdviceTests: XCTestCase {
+    private func kinds(_ g: FitnessGoal, rate: Double, weight: Double = 80, target: Double? = nil,
+                       belowFloor: Bool = false) -> [WeightRateAdvice.Warning.Kind] {
+        let t = target ?? (g == .gainMuscle ? weight + 5 : weight - 5)
+        return WeightRateAdvice.warnings(goal: g, rateKg: rate, weightKg: weight, targetWeightKg: t, belowFloor: belowFloor).map(\.kind)
+    }
+
+    func testRecomp() {
+        XCTAssertEqual(kinds(.recomp, rate: 0.25), [])
+        XCTAssertEqual(kinds(.recomp, rate: 0.4), [], "80 kg 的 0.5% = 0.4 kg")
+        XCTAssertEqual(kinds(.recomp, rate: 0.45), [.recompTooFast], "超过体重的 0.5%")
+        XCTAssertEqual(kinds(.recomp, rate: 0.6, weight: 150), [.recompTooFast], "超过 0.5 kg（虽然 < 0.5%）")
+        // 减太多时同时出现减脂的速度提醒
+        XCTAssertEqual(kinds(.recomp, rate: 1.0), [.recompTooFast, .lossFast])
+    }
+
+    func testGain() {
+        XCTAssertEqual(kinds(.gainMuscle, rate: 0.25), [])
+        XCTAssertEqual(kinds(.gainMuscle, rate: 0.4), [], "80 kg 的 0.5%")
+        XCTAssertEqual(kinds(.gainMuscle, rate: 0.5), [.gainFast])
+        XCTAssertEqual(kinds(.gainMuscle, rate: 1.0), [.gainTooFast])
+        let w = WeightRateAdvice.warnings(goal: .gainMuscle, rateKg: 1, weightKg: 80, targetWeightKg: 85)
+        XCTAssertEqual(w.first?.level, .danger)
+        XCTAssertTrue(w.first?.text.contains("脂肪") == true)
+    }
+
+    func testLoss() {
+        XCTAssertEqual(kinds(.loseFat, rate: 0.8), [], "1%")
+        XCTAssertEqual(kinds(.loseFat, rate: 1.0), [.lossFast])
+        XCTAssertEqual(kinds(.loseFat, rate: 1.5), [.lossTooFast], "> 1.5%")
+        XCTAssertEqual(kinds(.loseFat, rate: 5), [.lossTooFast])
+        XCTAssertEqual(kinds(.loseFat, rate: 0.5, belowFloor: true), [.belowFloor])
+        let w = WeightRateAdvice.warnings(goal: .loseFat, rateKg: 1.5, weightKg: 80, targetWeightKg: 70, belowFloor: true, floorKcal: 1200)
+        XCTAssertEqual(w.first?.level, .danger)
+        XCTAssertTrue(w.first?.text.contains("1200 千卡") == true)
+    }
+
+    func testDirectionMismatch() {
+        XCTAssertEqual(kinds(.gainMuscle, rate: 0.25, target: 75), [.direction])
+        XCTAssertEqual(kinds(.loseFat, rate: 0.5, target: 85), [.direction])
+        XCTAssertEqual(kinds(.recomp, rate: 0.25, target: 85), [.direction])
+        XCTAssertEqual(kinds(.loseFat, rate: 0.5, target: 80), [], "已到目标不算方向不一致")
+        XCTAssertEqual(kinds(.keepFit, rate: 0, target: 60), [])
+        XCTAssertFalse(WeightRateAdvice.directionMismatch(goal: .endurance, weightKg: 80, targetWeightKg: 90))
+    }
+
+    func testNoGoalCap() {
+        XCTAssertEqual(FitnessGoal.recomp.clampedRate(1.2), 1.2)
+        XCTAssertEqual(FitnessGoal.gainMuscle.clampedRate(2), 2)
+        XCTAssertEqual(FitnessGoal.loseFat.clampedRate(3), 3)
+        XCTAssertEqual(FitnessGoal.loseFat.clampedRate(-1), 0)
+        XCTAssertNil(FitnessGoal.keepFit.rateRange)
+        // 草稿：减脂增肌 1 kg/周照常保存
+        var d = ProfileDraft()
+        d.goal = .recomp; d.weightKg = 80; d.targetWeightKg = 75; d.weeklyRate = 1
+        let p = UserProfile()
+        d.apply(to: p)
+        XCTAssertEqual(p.weeklyRateKg, 1)
+        XCTAssertTrue(d.rateWarnings.map(\.kind).contains(.recompTooFast))
     }
 }

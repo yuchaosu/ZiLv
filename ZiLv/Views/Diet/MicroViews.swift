@@ -21,9 +21,9 @@ struct MicroNutrientRows: View {
                 switch r.item {
                 case .micro(let m): row(m, indent: r.indent)
                 case .energy: macroRow("热量", "\(Int((macros?.calories ?? 0).rounded())) 千卡")
-                case .protein: macroRow("蛋白质", String(format: "%.1f g", macros?.protein ?? 0))
-                case .fat: macroRow("脂肪", String(format: "%.1f g", macros?.fat ?? 0))
-                case .carbs: macroRow("碳水化合物", String(format: "%.1f g", macros?.carbs ?? 0))
+                case .protein: macroRow("蛋白质", String(format: "%.1f 克", macros?.protein ?? 0))
+                case .fat: macroRow("脂肪", String(format: "%.1f 克", macros?.fat ?? 0))
+                case .carbs: macroRow("碳水化合物", String(format: "%.1f 克", macros?.carbs ?? 0))
                 }
             }
             ForEach([Micro.Group.vitamin, .mineral], id: \.self) { g in
@@ -43,7 +43,7 @@ struct MicroNutrientRows: View {
             }
         }
         if micros.unknownGrams >= 1 {
-            Text("有约 \(Int(micros.unknownGrams)) g 食物缺少这些营养素的数据（手动输入、拍照识别的非库内食材等），实际摄入会更多。")
+            Text("有约 \(Int(micros.unknownGrams)) 克食物缺少这些营养素的数据（手动输入、拍照识别的非库内食材等），实际摄入会更多。")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -84,7 +84,7 @@ struct MicroNutrientRows: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(r.micro.unit).font(.system(size: 9)).foregroundStyle(.tertiary).frame(width: 30, alignment: .trailing)
+            Text(r.micro.unitName).font(.system(size: 9)).foregroundStyle(.tertiary).frame(width: 30, alignment: .trailing)
         }
         .padding(.leading, 2)
         .accessibilityIdentifier("micro-ref-\(r.micro.rawValue)")
@@ -98,9 +98,9 @@ struct MicroNutrientRows: View {
                 let t = targets?[m]
                 let overUL = t?.upper.map { v > $0 } ?? false
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text("\(m.format(v)) \(m.unit)").font(.subheadline.monospacedDigit())
+                    Text("\(m.format(v)) \(m.unitName)").font(.subheadline.monospacedDigit())
                     if overUL, let u = t?.upper {
-                        Text("超过可耐受最高摄入量 \(m.format(u)) \(m.unit)").font(.caption2).foregroundStyle(.red)
+                        Text("超过可耐受最高摄入量 \(m.format(u)) \(m.unitName)").font(.caption2).foregroundStyle(.red)
                     }
                 }
                 if let t, t.value > 0 {
@@ -142,7 +142,7 @@ struct DayMicroCard: View {
                             Text(m.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                             if let v = micros[m], let t = targets[m] {
                                 let over = t.isLimit && v > t.value
-                                Text("\(m.format(v)) \(m.unit)")
+                                Text("\(m.format(v)) \(m.unitName)")
                                     .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                                     .foregroundStyle(over ? Color.red : Color.primary)
                                 ProgressView(value: min(v, t.value), total: max(t.value, 0.001))
@@ -254,7 +254,7 @@ struct GlycemicRows: View {
                 Text("GI 取自「\(v.reference)」。").font(.caption2).foregroundStyle(.secondary)
             }
             if load.uncoveredCarbs >= 1 {
-                Text("另有约 \(Int(load.uncoveredCarbs)) g 碳水来自没有 GI 数据的食材，未计入 GL。")
+                Text("另有约 \(Int(load.uncoveredCarbs)) 克碳水来自没有 GI 数据的食材，未计入 GL。")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         } else if load.uncoveredCarbs >= 1 {
@@ -291,7 +291,7 @@ struct MicroGroupEditor: View {
                 DisclosureGroup(isExpanded: Binding(get: { open.contains(g) },
                                                     set: { if $0 { open.insert(g) } else { open.remove(g) } })) {
                     ForEach(list) { m in
-                        EditValueRow(title: m.formTitle, value: binding(m), unit: m.unit, decimals: 2, placeholder: placeholder)
+                        EditValueRow(title: m.formTitle, value: binding(m), unit: m.unitName, decimals: 2, placeholder: placeholder)
                     }
                 } label: {
                     let n = list.filter { values[$0] != nil }.count

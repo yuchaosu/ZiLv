@@ -92,7 +92,7 @@ struct MacroBar: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             ProgressView(value: min(value, target), total: max(target, 1)).tint(color)
-            Text("\(Int(value)) / \(Int(target)) g").font(.caption2.monospacedDigit())
+            Text("\(Int(value)) / \(Int(target)) 克").font(.caption2.monospacedDigit())
         }
     }
 }
@@ -121,9 +121,9 @@ struct NutritionLine: View {
     var n: Nutrition
     var body: some View {
         HStack(spacing: 10) {
-            Text("蛋白 \(n.protein, specifier: "%.0f")g").foregroundStyle(Color.proteinColor)
-            Text("碳水 \(n.carbs, specifier: "%.0f")g").foregroundStyle(Color.carbsColor)
-            Text("脂肪 \(n.fat, specifier: "%.0f")g").foregroundStyle(Color.fatColor)
+            Text("蛋白 \(n.protein, specifier: "%.0f") 克").foregroundStyle(Color.proteinColor)
+            Text("碳水 \(n.carbs, specifier: "%.0f") 克").foregroundStyle(Color.carbsColor)
+            Text("脂肪 \(n.fat, specifier: "%.0f") 克").foregroundStyle(Color.fatColor)
         }
         .font(.caption)
     }

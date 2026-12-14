@@ -182,7 +182,7 @@ final class FoodInfoTests: XCTestCase {
         let d = FoodAnalysisInput.entry(dish)
         assertAnalyzable(d, "菜")
         XCTAssertEqual(d?.nutrition.serving ?? 0, 500, accuracy: 0.01, "每份 = 这一顿")
-        XCTAssertTrue(d?.note?.contains("这一顿的食材合计 500 g") ?? false)
+        XCTAssertTrue(d?.note?.contains("这一顿的食材合计 500 克") ?? false)
 
         // 一锅：按整锅熟重，每份 = 这一顿吃的克数
         let b = RecipeBatch(ingredients: dishItems, cookedWeight: 400)
@@ -194,7 +194,7 @@ final class FoodInfoTests: XCTestCase {
         let be = try XCTUnwrap(FoodAnalysisInput.entry(eat))
         assertAnalyzable(be, "一锅")
         XCTAssertEqual(be.nutrition.serving, 200)
-        XCTAssertTrue(be.note?.contains("熟重 400 g") ?? false)
+        XCTAssertTrue(be.note?.contains("熟重 400 克") ?? false)
         let total = dishItems.totalNutrition
         XCTAssertEqual(be.nutrition.kcal ?? 0, total.calories / 4, accuracy: 0.01)
 

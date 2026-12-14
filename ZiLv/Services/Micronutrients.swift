@@ -111,6 +111,8 @@ enum Micro: Int, CaseIterable, Identifiable {
 
     /// 单位（标签、成分表、参考摄入量都换算到这个单位）：
     /// 维生素 A 按 μg 视黄醇活性当量（RAE），维生素 E 按 mg α-生育酚（当量），烟酸按 mg（烟酸当量 NE），叶酸按 μg 膳食叶酸当量（DFE）
+    /// 显示用：克写中文（「25 克」），mg / μg 不变
+    var unitName: String { FoodMeasure.name(unit) }
     var unit: String {
         switch self {
         case .fiber, .sugar, .saturatedFat: return "g"

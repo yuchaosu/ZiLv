@@ -196,7 +196,7 @@ struct UnitsSettingsView: View {
                 .tourAnchor("units.volume")
                 .id("units.volume")
             } footer: {
-                Text("体重单位用于体重、目标体重、围度（磅对应英寸）和体重图表；训练重量单位用于所有动作，以及一次训练、每周的总容量。数据内部按公斤保存，切换不影响已有记录，手表同步。液体按所选单位录入和显示（1 fl oz = 29.57 mL），内部按毫升保存。")
+                Text("体重单位用于体重、目标体重、围度（磅对应英寸）和体重图表；训练重量单位用于所有动作，以及一次训练、每周的总容量。数据内部按公斤保存，切换不影响已有记录，手表同步。液体按所选单位录入和显示（1 液量盎司 = 29.57 毫升），内部按毫升保存。")
             }
             Section {
                 ForEach(WeightEquipmentGroup.allCases) { g in
@@ -383,7 +383,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text("饮食")
             } footer: {
-                Text("蛋白质：每餐建议约 \(Int(ProteinPlan.perMeal(weightKg: profile.weightKg))) g，当天到晚上 7:30 还差 15 g 以上时提醒。" + (profile.effectiveDietMode == .timeRestricted ? "进食窗口：\(profile.dietSettings.window.startText) 开始、\(profile.dietSettings.window.endText) 结束时各提醒一次。" : "选择限时进食（16:8 等）模式后，可以开启进食窗口提醒。"))
+                Text("蛋白质：每餐建议约 \(Int(ProteinPlan.perMeal(weightKg: profile.weightKg))) 克，当天到晚上 7:30 还差 15 克以上时提醒。" + (profile.effectiveDietMode == .timeRestricted ? "进食窗口：\(profile.dietSettings.window.startText) 开始、\(profile.dietSettings.window.endText) 结束时各提醒一次。" : "选择限时进食（16:8 等）模式后，可以开启进食窗口提醒。"))
             }
 
             Section {

@@ -109,9 +109,9 @@ struct RestaurantMenuView: View {
 
     private func macroLine(_ i: RestaurantItem) -> String {
         var parts: [String] = []
-        if let p = i.protein { parts.append("蛋白 \(p.cleanString)g") }
-        if let c = i.carbs { parts.append("碳水 \(c.cleanString)g") }
-        if let f = i.fat { parts.append("脂肪 \(f.cleanString)g") }
+        if let p = i.protein { parts.append("蛋白 \(p.cleanString) 克") }
+        if let c = i.carbs { parts.append("碳水 \(c.cleanString) 克") }
+        if let f = i.fat { parts.append("脂肪 \(f.cleanString) 克") }
         if let na = i.sodium { parts.append("钠 \(Int(na))mg") }
         if let s = i.serving { parts.append(s) }
         return parts.joined(separator: " · ")
@@ -139,6 +139,8 @@ struct RestaurantItemSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// 份数留空（0），选了才能记录
     @State private var servings: Double = 0
+    /// ± 最多加到的份数
+    static let maxServings = 10.0
 
     var body: some View {
         NavigationStack {
@@ -152,9 +154,27 @@ struct RestaurantItemSheet: View {
                     Picker("餐次", selection: $meal) {
                         ForEach(MealType.allCases) { Text($0.title).tag($0) }
                     }
-                    Stepper((servings > 0 ? "\(servings.cleanString) 份" : "份数未选") + (item.serving.map { "（每份 \($0)）" } ?? ""),
-                            value: $servings, in: 0...10, step: 0.5)
-                        .tourAnchor("restaurantItem.servings")
+                    // ± 按整份加减（1.3 按 + 变 2）；按 − 到 0 =「份数未选」。半份等小数在框里手动输入
+                    Stepper {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text("份数")
+                                Spacer()
+                                TextField("未选", value: $servings.emptyWhenZero, format: .number.precision(.fractionLength(0...2)))
+                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
+                                    .frame(maxWidth: 60)
+                                Text("份").foregroundStyle(.secondary)
+                            }
+                            if let s = item.serving {
+                                Text("每份 \(s)").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } onIncrement: {
+                        servings = min(Self.maxServings, FoodMeasure.countUp(servings))
+                    } onDecrement: {
+                        servings = FoodMeasure.countDown(servings, minimum: 0)
+                    }
+                    .tourAnchor("restaurantItem.servings")
                     LabeledContent("热量", value: "\(Int(item.calories * servings)) 千卡")
                     NutritionLine(n: item.nutrition.scaled(servings))
                 }

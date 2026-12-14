@@ -12,8 +12,8 @@ enum EntryAmountMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .servings: return "份数"
-        case .grams: return "固体 g"
-        case .milliliters: return "液体 mL"
+        case .grams: return FoodMeasure.gram.title
+        case .milliliters: return FoodMeasure.milliliter.title
         }
     }
 }

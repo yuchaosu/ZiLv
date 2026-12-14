@@ -93,12 +93,12 @@ final class ScanMarkAndPendingSourceTests: XCTestCase {
     func testCompareUsesLabelServingBasis() {
         var e = LabelEdit(); e.perServing = true; e.servingGrams = 30; e.kcal = 150
         let b = CompareBasis(e)
-        XCTAssertEqual(b.title, "每份（30 g）")
+        XCTAssertEqual(b.title, "每份（30 克）")
         XCTAssertEqual(b.factor, 0.3, accuracy: 1e-9)
         // 每份 150 千卡 = 每 100 g 500 千卡，显示回每份
         XCTAssertEqual(e.per100Unit(.kcal)! * b.factor, 150, accuracy: 1e-9)
         var plain = LabelEdit(); plain.kcal = 480
-        XCTAssertEqual(CompareBasis(plain).title, "每 100 g")
+        XCTAssertEqual(CompareBasis(plain).title, "每 100 克")
         XCTAssertEqual(CompareBasis(plain).factor, 1)
     }
 }

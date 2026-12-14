@@ -298,9 +298,9 @@ enum DietAnalyzer {
         var out: [Finding] = []
         let items: [(String, Double, Double, String)] = [
             ("热量", avg.calories, targets.calories, "千卡"),
-            ("蛋白质", avg.protein, targets.protein, "g"),
-            ("碳水", avg.carbs, targets.carbs, "g"),
-            ("脂肪", avg.fat, targets.fat, "g")
+            ("蛋白质", avg.protein, targets.protein, "克"),
+            ("碳水", avg.carbs, targets.carbs, "克"),
+            ("脂肪", avg.fat, targets.fat, "克")
         ]
         for (name, v, t, unit) in items {
             let r = v / max(t, 1)
@@ -375,11 +375,11 @@ enum DietAnalyzer {
 
         let pGap = targets.protein - avg.protein
         if pGap > targets.protein * 0.1 {
-            out.append("蛋白质\(perDay)还差约 \(Int(pGap)) g：可加 \(Int(pGap / 0.225)) g 鸡胸肉，或 \(Int((pGap / 6.5).rounded(.up))) 个鸡蛋，或 \(Int((pGap / 22).rounded(.up))) 勺蛋白粉。")
+            out.append("蛋白质\(perDay)还差约 \(Int(pGap)) 克：可加 \(Int(pGap / 0.225)) 克鸡胸肉，或 \(Int((pGap / 6.5).rounded(.up))) 个鸡蛋，或 \(Int((pGap / 22).rounded(.up))) 勺蛋白粉。")
         }
         let fGap = avg.fat - targets.fat
         if fGap > targets.fat * 0.1 {
-            var tip = "脂肪偏多约 \(Int(fGap)) g，少用烹调油（约 \(Int((fGap / 10).rounded(.up))) 勺），少吃油炸、肥肉、坚果零食"
+            var tip = "脂肪偏多约 \(Int(fGap)) 克，少用烹调油（约 \(Int((fGap / 10).rounded(.up))) 勺），少吃油炸、肥肉、坚果零食"
             if let fatty = s.topFoods.first(where: { name, _ in
                 FoodDatabase.bestMatch(for: name).map { $0.fat * 9 / max($0.kcal, 1) > 0.5 } ?? false
             }) {
@@ -389,7 +389,7 @@ enum DietAnalyzer {
         }
         let cGap = avg.carbs - targets.carbs
         if cGap > targets.carbs * 0.15 {
-            out.append("碳水偏多约 \(Int(cGap)) g，主食可减少约 \(Int(cGap / 0.259)) g 米饭，或把精白米面换成杂粮、薯类；少喝含糖饮料。")
+            out.append("碳水偏多约 \(Int(cGap)) 克，主食可减少约 \(Int(cGap / 0.259)) 克米饭，或把精白米面换成杂粮、薯类；少喝含糖饮料。")
         } else if -cGap > targets.carbs * 0.15 && (goal == .endurance || goal == .gainMuscle) {
             out.append("碳水不足会影响训练表现，训练日前后各加一份主食（如一碗米饭或一个红薯）。")
         }

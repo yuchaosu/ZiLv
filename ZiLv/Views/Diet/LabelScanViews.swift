@@ -75,11 +75,11 @@ struct NutritionLabelScanView: View {
                         LabeledContent("标签格式", value: r.format)
                         Picker("形态", selection: $edit.liquid) {
                             Text("固体（克）").tag(false)
-                            Text(VolumeUnit.current == .ml ? "液体（毫升）" : "液体（fl oz）").tag(true)
+                            Text(VolumeUnit.current == .ml ? "液体（毫升）" : "液体（液量盎司）").tag(true)
                         }
                         .pickerStyle(.segmented)
                         Picker("数值按", selection: $edit.perServing) {
-                            Text(edit.liquid ? "每 100 mL" : "每 100 g").tag(false)
+                            Text(edit.liquid ? "每 100 毫升" : "每 100 克").tag(false)
                             Text("每份").tag(true)
                         }
                         .pickerStyle(.segmented)
@@ -123,7 +123,7 @@ struct NutritionLabelScanView: View {
                                 Label(hint, systemImage: "info.circle")
                                     .accessibilityIdentifier("label.mandatoryHint")
                             }
-                            Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 mL" : "每 100 g")。千焦和千卡改一个，另一个跟着换算。"
+                            Text(edit.perServing ? "数值和包装上印的一致；保存时自动换算成\(edit.liquid ? "每 100 毫升" : "每 100 克")。千焦和千卡改一个，另一个跟着换算。"
                                                  : "千焦和千卡改一个，另一个跟着换算（1 千卡 = 4.184 千焦）。")
                         }
                     }
@@ -233,7 +233,7 @@ struct NutritionLabelScanView: View {
         let found = Micro.additional.filter { r.micros[$0] != nil }
         Section {
             ForEach(found) { m in
-                EditValueRow(title: m.formTitle, value: microBinding(m), unit: m.unit, decimals: 2,
+                EditValueRow(title: m.formTitle, value: microBinding(m), unit: m.unitName, decimals: 2,
                              note: r.microsFromPercent.contains(m) ? (r.format.contains("美国") ? "按每日参考值推算" : r.format.contains("欧盟") ? "按参考摄入量推算" : "按营养素参考值推算") : nil)
             }
             DisclosureGroup(found.isEmpty ? "补充维生素、矿物质（包装上有就填）" : "补充其他项") {
@@ -400,8 +400,8 @@ struct LabelEdit: Equatable {
     }
 
     var basisTitle: String {
-        if liquid { return perServing ? "每份 \(VolumeUnit.current.text(servingGrams))" : "每 100 mL" }
-        return perServing ? "每份 \(servingGrams.trimmedNumber) g" : "每 100 g"
+        if liquid { return perServing ? "每份 \(VolumeUnit.current.text(servingGrams))" : "每 100 毫升" }
+        return perServing ? "每份 \(servingGrams.trimmedNumber) 克" : "每 100 克"
     }
 
     /// 热量填了（0 千卡的饮料也可以）、名称不空、按每份时份量不为 0
@@ -451,7 +451,8 @@ struct EditValueRow: View {
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
                     .frame(maxWidth: 100)
-                Text(unit).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
+                // 度量衡单位显示中文（克 / 毫升 / 液量盎司），mg、μg 等不变
+                Text(FoodMeasure.name(unit)).foregroundStyle(.secondary).frame(minWidth: 30, alignment: .leading)
             }
         } label: {
             VStack(alignment: .leading, spacing: 1) {
@@ -489,11 +490,11 @@ struct LabelAnalysisView: View {
         HealthNutrition(per100g: per100.fat, extras: extras, liquidDensity: liquidDensity,
                         kcal: per100.kcal, protein: per100.protein, servingGrams: servingGrams)
     }
-    private var unitWord: String { isLiquid ? "100 mL" : "100 g" }
+    private var unitWord: String { isLiquid ? "100 毫升" : "100 克" }
     /// 份量文字：330 mL / 30 g
     private var servingText: String {
         if let d = liquidDensity { return VolumeUnit.current.text(serving / max(d, 0.01)) }
-        return "\(Int(serving)) g"
+        return "\(Int(serving)) 克"
     }
 
     var body: some View {
@@ -534,7 +535,7 @@ struct LabelAnalysisView: View {
         case .china:
             out = highs.map { l in
                 let base = "\(l.nutrient)偏高（\(l.caption ?? "")）"
-                return l.nutrient == "钠" ? base + "，中国居民膳食指南建议每天食盐不超过 5 g" : base
+                return l.nutrient == "钠" ? base + "，中国居民膳食指南建议每天食盐不超过 5 克" : base
             }
         case .fda:
             out = highs.map { "\($0.nutrient)偏高：一份 \($0.valueText)，\($0.caption ?? "")（≥20% 为高）" }
@@ -542,7 +543,7 @@ struct LabelAnalysisView: View {
         case .eu:
             out = highs.map { l in
                 l.byPortion ? "\(l.nutrient)偏高（\(l.caption ?? "")，超过每份上限）"
-                            : "\(l.nutrient)偏高（每 \(n.perML ? "100 mL" : "100 g") \(l.valueText)，超过 \(l.high.cleanString) g）"
+                            : "\(l.nutrient)偏高（每 \(n.perML ? "100 毫升" : "100 克") \(l.valueText)，超过 \(l.high.cleanString) 克）"
             }
         }
         return out
@@ -565,7 +566,7 @@ struct LabelAnalysisView: View {
             HStack(spacing: 8) {
                 light("热量", .secondary, "\(Int((n.kcal ?? 0).rounded()))千卡")
                 ForEach(lights) { l in
-                    light(l.nutrient, color(l.level), l.unit == "g" ? String(format: "%.1fg", l.value) : "\(Int(l.value.rounded()))mg")
+                    light(l.nutrient, color(l.level), l.unit == "g" ? String(format: "%.1f 克", l.value) : "\(Int(l.value.rounded()))mg")
                 }
             }
             Text("绿色=低、黄色=中、红色=高").font(.caption2).foregroundStyle(.secondary)
@@ -624,7 +625,7 @@ struct LabelAnalysisView: View {
         HStack {
             Text(name).font(.footnote)
             Spacer()
-            Text(u == "mg" ? "\(Int(value)) mg" : u == "kcal" ? "\(Int(value)) 千卡" : String(format: "%.1f g", value))
+            Text(u == "mg" ? "\(Int(value)) mg" : u == "kcal" ? "\(Int(value)) 千卡" : String(format: "%.1f 克", value))
                 .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
             Text(Comparator.pct(pct))
                 .font(.footnote.bold().monospacedDigit())
@@ -661,7 +662,7 @@ struct LabelAnalysisView: View {
             Text("欧盟（每 \(unitWord)）").font(.subheadline.bold())
             HStack(spacing: 8) {
                 light("热量", .secondary, "\(Int((n.kcal ?? 0).rounded()))千卡")
-                ForEach(lights) { l in light(l.nutrient, color(l.level), String(format: "%.1fg", l.value)) }
+                ForEach(lights) { l in light(l.nutrient, color(l.level), String(format: "%.1f 克", l.value)) }
             }
             Text("绿色=低、黄色=中、红色=高（英国食品标准局交通灯）").font(.caption2).foregroundStyle(.secondary)
             Text("每份 \(servingText) 占参考摄入量").font(.footnote.bold()).padding(.top, 2)
@@ -748,9 +749,9 @@ struct BarcodeLookupView: View {
                 }
                 if let r = reading {
                     Section("\(r.brand) \(r.name)") {
-                        LabeledContent("能量", value: "\(Int(r.per100.kcal)) 千卡/100g")
+                        LabeledContent("能量", value: "\(Int(r.per100.kcal)) 千卡/100 克")
                             .tourAnchor("barcode.result")
-                        LabeledContent("蛋白 / 脂肪 / 碳水", value: String(format: "%.1f / %.1f / %.1f g", r.per100.protein, r.per100.fat, r.per100.carbs))
+                        LabeledContent("蛋白 / 脂肪 / 碳水", value: String(format: "%.1f / %.1f / %.1f 克", r.per100.protein, r.per100.fat, r.per100.carbs))
                         ForEach(r.warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(.orange) }
                     }
                     Section {

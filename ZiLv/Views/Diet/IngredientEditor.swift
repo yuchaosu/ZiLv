@@ -36,7 +36,7 @@ struct IngredientListEditor: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text("\(Int(ingredients.totalGrams)) g · \(Int(ingredients.totalNutrition.calories)) 千卡")
+                Text("\(Int(ingredients.totalGrams)) 克 · \(Int(ingredients.totalNutrition.calories)) 千卡")
             }
         } footer: {
             Text("点状态标签切换生/熟、去皮/带皮、水煮/煎/炒等；左滑删除。克数均为可食部。")
@@ -89,14 +89,14 @@ struct IngredientRow: View {
                         Button(unitLabel(u)) { item.switchUnit(to: u) }
                     }
                 } label: {
-                    HStack(spacing: 2) { Text(item.unit); Image(systemName: "chevron.up.chevron.down").font(.caption2) }
+                    HStack(spacing: 2) { Text(FoodMeasure.name(item.unit)); Image(systemName: "chevron.up.chevron.down").font(.caption2) }
                 }
                 Spacer()
                 if let note = conversionNote {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Text("蛋白 \(item.nutrition.protein, specifier: "%.1f") · 碳水 \(item.nutrition.carbs, specifier: "%.1f") · 脂肪 \(item.nutrition.fat, specifier: "%.1f") g")
+            Text("蛋白 \(item.nutrition.protein, specifier: "%.1f") · 碳水 \(item.nutrition.carbs, specifier: "%.1f") · 脂肪 \(item.nutrition.fat, specifier: "%.1f") 克")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
@@ -124,13 +124,11 @@ struct IngredientRow: View {
     }
 
     private func unitLabel(_ u: String) -> String {
-        if u == "g" { return "克 (g)" }
-        if u == Ingredient.ml { return "毫升 (mL)" }
-        if u == "fl oz" && item.isLiquid { return "液量盎司 (fl oz)" }
+        if u == "g" || u == Ingredient.ml || (u == "fl oz" && item.isLiquid) { return FoodMeasure.title(u) }
         if item.isLiquid, let d = item.density {
-            return "\(u)（≈\(VolumeUnit.current.text(item.gramsPerUnit(u) / d))）"
+            return "\(FoodMeasure.title(u))（≈\(VolumeUnit.current.text(item.gramsPerUnit(u) / d))）"
         }
-        return "\(u)（≈\(item.gramsPerUnit(u).cleanStringOne) g）"
+        return "\(FoodMeasure.title(u))（≈\(item.gramsPerUnit(u).cleanStringOne) 克）"
     }
 
     /// 数量旁边的换算说明：份量单位 → 毫升（或 fl oz）/ 克；体积单位且密度不是 1 时 → 克
@@ -139,15 +137,14 @@ struct IngredientRow: View {
         if item.isLiquid, Ingredient.isVolume(item.unit) {
             if item.unit != VolumeUnit.current.symbol, let ml = item.milliliters { return "≈" + VolumeUnit.current.text(ml) }
             guard let d = item.density, abs(d - 1) > 0.01 else { return nil }
-            return "≈\(Int(item.grams.rounded())) g"
+            return "≈\(Int(item.grams.rounded())) 克"
         }
         if let ml = item.milliliters { return "≈" + VolumeUnit.current.text(ml) }
-        return "≈\(Int(item.grams)) g"
+        return "≈\(Int(item.grams)) 克"
     }
 
     private func step(_ dir: Double) {
-        let delta = Ingredient.isMetric(item.unit) ? (item.amount >= 100 ? 10.0 : 5.0) : 0.5
-        item.amount = max(0, item.amount + dir * delta)
+        item.amount = Ingredient.stepped(item.amount, unit: item.unit, up: dir > 0)
     }
 
     private func apply(_ v: FoodVariant, of food: FoodItem) {

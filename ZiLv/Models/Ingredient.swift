@@ -60,13 +60,27 @@ struct Ingredient: Codable, Identifiable, Hashable {
     }
     /// 克 / 毫升这类"连续"单位：数量取整、步进按 5/10
     static func isMetric(_ u: String) -> Bool { u == "g" || u == ml }
+    /// ± 一次：度量衡允许小数和细步长（克 / 毫升 100 以下 5 一格、以上 10 一格；盎司、液量盎司、磅 0.5；千克 0.1）；
+    /// 计数量词（份、个、杯…和自定义量词）按整份加减，最少到 1（见 FoodMeasure.countUp / countDown）
+    static func stepped(_ amount: Double, unit: String, up: Bool) -> Double {
+        guard let m = FoodMeasure(unit: unit) else {
+            return up ? FoodMeasure.countUp(amount) : FoodMeasure.countDown(amount)
+        }
+        let delta: Double
+        switch m {
+        case .gram, .milliliter: delta = amount >= 100 ? 10 : 5
+        case .ounce, .fluidOunce, .pound: delta = 0.5
+        case .kilogram: delta = 0.1
+        }
+        return max(0, ((amount + (up ? delta : -delta)) * 100).rounded() / 100)
+    }
     /// 体积单位（毫升 / 液量盎司）
     static func isVolume(_ u: String) -> Bool { u == ml || u == "fl oz" }
     var nutrition: Nutrition { per100.nutrition(grams: grams) }
     /// 填了数量（选食物时数量留空，保存前必须填）
     var hasAmount: Bool { amount > 0 && grams > 0 }
     var displayName: String { variant.isEmpty ? name : "\(name)·\(variant)" }
-    var amountText: String { "\(amount.cleanString) \(unit)" }
+    var amountText: String { FoodMeasure.text(amount, unit) }
 
     /// 换单位时保持克数不变
     mutating func switchUnit(to newUnit: String) {
@@ -255,7 +269,7 @@ final class CustomFood {
     /// 1 份的毫升数（液体）
     var unitML: Double { unitGrams / max(density, 0.01) }
     /// 列表里的份量说明：1瓶 ≈ 330 mL（或 fl oz，按设置）/ 1根 ≈ 50 g
-    var servingText: String { isLiquid ? "1\(unit) ≈ \(VolumeUnit.current.text(unitML))" : "1\(unit) ≈ \(Int(unitGrams)) g" }
+    var servingText: String { isLiquid ? "1\(unit) ≈ \(VolumeUnit.current.text(unitML))" : "1\(unit) ≈ \(Int(unitGrams)) 克" }
 
     static func builtInKey(_ name: String, _ variant: String) -> String { "\(name)|\(variant)" }
     /// 基于的内置食物名称

@@ -254,7 +254,7 @@ struct DietPart: View {
         VStack(spacing: 4) {
             OverflowPie(progress: v / max(target, 1), color: color)
             Text(name).font(.caption.bold())
-            Text("\(Int(v))/\(Int(target))\(unit == "g" ? "g" : "")").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Text("\(Int(v))/\(Int(target))\(unit == "g" ? " 克" : "")").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
     }

@@ -93,11 +93,11 @@ struct ManualFoodView: View {
                     }
                 }
                 Section {
-                    numberRow("重量（g）", $grams)
+                    numberRow("重量（克）", $grams)
                     numberRow("热量（千卡）", $calories)
-                    numberRow("蛋白质（g）", $protein)
-                    numberRow("碳水（g）", $carbs)
-                    numberRow("脂肪（g）", $fat)
+                    numberRow("蛋白质（克）", $protein)
+                    numberRow("碳水（克）", $carbs)
+                    numberRow("脂肪（克）", $fat)
                 } footer: {
                     Text("可参照包装上的营养成分表；注意 1 千卡 = 4.184 千焦。")
                 }

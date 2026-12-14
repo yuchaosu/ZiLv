@@ -11,7 +11,7 @@ extension TourChapter {
                      .tap("label.demoResult"), retreat: back),
             TourStep("warnings", anchor: "label.warnings", "这几项识别有疑问", "照片下面先核对",
                      retreat: back),
-            TourStep("fat", anchor: "label.fat", "脂肪读成了 89 g", "点这里改成 8.9 试试",
+            TourStep("fat", anchor: "label.fat", "脂肪读成了 89 克", "点这里改成 8.9 试试",
                      .explore, onEnter: "label.scroll.fat", retreat: back),
             TourStep("energy", anchor: "label.energy", "能量没读到", "千焦、千卡填一个就行",
                      .explore, onEnter: "label.scroll.energy", retreat: back),
@@ -40,7 +40,7 @@ enum TourDemo {
         // 同一张照片里的配料表（成分健康度）
         r.ingredientsText = "配料：燕麦片（35%）、小麦粉、白砂糖、植物油、全脂乳粉、食用盐、食品添加剂（碳酸氢钠、山梨酸钾）\n致敏物质提示：含有麸质、乳制品"
         r.warnings = ["没识别到能量：对照包装填千焦或千卡。",
-                      "脂肪 89 g 超出常见范围，可能把 8.9 读成了 89。",
+                      "脂肪 89 克超出常见范围，可能把 8.9 读成了 89。",
                       "钠的单位不确定（毫克 / 克），请对照包装。"]
         return r
     }

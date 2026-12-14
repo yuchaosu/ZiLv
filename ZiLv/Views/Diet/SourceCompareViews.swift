@@ -78,11 +78,11 @@ struct CompareBasis {
 
     init(_ e: LabelEdit) {
         if e.perServing, e.servingGrams > 0 {
-            let amt = e.liquid ? VolumeUnit.current.text(e.servingGrams) : "\(e.servingGrams.trimmedNumber) g"
+            let amt = e.liquid ? VolumeUnit.current.text(e.servingGrams) : "\(e.servingGrams.trimmedNumber) 克"
             let u = e.unit.trimmingCharacters(in: .whitespaces).isEmpty ? "份" : e.unit
             title = "每\(u)（\(amt)）"; short = u; factor = e.basisFactor
         } else {
-            title = e.liquid ? "每 100 mL" : "每 100 g"; short = e.liquid ? "100 mL" : "100 g"; factor = 1
+            title = e.liquid ? "每 100 毫升" : "每 100 克"; short = e.liquid ? "100 毫升" : "100 克"; factor = 1
         }
     }
 }
@@ -111,7 +111,7 @@ private struct SourceChoiceRow: View {
         let cur = edit.per100Unit(f)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Text("\(f.title)（\(f.unit)/\(basis.short)）").font(.subheadline)
+                Text("\(f.title)（\(f.unitName)/\(basis.short)）").font(.subheadline)
                 if edit.resolvedFields.contains(f.rawValue) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
                         .accessibilityLabel("已选定")
@@ -145,7 +145,7 @@ private struct SourceChoiceRow: View {
                         if let v = custom { SourceCompare.pick(f, per100: v / basis.factor, into: &edit) }
                     }), format: .number.precision(.fractionLength(0...1)).grouping(.never))
                     .keyboardType(.decimalPad).monospacedDigit()
-                    Text(f.unit).foregroundStyle(.secondary)
+                    Text(f.unitName).foregroundStyle(.secondary)
                 }
             }
         }

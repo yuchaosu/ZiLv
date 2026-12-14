@@ -101,7 +101,7 @@ enum TodaySummary {
         case .fiveTwo, .alternateDay, .carbCycling:
             snap.dietLine = dietDay.mode.title + " · " + dietDay.kind.title
         case .lowCarb, .keto:
-            snap.dietLine = "\(dietDay.mode.title) 碳水剩 \(Int(max(0, t.carbs - foods.reduce(0) { $0 + $1.carbs }))) g"
+            snap.dietLine = "\(dietDay.mode.title) 碳水剩 \(Int(max(0, t.carbs - foods.reduce(0) { $0 + $1.carbs }))) 克"
         case .vlcd:
             if case .active(let d, let total) = VLCDPlan.status(start: profile.vlcdStartDate, plannedWeeks: profile.vlcdPlannedWeeks, now: now) {
                 snap.dietLine = "液断 第 \(d)/\(total) 天"

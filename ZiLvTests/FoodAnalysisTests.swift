@@ -24,13 +24,13 @@ final class FoodAnalysisTests: XCTestCase {
         XCTAssertEqual(input.micros[.iron] ?? 0, 4 / 6.0, accuracy: 0.001)
         XCTAssertNil(n.fiber, "都没有纤维数据：不按 0")
         XCTAssertNil(n.serving)
-        XCTAssertTrue(input.note?.contains("熟重 600 g") ?? false)
+        XCTAssertTrue(input.note?.contains("熟重 600 克") ?? false)
         // 没称熟重：按生食材总重 300 g
         let raw = try XCTUnwrap(FoodAnalysisInput.dish(name: "肉饭", ingredients: [rice, pork], cookedWeight: nil, serving: 250))
         XCTAssertEqual(raw.nutrition.kcal ?? 0, 950 / 3, accuracy: 0.01)
         XCTAssertEqual(raw.nutrition.serving, 250)
-        XCTAssertTrue(raw.note?.contains("生食材总重 300 g") ?? false)
-        XCTAssertTrue(raw.note?.contains("这一顿 250 g") ?? false)
+        XCTAssertTrue(raw.note?.contains("生食材总重 300 克") ?? false)
+        XCTAssertTrue(raw.note?.contains("这一顿 250 克") ?? false)
         // 缺数据的食材提示
         let oil = Ingredient(name: "油", variant: "", amount: 10, unit: "g", unitGrams: 100, per100: Per100(kcal: 900, protein: 0, carbs: 0, fat: 100), source: .custom)
         let partial = try XCTUnwrap(FoodAnalysisInput.dish(name: "x", ingredients: [rice, oil], cookedWeight: nil))
@@ -107,7 +107,7 @@ final class FoodAnalysisTests: XCTestCase {
         f.ingredientsText = "配料：燕麦、小麦粉、白砂糖、植物油、食用盐"
         let i = f.ingredient(amount: 1)
         let input = FoodAnalysisInput.of(i)
-        XCTAssertEqual(input.nutrition.serving, 40, "当前单位“包”= 40 g")
+        XCTAssertEqual(input.nutrition.serving, 40, "当前单位“包”= 40 克")
         for s in HealthStandard.allCases {
             let card = f.healthReport(standard: s)
             let shared = input.report(standard: s)
@@ -118,7 +118,7 @@ final class FoodAnalysisTests: XCTestCase {
             // 中国 / 欧盟按每 100 g：铁 4 mg ≥ 15% 参考值 → 至少是来源；
             // FDA 按每份（这里 1 包 = 40 g）：铁 1.6 mg ≈ 9% DV、钙 80 mg ≈ 6% DV，都不到 10%，不算来源
             if s == .fda { XCTAssertTrue(card.microHighlights.isEmpty, s.title) }
-            else { XCTAssertFalse(card.microHighlights.isEmpty, "\(s.title)：铁 4 mg / 100 g 至少是来源") }
+            else { XCTAssertFalse(card.microHighlights.isEmpty, "\(s.title)：铁 4 mg / 100 克至少是来源") }
         }
         // 记录详情页（成品记录）用同一个输入
         XCTAssertEqual(EntryAnalysisSection.nutrition(i), input.nutrition)

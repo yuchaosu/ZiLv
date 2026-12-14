@@ -12,7 +12,7 @@ extension TourChapter {
                      .go(.open(menu)), retreat: [.close(list): "add"]),
             TourStep("item", anchor: "restaurantMenu.first", "点一个菜品", "上面能按分类、搜索",
                      .go(.open(item)), retreat: [.close(menu): "pick", .close(list): "add"]),
-            TourStep("servings", anchor: "restaurantItem.servings", "按＋－选份数", "可以选半份",
+            TourStep("servings", anchor: "restaurantItem.servings", "按＋－选份数", "一次一份，半份可直接输入",
                      retreat: inItem),
             TourStep("record", anchor: "restaurantItem.record", "这里记录", "引导中先不记录", .blocked,
                      retreat: inItem),

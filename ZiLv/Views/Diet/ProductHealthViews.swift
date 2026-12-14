@@ -438,7 +438,7 @@ struct ProductHealthCard: View {
                 }
             }
             .accessibilityIdentifier("health.micros")
-            Text(ProductHealth.microHighlightNote(report.standard, perML: report.lightsBasis.contains("mL"),
+            Text(ProductHealth.microHighlightNote(report.standard, perML: report.lightsBasis.contains("毫升"),
                                                   serving: report.lightsBasis.hasPrefix("每份") ? 1 : nil))
                 .font(.caption2).foregroundStyle(.secondary)
         }
@@ -606,7 +606,7 @@ struct EntryAnalysisSection: View {
             FoodNutritionAnalysisSection(input: input, title: input.ingredientsText != nil ? "成分健康度" : "营养分析")
         } else {
             Section("营养分析") {
-                Text("这条记录没有重量，无法按每 100 g 判断。按克改一下份量后就能分析。")
+                Text("这条记录没有重量，无法按每 100 克判断。按克改一下份量后就能分析。")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("food.analysis.unavailable")

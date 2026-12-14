@@ -190,7 +190,7 @@ struct VLCDBanner: View {
                 }
                 ProgressView(value: Double(day), total: Double(total)).tint(.red)
                 VStack(alignment: .leading, spacing: 6) {
-                    checkRow("蛋白质 \(Int(proteinToday)) / 至少 \(Int(pMin)) g", done: proteinToday >= pMin, key: nil)
+                    checkRow("蛋白质 \(Int(proteinToday)) / 至少 \(Int(pMin)) 克", done: proteinToday >= pMin, key: nil)
                     checkRow("饮水 ≥ 2 升", done: checks.contains("fluids"), key: "fluids")
                     checkRow("按配方 / 医嘱补充电解质（钠、钾、镁）", done: checks.contains("electrolytes"), key: "electrolytes")
                 }

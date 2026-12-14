@@ -69,7 +69,7 @@ struct DietModeSettingsView: View {
                     .id("dietMode.protein")
                 if profile.dietHighProtein || mode == .highProtein {
                     Stepper(value: $profile.dietProteinPerKg, in: 1.6...2.2, step: 0.1) {
-                        LabeledContent("蛋白质", value: String(format: "%.1f g/kg · %d g", profile.dietProteinPerKg,
+                        LabeledContent("蛋白质", value: String(format: "%.1f 克/千克 · %d 克", profile.dietProteinPerKg,
                                                                 Int(profile.dietProteinPerKg * profile.weightKg)))
                     }
                 }
@@ -80,7 +80,7 @@ struct DietModeSettingsView: View {
             Section {
                 LabeledContent("今天", value: today.kind.title)
                 LabeledContent("热量", value: "\(Int(today.targets.calories)) 千卡")
-                LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(today.targets.protein)) / \(Int(today.targets.carbs)) / \(Int(today.targets.fat)) g")
+                LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(today.targets.protein)) / \(Int(today.targets.carbs)) / \(Int(today.targets.fat)) 克")
             } header: {
                 Text("今天的目标")
             } footer: {
@@ -212,7 +212,7 @@ struct DietModeSettingsView: View {
         case .lowCarb:
             Section {
                 Stepper(value: $profile.lowCarbLimitG, in: 50...150, step: 10) {
-                    LabeledContent("碳水上限", value: "\(Int(profile.lowCarbLimitG)) g")
+                    LabeledContent("碳水上限", value: "\(Int(profile.lowCarbLimitG)) 克")
                 }
             } footer: {
                 Text("实际目标取「上限」与「26% 热量」中较小的一个；蛋白质保持较高，脂肪补足。")
@@ -220,7 +220,7 @@ struct DietModeSettingsView: View {
         case .keto:
             Section {
                 Stepper(value: $profile.ketoCarbLimitG, in: 20...50, step: 5) {
-                    LabeledContent("每日净碳水", value: "\(Int(profile.ketoCarbLimitG)) g")
+                    LabeledContent("每日净碳水", value: "\(Int(profile.ketoCarbLimitG)) 克")
                 }
             } footer: {
                 Text("净碳水 = 碳水 − 膳食纤维。食物库里的碳水多为总碳水，记录时可适当放宽。痛风、肾病、孕期或使用降糖药者请先咨询医生。")
@@ -302,11 +302,11 @@ struct MealReplacementEditor: View {
     var body: some View {
         Section {
             TextField("名称", text: $item.name)
-            NumberField(title: "每份重量", value: $item.grams, unit: "g", range: 1...1000)
+            NumberField(title: "每份重量", value: $item.grams, unit: "克", range: 1...1000)
             NumberField(title: "热量", value: $item.calories, unit: "千卡", range: 1...1500)
-            NumberField(title: "蛋白质", value: $item.protein, unit: "g", fractionDigits: 1, range: 0...200)
-            NumberField(title: "碳水", value: $item.carbs, unit: "g", fractionDigits: 1, range: 0...300)
-            NumberField(title: "脂肪", value: $item.fat, unit: "g", fractionDigits: 1, range: 0...150)
+            NumberField(title: "蛋白质", value: $item.protein, unit: "克", fractionDigits: 1, range: 0...200)
+            NumberField(title: "碳水", value: $item.carbs, unit: "克", fractionDigits: 1, range: 0...300)
+            NumberField(title: "脂肪", value: $item.fat, unit: "克", fractionDigits: 1, range: 0...150)
             Picker("每天替代", selection: $profile.mealReplacementCount) {
                 Text("1 餐").tag(1)
                 Text("2 餐").tag(2)
@@ -315,7 +315,7 @@ struct MealReplacementEditor: View {
         } header: {
             Text("我的代餐")
         } footer: {
-            Text("饮食页会出现「记一份代餐」按钮。建议选择蛋白质 ≥ 15 g、营养标签完整的产品；全天总热量不低于建议下限。")
+            Text("饮食页会出现「记一份代餐」按钮。建议选择蛋白质 ≥ 15 克、营养标签完整的产品；全天总热量不低于建议下限。")
         }
         .onAppear { item = profile.mealReplacement ?? MealReplacement() }
         .onChange(of: item) { _, v in profile.mealReplacement = v }

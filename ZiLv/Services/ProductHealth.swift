@@ -71,7 +71,7 @@ struct NutrientLight: Identifiable, Equatable {
     /// FSA 每份规则判的红灯（每 100 g / mL 不算高，每份超过参考摄入量的 30% / 15%）
     var byPortion = false
     var id: String { nutrient }
-    var valueText: String { unit == "g" ? String(format: "%.1f g", value) : "\(Int(value.rounded())) \(unit)" }
+    var valueText: String { unit == "g" ? String(format: "%.1f 克", value) : "\(Int(value.rounded())) \(unit)" }
 }
 
 enum HealthGrade: Int {
@@ -193,9 +193,9 @@ enum ProductHealth {
     /// 判断基准的文字
     static func basis(_ n: HealthNutrition?, standard: HealthStandard) -> String {
         if standard == .eu, let n, fsaPortionShare(n) != nil, let s = n.serving {
-            return "每 100 \(n.perML ? "mL" : "g")（每份 \(s.cleanString) \(n.perML ? "mL" : "g")）"
+            return "每 100 \(n.perML ? "毫升" : "克")（每份 \(s.cleanString) \(n.perML ? "毫升" : "克")）"
         }
-        let u = n?.perML == true ? "mL" : "g"
+        let u = n?.perML == true ? "毫升" : "克"
         if standard == .fda, let s = n?.serving { return "每份 \(s.cleanString) \(u)" }
         return "每 100 \(u)"
     }
@@ -224,7 +224,7 @@ enum ProductHealth {
             // 大份量：每份超过参考摄入量的 30%（饮料 15%）也判红
             if l.level != .high, let share, let s = n.serving, let ri = fsaRI[name], v * s / 100 > ri * share + 1e-9 {
                 l = NutrientLight(nutrient: name, value: v, unit: unit, level: .high, low: low, high: high,
-                                  caption: "每份 \(String(format: "%.1f", v * s / 100)) g", byPortion: true)
+                                  caption: "每份 \(String(format: "%.1f", v * s / 100)) 克", byPortion: true)
             }
             return l
         }
@@ -323,16 +323,16 @@ enum ProductHealth {
 
     /// 中国含量声称的条件文字（成品营养分析里跟在声称后面），与 chinaClaims 的判断一致
     static func chinaClaimCondition(_ claim: String, liquid: Bool) -> String {
-        let u = liquid ? "100 mL" : "100 g", half = liquid ? 0.5 : 1.0
+        let u = liquid ? "100 毫升" : "100 克", half = liquid ? 0.5 : 1.0
         func g(_ v: Double) -> String {
             var t = String(format: "%.2f", v)
             while t.hasSuffix("0") { t.removeLast() }
             if t.hasSuffix(".") { t.removeLast() }
-            return "\(t) g/\(u)"
+            return "\(t) 克/\(u)"
         }
         switch claim {
-        case "无能量": return "≤17 kJ/\(u)，脂肪供能 ≤50%"
-        case "低能量": return "≤\(liquid ? 80 : 170) kJ/\(u)，脂肪供能 ≤50%"
+        case "无能量": return "≤17 千焦/\(u)，脂肪供能 ≤50%"
+        case "低能量": return "≤\(liquid ? 80 : 170) 千焦/\(u)，脂肪供能 ≤50%"
         case "无脂": return "≤\(g(0.5))"
         case "低脂": return "≤\(g(3 * half))"
         case "无饱和脂肪": return "≤\(g(0.1))"
@@ -343,10 +343,10 @@ enum ProductHealth {
         case "无钠": return "≤5 mg/\(u)"
         case "极低钠": return "≤40 mg/\(u)"
         case "低钠": return "≤120 mg/\(u)"
-        case "高蛋白": return "≥\(g(12 * half)) 或 ≥6 g/420 kJ"
-        case "蛋白质来源": return "≥\(g(6 * half)) 或 ≥3 g/420 kJ"
-        case "高膳食纤维": return "≥\(g(6 * half)) 或 ≥3 g/420 kJ"
-        case "膳食纤维来源": return "≥\(g(3 * half)) 或 ≥1.5 g/420 kJ"
+        case "高蛋白": return "≥\(g(12 * half)) 或 ≥6 克/420 千焦"
+        case "蛋白质来源": return "≥\(g(6 * half)) 或 ≥3 克/420 千焦"
+        case "高膳食纤维": return "≥\(g(6 * half)) 或 ≥3 克/420 千焦"
+        case "膳食纤维来源": return "≥\(g(3 * half)) 或 ≥1.5 克/420 千焦"
         default: return ""
         }
     }
@@ -390,22 +390,22 @@ enum ProductHealth {
 
     /// FDA 声称的条件文字（每份），与 fdaClaims 的判断一致
     static func fdaClaimCondition(_ claim: String, small: Bool) -> String {
-        let s50 = small ? "，每 50 g 也满足" : ""
+        let s50 = small ? "，每 50 克也满足" : ""
         switch claim {
-        case "无能量": return "<5 kcal/份"
-        case "低能量": return "≤40 kcal/份\(s50)"
-        case "无脂": return "<0.5 g/份"
-        case "低脂": return "≤3 g/份\(s50)"
-        case "无饱和脂肪": return "饱和脂肪、反式脂肪都 <0.5 g/份"
-        case "低饱和脂肪": return "≤1 g/份，供能 ≤15%"
+        case "无能量": return "<5 千卡/份"
+        case "低能量": return "≤40 千卡/份\(s50)"
+        case "无脂": return "<0.5 克/份"
+        case "低脂": return "≤3 克/份\(s50)"
+        case "无饱和脂肪": return "饱和脂肪、反式脂肪都 <0.5 克/份"
+        case "低饱和脂肪": return "≤1 克/份，供能 ≤15%"
         case "无钠": return "<5 mg/份"
         case "极低钠": return "≤35 mg/份\(s50)"
         case "低钠": return "≤140 mg/份\(s50)"
-        case "无糖": return "<0.5 g/份"
-        case "高蛋白": return "≥ 每日参考值 20%（10 g/份）"
-        case "蛋白质良好来源": return "≥ 每日参考值 10%（5 g/份）"
-        case "高膳食纤维": return "≥ 每日参考值 20%（5.6 g/份）"
-        case "膳食纤维良好来源": return "≥ 每日参考值 10%（2.8 g/份）"
+        case "无糖": return "<0.5 克/份"
+        case "高蛋白": return "≥ 每日参考值 20%（10 克/份）"
+        case "蛋白质良好来源": return "≥ 每日参考值 10%（5 克/份）"
+        case "高膳食纤维": return "≥ 每日参考值 20%（5.6 克/份）"
+        case "膳食纤维良好来源": return "≥ 每日参考值 10%（2.8 克/份）"
         default: return ""
         }
     }
@@ -450,23 +450,23 @@ enum ProductHealth {
 
     /// 欧盟声称的条件文字，与 euClaims 的判断一致
     static func euClaimCondition(_ claim: String, liquid: Bool) -> String {
-        let u = liquid ? "100 mL" : "100 g"
+        let u = liquid ? "100 毫升" : "100 克"
         switch claim {
-        case "无能量": return "≤4 kcal/100 mL"
-        case "低能量": return "≤\(liquid ? 20 : 40) kcal/\(u)"
-        case "无脂": return "≤0.5 g/\(u)"
-        case "低脂": return "≤\(liquid ? "1.5" : "3") g/\(u)"
-        case "无饱和脂肪": return "饱和 + 反式 ≤0.1 g/\(u)"
-        case "低饱和脂肪": return "饱和 + 反式 ≤\(liquid ? "0.75" : "1.5") g/\(u)，供能 ≤10%"
-        case "无糖": return "≤0.5 g/\(u)"
-        case "低糖": return "≤\(liquid ? "2.5" : "5") g/\(u)"
+        case "无能量": return "≤4 千卡/100 毫升"
+        case "低能量": return "≤\(liquid ? 20 : 40) 千卡/\(u)"
+        case "无脂": return "≤0.5 克/\(u)"
+        case "低脂": return "≤\(liquid ? "1.5" : "3") 克/\(u)"
+        case "无饱和脂肪": return "饱和 + 反式 ≤0.1 克/\(u)"
+        case "低饱和脂肪": return "饱和 + 反式 ≤\(liquid ? "0.75" : "1.5") 克/\(u)，供能 ≤10%"
+        case "无糖": return "≤0.5 克/\(u)"
+        case "低糖": return "≤\(liquid ? "2.5" : "5") 克/\(u)"
         case "无钠": return "≤5 mg/\(u)"
         case "极低钠": return "≤40 mg/\(u)"
         case "低钠": return "≤120 mg/\(u)"
         case "高蛋白": return "蛋白质供能 ≥20%"
         case "蛋白质来源": return "蛋白质供能 ≥12%"
-        case "高膳食纤维": return "≥6 g/100 g 或 ≥3 g/100 kcal"
-        case "膳食纤维来源": return "≥3 g/100 g 或 ≥1.5 g/100 kcal"
+        case "高膳食纤维": return "≥6 克/100 克或 ≥3 克/100 千卡"
+        case "膳食纤维来源": return "≥3 克/100 克或 ≥1.5 克/100 千卡"
         default: return ""
         }
     }
@@ -518,9 +518,9 @@ enum ProductHealth {
     /// “来源 / 富含”的判断说明（短名）
     static func microHighlightNote(_ standard: HealthStandard, perML: Bool, serving: Double?) -> String {
         switch standard {
-        case .china: return "维生素、矿物质：每 \(perML ? "100 mL" : "100 g") 达到营养素参考值的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
-        case .fda: return "维生素、矿物质：\(serving == nil ? "每 100 g（没有份量）" : "每份")达到每日参考值的 10% 为良好来源，20% 为高"
-        case .eu: return "维生素、矿物质：每 \(perML ? "100 mL" : "100 g") 达到参考摄入量的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
+        case .china: return "维生素、矿物质：每 \(perML ? "100 毫升" : "100 克") 达到营养素参考值的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
+        case .fda: return "维生素、矿物质：\(serving == nil ? "每 100 克（没有份量）" : "每份")达到每日参考值的 10% 为良好来源，20% 为高"
+        case .eu: return "维生素、矿物质：每 \(perML ? "100 毫升" : "100 克") 达到参考摄入量的 \(perML ? "7.5" : "15")% 为来源，\(perML ? "15" : "30")% 为富含"
         }
     }
 
@@ -729,13 +729,13 @@ enum ProductHealth {
             switch std {
             case .eu:
                 if l.byPortion, let n = nutrition, let s = n.serving, let share = fsaPortionShare(n), let ri = fsaRI[l.nutrient] {
-                    let u = n.perML ? "mL" : "g"
-                    detail = "按英国食品标准局包装正面营养标识的每份规则：\(n.perML ? "饮料每份超过 150 mL" : "每份超过 100 g")时，每份\(l.nutrient)超过参考摄入量的 \(Int(share * 100))%（\((ri * share).cleanString) g）也为“高”（红灯）。这里每份 \(s.cleanString) \(u) 含 \(l.caption?.replacingOccurrences(of: "每份 ", with: "") ?? "")。"
+                    let u = n.perML ? "毫升" : "克"
+                    detail = "按英国食品标准局包装正面营养标识的每份规则：\(n.perML ? "饮料每份超过 150 毫升" : "每份超过 100 克")时，每份\(l.nutrient)超过参考摄入量的 \(Int(share * 100))%（\((ri * share).cleanString) 克）也为“高”（红灯）。这里每份 \(s.cleanString) \(u) 含 \(l.caption?.replacingOccurrences(of: "每份 ", with: "") ?? "")。"
                 } else {
-                    detail = "按英国食品标准局包装正面营养标识的标准，\(basis)\(l.nutrient)超过 \(l.high.cleanString) g 为“高”（红灯）。偶尔吃问题不大，常吃需要留意份量。"
+                    detail = "按英国食品标准局包装正面营养标识的标准，\(basis)\(l.nutrient)超过 \(l.high.cleanString) 克为“高”（红灯）。偶尔吃问题不大，常吃需要留意份量。"
                 }
             case .china:
-                detail = "\(basis)\(l.nutrient) \(l.valueText)，\(l.caption ?? "")。中国营养标签只规定“低 / 无”的条件，没有“高”的定义；本应用以每 100 g（mL）达到每日参考量的 20%（\(l.high.cleanString) \(l.unit)）记为“高”。"
+                detail = "\(basis)\(l.nutrient) \(l.valueText)，\(l.caption ?? "")。中国营养标签只规定“低 / 无”的条件，没有“高”的定义；本应用以每 100 克（毫升）达到每日参考量的 20%（\(l.high.cleanString) \(FoodMeasure.name(l.unit))）记为“高”。"
             case .fda:
                 detail = "\(basis)含 \(l.valueText)，\(l.caption ?? "")。美国 FDA 建议：每日参考值 5% 以下算低、20% 以上算高。"
                     + (nutrition?.serving == nil ? "营养表没有每份份量，这里按每 100 估算。" : "")
@@ -749,7 +749,7 @@ enum ProductHealth {
                 let claims = euClaims(n)
                 if !claims.isEmpty {
                     out.append(HealthReason(id: "claims", title: "符合欧盟“\(claims.joined(separator: "、"))”条件",
-                                            detail: "按欧盟营养声称条件（\(n.perML ? "每 100 mL" : "每 100 g")）判断，包装上可以这样标示。",
+                                            detail: "按欧盟营养声称条件（\(n.perML ? "每 100 毫升" : "每 100 克")）判断，包装上可以这样标示。",
                                             severity: .positive))
                 }
             }
@@ -799,14 +799,14 @@ enum ProductHealth {
                 }
                 if n.addedSugar == nil, let sugar = n.sugar, sugar > 0 {
                     out.append(HealthReason(id: "fda.sugar", title: "营养表没有标添加糖",
-                                            detail: "美国 FDA 只给添加糖设了每日参考值（50 g），总糖没有；这里不评价总糖的高低，可以看配料表里糖排在第几位。",
+                                            detail: "美国 FDA 只给添加糖设了每日参考值（50 克），总糖没有；这里不评价总糖的高低，可以看配料表里糖排在第几位。",
                                             severity: .info))
                 }
             }
         }
         if let t = nutrition?.transFat, t > 0.3 {
-            out.append(HealthReason(id: "transfat", title: "营养表标有反式脂肪（\(t.cleanString) g）",
-                                    detail: "WHO 建议反式脂肪越少越好（< 1% 总能量）；中国标签 ≤ 0.3 g/100 g 可标为 0，美国每份 < 0.5 g 可标为 0。",
+            out.append(HealthReason(id: "transfat", title: "营养表标有反式脂肪（\(t.cleanString) 克）",
+                                    detail: "WHO 建议反式脂肪越少越好（< 1% 总能量）；中国标签 ≤ 0.3 克/100 克可标为 0，美国每份 < 0.5 克可标为 0。",
                                     severity: .major))
         }
 
@@ -814,13 +814,13 @@ enum ProductHealth {
         if let list = r.flags[.hydrogenatedOil] {
             let zero = nutrition?.transFat == 0
             out.append(HealthReason(id: "hydrogenated", title: "含氢化油（\(names(list))）",
-                                    detail: zero ? "营养表标注反式脂肪为 0（中国 ≤ 0.3 g/100 g、美国每份 < 0.5 g 即可标 0）。氢化油仍多为饱和脂肪，适量为宜。"
+                                    detail: zero ? "营养表标注反式脂肪为 0（中国 ≤ 0.3 克/100 克、美国每份 < 0.5 克即可标 0）。氢化油仍多为饱和脂肪，适量为宜。"
                                                  : "部分氢化油是反式脂肪的主要来源，WHO 建议尽量避免；完全氢化的油反式脂肪很少，但饱和脂肪高。",
                                     severity: zero ? .minor : .major))
         } else if let list = r.flags[.transFatRisk] {
             let zero = nutrition?.transFat == 0
             out.append(HealthReason(id: "transrisk", title: "含\(names(list))",
-                                    detail: zero ? "这类工业油脂可能含反式脂肪；营养表标注为 0（≤ 0.3 g/100 g），风险较低。"
+                                    detail: zero ? "这类工业油脂可能含反式脂肪；营养表标注为 0（≤ 0.3 克/100 克），风险较低。"
                                                  : "植脂末、代可可脂、起酥油等工业油脂可能含反式脂肪，可以看营养成分表里的“反式脂肪”一行。",
                                     severity: zero ? .info : .minor))
         }
@@ -830,7 +830,7 @@ enum ProductHealth {
             let kinds = Set(list.map(IngredientText.key)).count
             if let i = topSugarIndex, i < 3 {
                 out.append(HealthReason(id: "sugar.top", title: "添加糖排在配料第 \(i + 1) 位（\(names(list))）",
-                                        detail: "配料表按加入量从多到少排列，糖排在前 3 位说明含量较多。WHO 建议游离糖少于每天总能量的 10%（约 50 g），最好低于 5%。",
+                                        detail: "配料表按加入量从多到少排列，糖排在前 3 位说明含量较多。WHO 建议游离糖少于每天总能量的 10%（约 50 克），最好低于 5%。",
                                         severity: .minor))
             } else {
                 out.append(HealthReason(id: "sugar", title: "含添加糖（\(names(list))）",
@@ -899,8 +899,8 @@ enum ProductHealth {
         if r.flags[.salt] != nil, nutrition?.sodiumMg == nil {
             out.append(HealthReason(id: "salt", title: "含盐 / 高钠调料（\(names(r.flags[.salt]!))）",
                                     detail: std == .fda ? "营养表里没有钠的数据；美国膳食指南建议每天钠少于 2300 mg。"
-                                                        : std == .china ? "营养表里没有钠的数据；中国居民膳食指南建议每天食盐不超过 5 g。"
-                                                        : "营养表里没有钠的数据；WHO 建议每天食盐少于 5 g。",
+                                                        : std == .china ? "营养表里没有钠的数据；中国居民膳食指南建议每天食盐不超过 5 克。"
+                                                        : "营养表里没有钠的数据；WHO 建议每天食盐少于 5 克。",
                                     severity: .info))
         }
         if let first = r.list.ingredients.first(where: { $0.depth == 0 }),
@@ -1028,9 +1028,9 @@ struct FoodAnalysisInput: Equatable {
                                                        cholesterolMg: m(.cholesterol), fiber: m(.fiber)),
                                 liquidDensity: nil, kcal: total.calories * k, protein: total.protein * k,
                                 servingGrams: serving.flatMap { $0 > 0 ? $0 : nil })
-        var note = cooked != nil ? "按整锅熟重 \(Int(weight.rounded())) g 折算每 100 g" : "没有称整锅熟重，按生食材总重 \(Int(weight.rounded())) g 估算每 100 g（熟重通常更轻，实际每 100 g 会更高）"
-        note += (serving ?? 0) > 0 ? "；每份按这一顿 \(Int(serving!.rounded())) g。" : "。"
-        if micros.unknownGrams > 0.5 { note += "部分食材缺少营养素数据（约 \(Int(micros.unknownGrams.rounded())) g），糖、钠等可能偏低。" }
+        var note = cooked != nil ? "按整锅熟重 \(Int(weight.rounded())) 克折算每 100 克" : "没有称整锅熟重，按生食材总重 \(Int(weight.rounded())) 克估算每 100 克（熟重通常更轻，实际每 100 克会更高）"
+        note += (serving ?? 0) > 0 ? "；每份按这一顿 \(Int(serving!.rounded())) 克。" : "。"
+        if micros.unknownGrams > 0.5 { note += "部分食材缺少营养素数据（约 \(Int(micros.unknownGrams.rounded())) 克），糖、钠等可能偏低。" }
         var out = FoodAnalysisInput(name: name, nutrition: n, micros: m100, ingredientsText: nil, note: note)
         out.micros.unknownGrams = 0
         return out

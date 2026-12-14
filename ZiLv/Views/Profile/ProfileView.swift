@@ -62,7 +62,7 @@ struct ProfileView: View {
                         Text(CalorieCalculator.explanation(for: profile))
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(targets.protein)) / \(Int(targets.carbs)) / \(Int(targets.fat)) g")
+                    LabeledContent("蛋白 / 碳水 / 脂肪", value: "\(Int(targets.protein)) / \(Int(targets.carbs)) / \(Int(targets.fat)) 克")
                     if profile.goal == .loseFat || tour.progress?.chapter == TourChapter.dietModeChapterID {
                         NavigationLink { DietModeSettingsView(profile: profile) } label: {
                             LabeledContent("饮食模式", value: profile.dietMode.title + (profile.dietHighProtein ? " + 高蛋白" : ""))

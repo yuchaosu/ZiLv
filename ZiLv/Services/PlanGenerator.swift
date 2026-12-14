@@ -46,7 +46,7 @@ enum PlanGenerator {
         var summary = """
         目标：\(o.goal.title) · 每周训练 \(days) 天 · 每次约 \(o.minutesPerSession) 分钟 · \(o.hasGym ? "健身房" : "居家（哑铃/自重）")
         预计每周训练消耗约 \(Int(weeklyBurn)) 千卡。
-        饮食建议：每日约 \(Int(targets.calories)) 千卡，蛋白质 \(Int(targets.protein)) g、碳水 \(Int(targets.carbs)) g、脂肪 \(Int(targets.fat)) g。
+        饮食建议：每日约 \(Int(targets.calories)) 千卡，蛋白质 \(Int(targets.protein)) 克、碳水 \(Int(targets.carbs)) 克、脂肪 \(Int(targets.fat)) 克。
 
         """
         summary += progressionAdvice(o.goal, level: o.experience)
@@ -314,7 +314,7 @@ enum PlanGenerator {
         case .gainMuscle:
             return "进阶：采用双重递增——先在重量不变时把次数做到区间上限，再加重 2.5-5%。每 6-8 周安排 1 周减量（组数减半）。每周增重 0.25-0.5% 体重为宜。"
         case .recomp:
-            return "进阶：以力量训练为主，用双重递增让力量持续上升；蛋白质每公斤体重约 2 g，热量只留小缺口。体重变化会很慢，主要看腰围下降、力量上升；每 4 周评估一次，力量下滑就把缺口调小。"
+            return "进阶：以力量训练为主，用双重递增让力量持续上升；蛋白质每公斤体重约 2 克，热量只留小缺口。体重变化会很慢，主要看腰围下降、力量上升；每 4 周评估一次，力量下滑就把缺口调小。"
         case .loseFat:
             return "进阶：力量训练尽量维持重量以保留肌肉；有氧每 2 周增加 5 分钟或提高强度。每周减重 0.5-1% 体重为宜，连续 2 周体重不降再下调 100-150 千卡。"
         case .keepFit:

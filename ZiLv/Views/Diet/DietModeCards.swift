@@ -37,7 +37,7 @@ struct DietModeStatusRow: View {
                         Text(left >= 0 ? "碳水还剩" : "碳水已超出").font(.caption).foregroundStyle(.secondary)
                         Text("\(Int(abs(left)))").font(.title2.bold().monospacedDigit())
                             .foregroundStyle(left >= 0 ? Color.carbsColor : .orange)
-                        Text("/ \(Int(day.targets.carbs)) g").font(.caption).foregroundStyle(.secondary)
+                        Text("/ \(Int(day.targets.carbs)) 克").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

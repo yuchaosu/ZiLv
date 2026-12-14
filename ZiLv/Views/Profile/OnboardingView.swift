@@ -142,6 +142,12 @@ struct ProfileDraft {
         isLoss ? DietSafety.rateLevel(rateKg: rate, weightKg: weightKg, belowFloor: customCalories > 0 ? false : belowFloor) : .ok
     }
 
+    /// 速度提醒（按目的、方向、占体重比例，实时显示）
+    var rateWarnings: [WeightRateAdvice.Warning] {
+        WeightRateAdvice.warnings(goal: goal, rateKg: rate, weightKg: weightKg, targetWeightKg: targetWeightKg,
+                                  belowFloor: customCalories > 0 ? false : belowFloor, floorKcal: floor)
+    }
+
     /// 保存前需要的二次确认
     enum Confirm: Equatable { case rate(DietSafety.RateLevel), floor }
     var pendingConfirmations: [Confirm] {
@@ -233,22 +239,14 @@ struct WeeklyRateEditor: View {
             }
             let pct = draft.weightKg > 0 ? draft.rate / draft.weightKg * 100 : 0
             let perDay = draft.rate * CalorieCalculator.kcalPerKgPerDay
-            let shown = draft.belowFloor && !draft.floorOverride ? draft.floor : max(draft.rawTarget, CalorieCalculator.absoluteMinimum)
+            let mismatch = WeightRateAdvice.directionMismatch(goal: goal, weightKg: draft.weightKg, targetWeightKg: draft.targetWeightKg)
+            let shown = mismatch ? draft.baseline
+                : draft.belowFloor && !draft.floorOverride ? draft.floor : max(draft.rawTarget, CalorieCalculator.absoluteMinimum)
             Text(String(format: "约体重的 %.1f%%/周 · 每天%@ %d 千卡 · 目标约 %d 千卡", pct, draft.isLoss ? "缺口" : "盈余", Int(perDay), Int(shown)))
                 .font(.caption).foregroundStyle(.secondary)
-            switch draft.rateLevel {
-            case .ok:
-                EmptyView()
-            case .caution:
-                Label("每周超过体重的 1% 或 1 kg：更容易掉肌肉、出现胆结石、疲劳和反弹。一般建议每周 0.5–1%。保存时需要再确认一次。",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundStyle(.orange)
-            case .danger:
-                Label(draft.belowFloor
-                      ? "按这个速度，每日目标会低于建议下限（\(Int(draft.floor)) 千卡），仍按下限计算，除非你再次确认。风险：肌肉流失、胆结石、乏力、反弹。"
-                      : "每周超过体重的 1.5%，风险明显增加（肌肉流失、胆结石、乏力、反弹）。保存时需要再确认。",
-                      systemImage: "exclamationmark.octagon.fill")
-                    .font(.caption).foregroundStyle(.red)
+            ForEach(draft.rateWarnings) { w in
+                Label(w.text, systemImage: w.level == .danger ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(w.level == .danger ? .red : .orange)
             }
         }
     }
