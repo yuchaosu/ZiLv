@@ -65,12 +65,17 @@ final class FoodLibraryTests: XCTestCase {
         XCTAssertTrue(FoodLibrary.visibleSections(hidden: []).flatMap(\.foods).contains { $0.name == "鸡蛋" })
     }
 
-    func testTags() {
-        // 内置一行带「内置」，自己的在食物库里都带「自定义」（选择食材里只有复制自内置的才带）
+    func testRowsShowOnlyNameAndBrand() {
+        // 食物列表一行只显示图片、名称、品牌（详情点 ⓘ）：不显示每 100 g 能量、条码、份量、评级、标签
         let src = source("ZiLv/Views/Diet/MyFoodsViews.swift")
-        XCTAssertTrue(src.contains("FoodTag(text: \"内置\")"))
-        XCTAssertTrue(src.contains("if customTag || !food.basedOnBuiltInKey.isEmpty { FoodTag(text: \"自定义\""))
-        XCTAssertTrue(src.contains("customTag: withBuiltIn"))
+        let row = src.components(separatedBy: "struct CustomFoodRow: View {")[1].components(separatedBy: "// MARK:")[0]
+        XCTAssertTrue(row.contains("FoodNameBrand(name: food.displayName, brand: food.brand)"))
+        for gone in ["千卡/100g", "条码", "ProductHealthBadge", "servingText", "FoodTag(text: \"自定义\""] {
+            XCTAssertFalse(row.contains(gone), gone)
+        }
+        let builtIn = src.components(separatedBy: "struct BuiltInFoodRow: View {")[1].components(separatedBy: "/// 已隐藏")[0]
+        XCTAssertFalse(builtIn.contains("千卡/100g"))
+        XCTAssertFalse(builtIn.contains("FoodTag(text: \"内置\")"))
     }
 
     // MARK: 隐藏 / 恢复
