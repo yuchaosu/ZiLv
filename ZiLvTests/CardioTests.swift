@@ -346,6 +346,38 @@ final class CardioTests: XCTestCase {
         XCTAssertEqual(live.setTimer, t)
     }
 
+    // MARK: 计时类：倒计时加时、到点继续记超出
+
+    func testCardioGoalCountdownKeepsOvertime() {
+        XCTAssertEqual(CardioGoal.display(elapsed: 125, target: nil), "02:05", "正计时")
+        XCTAssertEqual(CardioGoal.display(elapsed: 1500, target: 1800), "05:00")
+        XCTAssertTrue(CardioGoal.nearEnd(elapsed: 1750, target: 1800, warn: 60))
+        XCTAssertFalse(CardioGoal.nearEnd(elapsed: 1700, target: 1800, warn: 60))
+        XCTAssertFalse(CardioGoal.reached(elapsed: 1799, target: 1800))
+        XCTAssertTrue(CardioGoal.reached(elapsed: 1800, target: 1800))
+        XCTAssertEqual(CardioGoal.display(elapsed: 1865, target: 1800), "+01:05", "到点后显示超出，不丢时间")
+        XCTAssertEqual(CardioGoal.overtime(elapsed: 1865, target: 1800), 65)
+        XCTAssertEqual(CardioGoal.adjusted(1800, by: 300), 2100, "+5 分钟")
+        XCTAssertEqual(CardioGoal.adjusted(120, by: -600), 60, "最少 1 分钟")
+        XCTAssertNil(CardioGoal.adjusted(nil, by: 60), "正计时没有目标可加")
+        XCTAssertFalse(CardioGoal.reached(elapsed: 99_999, target: nil))
+    }
+
+    func testAdjustTargetAndTimerAdjustSync() throws {
+        let c = try XCTUnwrap(WatchCoding.decode(WatchLiveCommand.self, from: WatchCoding.encode(WatchLiveCommand.adjustTarget(300))))
+        XCTAssertEqual(c, .adjustTarget(300))
+        var o = OutdoorLive(activityName: "椭圆机", routeID: nil, routeName: nil, distanceM: 0, ascentM: 0, descentM: 0, altitude: nil,
+                            speed: 0, fraction: nil, remainingM: nil, isOffRoute: false, lastEvent: nil, track: [])
+        o.targetSeconds = 1800
+        XCTAssertEqual(WatchCoding.decode(OutdoorLive.self, from: WatchCoding.encode(o))?.targetSeconds, 1800)
+        // 一组倒计时加时：目标随计时同步
+        var st = SetTimerState(mode: .countDown, target: 60)
+        st.start(at: Date(timeIntervalSince1970: 0))
+        st.adjust(by: 60)
+        let t = SetTimerSync(exercise: 0, set: 0, setID: UUID(), state: st)
+        XCTAssertEqual(t.state.remaining(at: Date(timeIntervalSince1970: 90)), 30)
+    }
+
     override func tearDown() {
         PhoneSessionBridge.shared.updateSetTimer(nil)
         super.tearDown()

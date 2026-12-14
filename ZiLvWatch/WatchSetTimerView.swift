@@ -61,13 +61,34 @@ struct WatchSetTimerView: View {
                 }
             }
             TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
-                // 开始前倒计时显示表冠调好的目标，开始后显示剩余
-                let shown = mode == .countDown
-                    ? (started ? timer.remaining(at: ctx.date) : unit.toSeconds(targetValue))
-                    : timer.elapsed(at: ctx.date)
-                Text(SetTimerState.clock(shown))
-                    .font(.system(size: started ? 40 : 30, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(timer.isRunning ? Color.brand : .primary)
+                // 开始前倒计时显示表冠调好的目标；开始后显示剩余，到点后显示 +超出
+                let over = started && timer.finished(at: ctx.date)
+                VStack(spacing: 4) {
+                    Text(started ? timer.display(at: ctx.date)
+                                 : SetTimerState.clock(mode == .countDown ? unit.toSeconds(targetValue) : 0))
+                        .font(.system(size: started ? 40 : 30, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(over ? Color.orange : timer.isRunning ? Color.brand : .primary)
+                    if over {
+                        // 到点：不丢数据，继续记超出的时间，等用户点完成或加时
+                        Text("时间到").font(.caption2.bold()).foregroundStyle(.orange)
+                        HStack(spacing: 4) {
+                            Button("完成") { store.completeSetTimer(); dismiss() }.tint(.brand)
+                            Button("+5 分") { store.adjustSetTimer(by: 300) }
+                        }
+                        .controlSize(.mini)
+                    } else if started && timer.nearEnd(at: ctx.date, warn: TimerPrefs.warnSeconds) {
+                        Text("快到了，要加时吗？").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if mode == .countDown && started {
+                // 加 / 减时间：全程可用，和 iPhone 同步
+                HStack(spacing: 3) {
+                    adjustButton("−1", -60)
+                    adjustButton("+1", 60)
+                    adjustButton("+5", 300)
+                    adjustButton("+10", 600)
+                }
             }
             HStack(spacing: 6) {
                 Button {
@@ -99,5 +120,11 @@ struct WatchSetTimerView: View {
             if wasStarted && !now { dismiss() }
             wasStarted = now
         }
+    }
+
+    private func adjustButton(_ title: String, _ seconds: Double) -> some View {
+        Button(title) { store.adjustSetTimer(by: seconds); WKInterfaceDevice.current().play(.click) }
+            .font(.system(size: 13, weight: .semibold)).buttonStyle(.bordered).controlSize(.mini)
+            .accessibilityLabel(seconds > 0 ? "加 \(Int(seconds / 60)) 分钟" : "减 \(Int(-seconds / 60)) 分钟")
     }
 }

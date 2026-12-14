@@ -1052,6 +1052,21 @@ struct SetRow: View {
             if bySide {
                 // 逐边：勾选框在每一侧的行里
                 EmptyView()
+            } else if (recordType == .time || recordType == .distanceTime) && !set.done {
+                // 计时类：不打对钩，开始正计时 / 倒计时，到时（或点完成）即完成这组；长按可直接记为完成（已手动填了时长时）
+                Button { showTimer = true } label: {
+                    Image(systemName: PhoneSessionBridge.shared.setTimer?.setID == set.id ? "stopwatch.fill" : "play.circle.fill")
+                        .font(.title2).foregroundStyle(Color.brand)
+                }
+                .buttonStyle(.borderless)
+                .frame(width: 34)
+                .accessibilityLabel("开始计时")
+                .contextMenu {
+                    if set.seconds > 0 {
+                        Button { set.done = true; onDone() } label: { Label("按填的时长记为完成", systemImage: "checkmark") }
+                    }
+                }
+                .tourAnchor(doneAnchor)
             } else {
             Button {
                 if !set.done, let previous, isEmpty { fill(from: previous) }
@@ -1216,7 +1231,7 @@ struct SetRow: View {
                     onDone()
                 }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
         }
     }
 

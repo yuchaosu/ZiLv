@@ -187,7 +187,7 @@ final class PhoneSessionBridge {
             guard let tm = bridge.setTimer else { return }
             bridge.setTimer = nil
             recordTimer(tm, seconds: tm.state.recordedSeconds(), in: &ex, restEnd: &restEnd, restTotal: &restTotal, sideSwitch: &sideSwitch)
-        case .setTimer, .togglePause, .finish:
+        case .setTimer, .togglePause, .finish, .adjustTarget:
             break   // 计时状态在 handle 里更新
         }
     }

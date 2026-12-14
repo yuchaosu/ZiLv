@@ -41,7 +41,7 @@ struct WatchLiveBanner: View {
             parts.append("\(s.doneSetCount)/\(s.totalSetCount) 组")
             if let tm = s.setTimer {
                 let st = tm.state
-                parts.append("计时 " + SetTimerState.clock(tm.mode == .countDown ? st.remaining(at: now) : st.elapsed(at: now)))
+                parts.append("计时 " + st.display(at: now))
             }
         }
         if let end = s.restEnd, end > now { parts.append((s.restIsSideSwitch == true ? "换边 " : "休息 ") + "\(Int(end.timeIntervalSince(now))) 秒") }
@@ -268,9 +268,21 @@ struct WatchLiveSessionView: View {
         return Section {
             VStack(spacing: 8) {
                 Text(name + " · " + tm.mode.title).font(.caption).foregroundStyle(.secondary)
-                Text(SetTimerState.clock(tm.mode == .countDown ? st.remaining(at: now) : st.elapsed(at: now)))
+                Text(st.display(at: now))
                     .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(st.isRunning ? Color.brand : .primary)
+                    .foregroundStyle(st.finished(at: now) ? Color.orange : st.isRunning ? Color.brand : .primary)
+                if st.finished(at: now) {
+                    Text("时间到，超出的时间继续记，点「完成」记入").font(.caption).foregroundStyle(.orange)
+                } else if st.nearEnd(at: now, warn: TimerPrefs.warnSeconds) {
+                    Text("快到了，要加时吗？").font(.caption)
+                }
+                if tm.mode == .countDown {
+                    HStack {
+                        Button("−1 分") { adjustTimer(tm, -60) }
+                        ForEach(TimerPrefs.extendMinutes, id: \.self) { m in Button("+\(m) 分") { adjustTimer(tm, Double(m) * 60) } }
+                    }
+                    .buttonStyle(.bordered).font(.footnote)
+                }
                 HStack {
                     Button(st.isRunning ? "暂停" : "继续") {
                         var n = st
@@ -280,13 +292,21 @@ struct WatchLiveSessionView: View {
                         sync.sendLiveCommand(.setTimer(t))
                     }
                     Spacer()
-                    Button("结束并记录") { sync.sendLiveCommand(.finishTimer) }.bold()
+                    Button("完成") { sync.sendLiveCommand(.finishTimer) }.bold()
                     Spacer()
                     Button("取消", role: .destructive) { sync.sendLiveCommand(.setTimer(nil)) }
                 }
                 .buttonStyle(.bordered)
             }
         }
+    }
+
+    private func adjustTimer(_ tm: SetTimerSync, _ seconds: Double) {
+        var st = tm.state
+        st.adjust(by: seconds)
+        var t = tm
+        t.target = st.target
+        sync.sendLiveCommand(.setTimer(t))
     }
 
     /// 从 iPhone 给手表上的训练开始一组计时（按计时页上次选的方式；倒计时目标用这组的时长）
@@ -393,7 +413,8 @@ struct OutdoorLivePanel: View {
                     }
                     Grid(horizontalSpacing: 12, verticalSpacing: 8) {
                         GridRow {
-                            cell("用时", liveClock(state.elapsed(at: ctx.date)))
+                            cell(outdoor.targetSeconds == nil ? "用时" : "倒计时",
+                                 CardioGoal.display(elapsed: state.elapsed(at: ctx.date), target: outdoor.targetSeconds))
                             if outdoor.indoor == true && outdoor.distanceSource == nil {
                                 // 室内、没有自动距离（椭圆机、动感单车等）：以计时为主
                                 cell("心率", state.heartRate > 0 ? "\(Int(state.heartRate))" : "--")
@@ -416,6 +437,21 @@ struct OutdoorLivePanel: View {
                                 cell("场地", "室内")
                             }
                         }
+                    }
+                    if outdoor.targetSeconds != nil {
+                        let e = state.elapsed(at: ctx.date)
+                        if CardioGoal.reached(elapsed: e, target: outdoor.targetSeconds) {
+                            Text("时间到，超出的时间继续记；在手表上或下方点「结束」完成").font(.footnote).foregroundStyle(.orange)
+                        } else if CardioGoal.nearEnd(elapsed: e, target: outdoor.targetSeconds, warn: TimerPrefs.warnSeconds) {
+                            Text("快到了，要加时吗？").font(.footnote)
+                        }
+                        // 加 / 减时间：和手表同步
+                        HStack {
+                            ForEach([-60.0, 60, 300, 600], id: \.self) { s in
+                                Button((s < 0 ? "−" : "+") + "\(Int(abs(s) / 60)) 分") { WatchSync.shared.sendLiveCommand(.adjustTarget(s)) }
+                            }
+                        }
+                        .buttonStyle(.bordered).font(.footnote)
                     }
                     if WatchSync.shared.liveIsStale(now: ctx.date) {
                         Label("超过 30 秒没收到手表数据，可能已断开连接", systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(.orange)

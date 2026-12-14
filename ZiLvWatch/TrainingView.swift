@@ -176,6 +176,15 @@ private struct SetEntryPage: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
+                } else if (ex.recordType == .time || ex.recordType == .distanceTime) && !set.done {
+                    // 计时类：不打对钩，开始正计时 / 倒计时，到时（或点完成）即完成这组
+                    Button { showTimer = true } label: {
+                        Label(store.setTimer != nil ? "计时中" : "开始计时", systemImage: "stopwatch")
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.brand)
                 } else {
                     Button { store.toggleCurrentSet() } label: {
                         Text(set.done ? "取消完成" : mode == .sideBySide ? "右侧完成" : "完成本组")

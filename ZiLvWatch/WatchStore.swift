@@ -830,17 +830,33 @@ final class WatchStore {
         }
     }
 
-    /// 倒计时到点：振动并记入这组（锁屏时训练会话让 App 保持运行）
+    /// 倒计时快到时、到点时振动提醒（锁屏时训练会话让 App 保持运行）。到点不自动结束：
+    /// 继续记超出的时间（显示 +mm:ss），等用户点「完成」或加时
     private func scheduleSetTimerEnd() {
         setTimerTask?.cancel()
         guard let tm = setTimer, tm.mode == .countDown, tm.startedAt != nil else { return }
-        let wait = tm.state.remaining()
+        let st = tm.state
+        let remaining = st.remaining()
+        let warn = TimerPrefs.warnSeconds
         setTimerTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, wait)))
-            guard !Task.isCancelled, let self, self.setTimer == tm else { return }
+            if warn > 0, remaining > warn {
+                try? await Task.sleep(for: .seconds(remaining - warn))
+                guard !Task.isCancelled, self?.setTimer == tm else { return }
+                WKInterfaceDevice.current().play(.directionUp)
+            }
+            try? await Task.sleep(for: .seconds(max(0, min(remaining, warn > 0 ? warn : remaining))))
+            guard !Task.isCancelled, self?.setTimer == tm else { return }
             WKInterfaceDevice.current().play(.notification)
-            self.completeSetTimer()
         }
+    }
+
+    /// 加 / 减计时的时间（倒计时目标），同步给对方
+    func adjustSetTimer(by seconds: Double) {
+        guard var tm = setTimer else { return }
+        var st = tm.state
+        st.adjust(by: seconds)
+        tm.target = st.target
+        updateSetTimer(tm)
     }
 
     /// 收到对方的计时状态
@@ -939,6 +955,7 @@ final class WatchStore {
         if let o = outdoor {
             switch c {
             case .togglePause: o.togglePause(); publishLive()
+            case .adjustTarget(let s): o.adjustTarget(by: s)
             case .finish: await finishOutdoor(fromPhone: true)
             default: break
             }
@@ -1018,8 +1035,8 @@ final class WatchStore {
             publishLive()
         case .finishTimer:
             completeSetTimer()
-        case .syncTraining, .startRest:
-            break   // 只用于手表 → iPhone
+        case .syncTraining, .startRest, .adjustTarget:
+            break   // 只用于手表 → iPhone / 有氧记录
         }
     }
 

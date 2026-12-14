@@ -231,6 +231,27 @@ enum CardioProfiles {
     }
 }
 
+// MARK: - 计时目标（有氧整段的倒计时）
+
+/// 有氧 / 户外记录的计时：正计时（target = nil）或倒计时。到点不自动结束：继续记超出的时间，等用户点完成或加时
+enum CardioGoal {
+    static func remaining(elapsed: Double, target: Double?) -> Double? { target.map { max(0, $0 - elapsed) } }
+    static func overtime(elapsed: Double, target: Double?) -> Double { target.map { max(0, elapsed - $0) } ?? 0 }
+    static func reached(elapsed: Double, target: Double?) -> Bool { target.map { elapsed >= $0 } ?? false }
+    static func nearEnd(elapsed: Double, target: Double?, warn: Double) -> Bool {
+        guard let t = target, warn > 0 else { return false }
+        let r = t - elapsed
+        return r > 0 && r <= warn
+    }
+    /// 加 / 减时间：最少 1 分钟
+    static func adjusted(_ target: Double?, by s: Double) -> Double? { target.map { max(60, $0 + s) } }
+    /// 显示：倒计时显示剩余，到点后「+超出」；正计时显示已用
+    static func display(elapsed: Double, target: Double?) -> String {
+        guard let t = target else { return SetTimerState.clock(elapsed) }
+        return elapsed >= t ? "+" + SetTimerState.clock(elapsed - t) : SetTimerState.clock(t - elapsed)
+    }
+}
+
 // MARK: - 距离
 
 enum CardioDistance {

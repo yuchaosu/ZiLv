@@ -75,8 +75,22 @@ final class TimingUnitTests: XCTestCase {
         XCTAssertEqual(t.remaining(at: t0.addingTimeInterval(20)), 40)
         XCTAssertFalse(t.finished(at: t0.addingTimeInterval(59)))
         XCTAssertTrue(t.finished(at: t0.addingTimeInterval(60)))
-        // 到点后晚一点才处理（如锁屏）：仍按目标记录
-        XCTAssertEqual(t.recordedSeconds(at: t0.addingTimeInterval(75)), 60)
+        // 到点后用户还没点完成：超出的时间照样记（不丢数据），显示 +mm:ss
+        XCTAssertEqual(t.recordedSeconds(at: t0.addingTimeInterval(75)), 75)
+        XCTAssertEqual(t.overtime(at: t0.addingTimeInterval(75)), 15)
+        XCTAssertEqual(t.display(at: t0.addingTimeInterval(75)), "+00:15")
+        XCTAssertEqual(t.display(at: t0.addingTimeInterval(20)), "00:40")
+        // 快到点提示加时
+        XCTAssertTrue(t.nearEnd(at: t0.addingTimeInterval(10), warn: 60))
+        XCTAssertFalse(t.nearEnd(at: t0.addingTimeInterval(60), warn: 60), "到点了就不是「快到」")
+        XCTAssertFalse(t.nearEnd(at: t0.addingTimeInterval(10), warn: 0), "关掉提示")
+        // 加时：+5 分钟后又在倒计时
+        var x = t
+        x.adjust(by: 300)
+        XCTAssertFalse(x.finished(at: t0.addingTimeInterval(75)))
+        XCTAssertEqual(x.remaining(at: t0.addingTimeInterval(75)), 285)
+        x.adjust(by: -10_000)
+        XCTAssertEqual(x.target, 1, "减时最少留 1 秒")
         // 提前结束：按实际
         XCTAssertEqual(t.recordedSeconds(at: t0.addingTimeInterval(42)), 42)
         XCTAssertEqual(SetTimerState.clock(3725), "1:02:05")

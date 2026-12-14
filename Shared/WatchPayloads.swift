@@ -471,6 +471,8 @@ struct OutdoorLive: Codable, Sendable, Equatable {
     var indoor: Bool? = nil
     /// 距离来源（估算时界面标「估算」）
     var distanceSource: DistanceSource? = nil
+    /// 倒计时目标（秒；nil = 正计时）
+    var targetSeconds: Double? = nil
 }
 
 enum LiveOrigin: String, Codable, Sendable { case watch, phone }
@@ -514,6 +516,8 @@ enum WatchLiveCommand: Codable, Sendable, Equatable {
     case setTimer(SetTimerSync?)
     /// 结束计时并把用时记入这组（由训练所在的设备执行）
     case finishTimer
+    /// 有氧 / 户外记录的倒计时目标加 / 减秒数
+    case adjustTarget(Double)
 }
 
 /// 进行中训练的结构调整（手表、iPhone 共用，便于测试）

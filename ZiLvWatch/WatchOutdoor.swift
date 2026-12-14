@@ -42,6 +42,11 @@ final class WatchOutdoorSession: NSObject {
     private(set) var isPaused = false
     private(set) var lastAccuracy: Double?
     private(set) var lastFix: Date?
+    /// 倒计时目标（秒；nil = 正计时）。到点不自动结束，继续记超出的时间
+    private(set) var targetSeconds: Double?
+    @ObservationIgnored private var goalTask: Task<Void, Never>?
+    static let lastTargetKey = "cardioLastTargetMinutes"
+
     func signal(at now: Date = .now) -> SatelliteSignal { .from(accuracy: lastAccuracy, lastFix: lastFix, now: now) }
 
     @ObservationIgnored private let store = HKHealthStore()
@@ -91,6 +96,42 @@ final class WatchOutdoorSession: NSObject {
         location.distanceFilter = 5
     }
 
+    // MARK: 计时目标
+
+    /// 开始前设倒计时（分钟；nil = 正计时）
+    func setTarget(minutes: Int?) {
+        targetSeconds = minutes.map { Double(max(1, $0)) * 60 }
+        if let minutes { UserDefaults.standard.set(minutes, forKey: Self.lastTargetKey) }
+        scheduleGoalAlerts()
+    }
+
+    /// 加 / 减时间（全程可用；iPhone 上点的也走这里）
+    func adjustTarget(by s: Double) {
+        guard targetSeconds != nil else { return }
+        targetSeconds = CardioGoal.adjusted(targetSeconds, by: s)
+        scheduleGoalAlerts()
+        WatchStore.shared.publishLive()
+    }
+
+    /// 快到时、到点时振动（熄屏也提醒）；暂停时不提醒，继续后重新安排
+    private func scheduleGoalAlerts() {
+        goalTask?.cancel()
+        guard started, !stopped, !isPaused, let t = targetSeconds else { return }
+        let e = elapsed()
+        let warn = TimerPrefs.warnSeconds
+        goalTask = Task { [weak self] in
+            if warn > 0, t - e > warn {
+                try? await Task.sleep(for: .seconds(t - e - warn))
+                guard !Task.isCancelled, self != nil else { return }
+                WKInterfaceDevice.current().play(.directionUp)
+            }
+            let left = t - (self?.elapsed() ?? t)
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            guard !Task.isCancelled, self != nil else { return }
+            WKInterfaceDevice.current().play(.notification)
+        }
+    }
+
     // MARK: 准备 / 开始
 
     /// 准备开始：户外变体先开定位让 GPS 搜星（室内不开）
@@ -116,6 +157,7 @@ final class WatchOutdoorSession: NSObject {
         started = true
         startDate = .now
         if route == nil { CardioProfiles.remember(variant, of: profile) }
+        scheduleGoalAlerts()
         if !indoor {
             startLocation()
             startAltimeter()
@@ -230,6 +272,7 @@ final class WatchOutdoorSession: NSObject {
             session?.pause()
         }
         isPaused.toggle()
+        scheduleGoalAlerts()
         WatchStore.shared.publishLive()
     }
 
@@ -256,6 +299,7 @@ final class WatchOutdoorSession: NSObject {
                             lastEvent: lastEvent, track: indoor ? [] : GeoMath.resample(track, maxPoints: 300))
         o.indoor = indoor
         o.distanceSource = shownDistance == nil ? nil : distanceSource
+        o.targetSeconds = targetSeconds
         return WatchLiveState(uid: uid, title: route?.name ?? displayName, startedAt: startDate, elapsed: elapsed(at: now),
                               sentAt: now, heartRate: heartRate, activeEnergy: activeEnergy, exercises: [], current: 0,
                               currentSet: 0, restEnd: nil, restTotal: 0, isPaused: isPaused, outdoor: o)
@@ -263,6 +307,7 @@ final class WatchOutdoorSession: NSObject {
 
     /// 放弃（准备阶段取消 / iPhone 上初始化了紫律）：停止定位、气压计和体能训练会话，不保存到「健康」
     func discard() {
+        goalTask?.cancel()
         stopLocation()
         stopAltimeter()
         session?.end()
@@ -274,6 +319,7 @@ final class WatchOutdoorSession: NSObject {
     /// 停止计时（进入结束提交表单）：停定位、结束会话和数据收集，还没写入「健康」
     func stop() async {
         guard started, !stopped else { return }
+        goalTask?.cancel()
         stopLocation()
         stopAltimeter()
         let end = Date.now
@@ -486,12 +532,37 @@ struct WatchCardioPrepareView: View {
                     }
                 }
                 Text(modeHint).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                goalPicker
                 Button { Task { await store.beginOutdoor() } } label: {
                     Label("开始", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).tint(.brand)
                 Button("取消", role: .cancel) { store.cancelOutdoor() }.font(.footnote)
             }
+        }
+    }
+
+    /// 正计时 / 倒计时（分钟，默认上次的）
+    @ViewBuilder
+    private var goalPicker: some View {
+        let minutes = session.targetSeconds.map { Int($0 / 60) }
+        HStack(spacing: 4) {
+            Button { session.setTarget(minutes: nil) } label: { Text("正计时").font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity) }
+                .tint(minutes == nil ? .brand : .gray)
+            Button {
+                let last = UserDefaults.standard.integer(forKey: WatchOutdoorSession.lastTargetKey)
+                session.setTarget(minutes: last > 0 ? last : 30)
+            } label: { Text("倒计时").font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity) }
+                .tint(minutes != nil ? .brand : .gray)
+        }
+        .buttonStyle(.bordered)
+        if let m = minutes {
+            HStack {
+                Button("−5") { session.setTarget(minutes: max(1, m - 5)) }
+                Text("\(m) 分钟").font(.headline.monospacedDigit()).frame(maxWidth: .infinity)
+                Button("+5") { session.setTarget(minutes: m + 5) }
+            }
+            .buttonStyle(.bordered).controlSize(.mini)
         }
     }
 
@@ -547,15 +618,20 @@ struct WatchOutdoorView: View {
             let primary = session.mode.primary
             VStack(alignment: .leading, spacing: 3) {
                 Text(session.displayName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                let e = session.elapsed(at: ctx.date)
+                let clock = CardioGoal.display(elapsed: e, target: session.targetSeconds)
+                let over = CardioGoal.reached(elapsed: e, target: session.targetSeconds)
                 if primary.first == .distance, let d = session.shownDistance {
                     // 户外：距离最大，计时其次
                     Text(String(format: "%.2f km", d / 1000)).font(.system(.title2, design: .rounded).monospacedDigit().bold())
                         .foregroundStyle(Color.brand)
-                    Text(watchClock(session.elapsed(at: ctx.date))).font(.system(.title3, design: .rounded).monospacedDigit())
+                    Text(clock).font(.system(.title3, design: .rounded).monospacedDigit())
+                        .foregroundStyle(over ? Color.orange : .primary)
                 } else {
-                    Text(watchClock(session.elapsed(at: ctx.date))).font(.system(.title2, design: .rounded).monospacedDigit().bold())
-                        .foregroundStyle(Color.brand)
+                    Text(clock).font(.system(.title2, design: .rounded).monospacedDigit().bold())
+                        .foregroundStyle(over ? Color.orange : Color.brand)
                 }
+                if !dimmed { goalBanner(elapsed: e) }
                 if !session.indoor && !dimmed {
                     SatelliteSignalView(signal: session.signal(at: ctx.date), showsText: session.signal(at: ctx.date) != .strong)
                 }
@@ -574,6 +650,25 @@ struct WatchOutdoorView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) { HeartRateBadge(bpm: session.heartRate) }
+        }
+    }
+
+    /// 倒计时快到 / 到点：提示加时或完成（到点不自动结束，继续记超出的时间）
+    @ViewBuilder
+    private func goalBanner(elapsed e: Double) -> some View {
+        if CardioGoal.reached(elapsed: e, target: session.targetSeconds) {
+            HStack(spacing: 4) {
+                Button("完成") { Task { await store.finishOutdoor() } }.tint(.brand)
+                Button("+5 分") { session.adjustTarget(by: 300) }
+            }
+            .controlSize(.mini).buttonStyle(.borderedProminent)
+        } else if CardioGoal.nearEnd(elapsed: e, target: session.targetSeconds, warn: TimerPrefs.warnSeconds) {
+            HStack(spacing: 4) {
+                Text("快到了").font(.caption2).foregroundStyle(.secondary)
+                Button("+1") { session.adjustTarget(by: 60) }
+                Button("+5") { session.adjustTarget(by: 300) }
+            }
+            .controlSize(.mini).buttonStyle(.bordered)
         }
     }
 
@@ -684,7 +779,8 @@ struct WatchOutdoorView: View {
         let cycling = session.mode.primary.contains(.speed)
         return VStack(spacing: 1) {
             HStack(spacing: 6) {
-                info(watchClock(session.elapsed(at: now)), "用时")
+                info(CardioGoal.display(elapsed: session.elapsed(at: now), target: session.targetSeconds),
+                     session.targetSeconds == nil ? "用时" : "剩余")
                 info(String(format: "%.2f", (session.shownDistance ?? 0) / 1000), "公里")
                 info(cycling ? String(format: "%.1f", session.paceSpeed(at: now) * 3.6) : GeoMath.paceText(metersPerSecond: session.paceSpeed(at: now)),
                      cycling ? "km/h" : "配速")
@@ -718,6 +814,16 @@ struct WatchOutdoorView: View {
                     Label("结束", systemImage: "stop.fill").frame(maxWidth: .infinity)
                 }
                 .tint(.red)
+                if session.targetSeconds != nil {
+                    // 加 / 减时间：全程可用，和 iPhone 同步
+                    HStack(spacing: 3) {
+                        ForEach([-60.0, 60, 300, 600], id: \.self) { s in
+                            Button((s < 0 ? "−" : "+") + "\(Int(abs(s) / 60))") { session.adjustTarget(by: s) }
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.mini)
+                }
                 if session.canSwitch(at: ctx.date) {
                     // 开始后一分钟内还能换变体（例如选错了室内 / 户外）
                     ForEach(session.profile.variants.filter { $0 != session.variant }) { v in

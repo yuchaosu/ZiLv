@@ -126,6 +126,18 @@ enum SetTimerMode: String, Codable, CaseIterable, Identifiable, Sendable {
     var title: String { self == .countUp ? "正计时" : "倒计时" }
 }
 
+/// 计时的提醒设置
+enum TimerPrefs {
+    static let warnKey = "timer_warn_seconds"
+    /// 倒计时剩多少秒时提示加时（默认 60 秒；0 = 不提示）
+    static var warnSeconds: Double {
+        get { UserDefaults.standard.object(forKey: warnKey) as? Double ?? 60 }
+        set { UserDefaults.standard.set(max(0, newValue), forKey: warnKey) }
+    }
+    /// 加时按钮（分钟）
+    static let extendMinutes: [Int] = [1, 5, 10]
+}
+
 /// 一组的计时器（按开始时间计算，切到后台、锁屏也不会停）
 struct SetTimerState: Equatable, Sendable {
     var mode: SetTimerMode
@@ -149,10 +161,29 @@ struct SetTimerState: Equatable, Sendable {
         accumulated += now.timeIntervalSince(s)
         startedAt = nil
     }
-    /// 结束时记入这组的秒数：倒计时到点按目标，提前结束按实际
-    func recordedSeconds(at now: Date = .now) -> Double {
-        let e = elapsed(at: now)
-        return (mode == .countDown && target > 0 ? min(e, target) : e).rounded()
+    /// 结束时记入这组的秒数：按实际用时。倒计时到点后用户还没点完成，超出的时间照样算（不丢数据）
+    func recordedSeconds(at now: Date = .now) -> Double { elapsed(at: now).rounded() }
+
+    /// 倒计时到点后多走的秒数（正计时 / 没到点 = 0）
+    func overtime(at now: Date = .now) -> Double {
+        mode == .countDown && target > 0 ? max(0, elapsed(at: now) - target) : 0
+    }
+
+    /// 倒计时快到了（剩余 ≤ warn 秒、还没到点）：提示要不要加时
+    func nearEnd(at now: Date = .now, warn: Double) -> Bool {
+        guard mode == .countDown, target > 0, warn > 0, startedAt != nil else { return false }
+        let r = target - elapsed(at: now)
+        return r > 0 && r <= warn
+    }
+
+    /// 加 / 减时间（倒计时目标）：最少留 1 秒
+    mutating func adjust(by seconds: Double) { target = max(1, target + seconds) }
+
+    /// 显示：倒计时显示剩余，到点后显示「+超出」；正计时显示已用
+    func display(at now: Date = .now) -> String {
+        guard mode == .countDown else { return Self.clock(elapsed(at: now)) }
+        let over = overtime(at: now)
+        return over > 0 || finished(at: now) ? "+" + Self.clock(over) : Self.clock(remaining(at: now))
     }
 
     static func clock(_ seconds: Double) -> String {
