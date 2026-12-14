@@ -7,8 +7,10 @@ extension TourChapter {
         let list = "groupList", editor = "groupEditor", day = "planDayEdit", picker = "groupPicker"
         let backToList: [TourEvent: String] = [.close(list): "open"]
         return TourChapter(id: "exerciseGroups", title: "动作组", symbol: "square.stack.3d.up", steps: [
-            TourStep("open", tab: 3, anchor: "training.groups", "点「动作组」", "常一起练的动作存一组",
-                     .go(.open(list)), onEnter: "training.showGroupsLink"),
+            TourStep(TourChapter.toolsStep, tab: 3, anchor: "training.tools", "点「训练工具」", "动作组在这里面",
+                     .go(.open(TourChapter.toolsScreen)), onEnter: "training.showGroupsLink"),
+            TourStep("open", anchor: "training.groups", "点「动作组」", "常一起练的动作存一组",
+                     .go(.open(list))),
             TourStep("new", anchor: "groups.new", "点＋新建动作组", nil, .go(.open(editor)), retreat: backToList),
             TourStep("items", anchor: "groupEditor.firstItem", "点动作填组数、次数", "数字不预填，自己填",
                      onEnter: "groupEditor.demoItems", retreat: [.close(editor): "new"]),

@@ -68,6 +68,9 @@ final class BarPathSession {
     var note: String
     /// 在训练模式中发起分析时，关联的训练（WorkoutSession.uid）
     var workoutSessionUID: String = ""
+    /// 训练中从某个动作发起录制时，那个动作在训练里的名字（`SessionExercise.name`）；
+    /// 分析页里改了动作名也仍挂在这个动作下。nil = 旧记录 / 不是从训练动作发起的，按 exerciseName 匹配
+    var workoutExerciseName: String? = nil
     /// 数据来源：video = 视频分析，watch = Apple Watch 加速度计（腕部轨迹）
     var source: String = "video"
     /// 手表测量的 `WatchBarPathPayload` JSON（视频分析为空）
@@ -121,6 +124,13 @@ final class BarPathSession {
     }
 
     var isWrist: Bool { source == "watch" }
+    /// 关联到训练里的哪个动作（没有单独记录时就是分析的动作名）
+    var linkedExerciseName: String { workoutExerciseName ?? exerciseName }
+
+    /// 是否属于某次训练的某个动作
+    func belongs(toSession uid: String, exercise name: String) -> Bool {
+        !uid.isEmpty && workoutSessionUID == uid && linkedExerciseName == name
+    }
     var implementKind: BarPathImplement { BarPathImplement(stored: implement) }
     var angle: BarPathViewAngle { BarPathViewAngle(stored: viewAngle) }
     var wristPayload: WatchBarPathPayload? { isWrist ? WatchCoding.decode(WatchBarPathPayload.self, from: wristData) : nil }
@@ -161,6 +171,31 @@ final class BarPathSession {
 /// 常见动作（三种器械合并，训练模式里判断能否分析轨迹）
 enum BarPathLift {
     static let all = BarPathImplement.allCases.flatMap(\.lifts).filter { $0 != "其他" }
+
+    /// 训练中的这个动作能不能录轨迹；能的话按哪种器械跟踪。nil = 不能
+    /// - 只看「重量 × 次数」的动作（自重、计时、有氧没有可跟踪的器械）
+    /// - 器械是杠铃 / 史密斯 → 杠铃，哑铃 → 哑铃，壶铃 → 壶铃
+    /// - 器械不明（自建动作没填等）时，名字是常见动作（深蹲、卧推、哑铃推举…）也算
+    static func implement(exerciseName: String, equipment: Equipment?, recordType: RecordType) -> BarPathImplement? {
+        guard recordType == .weightReps else { return nil }
+        switch equipment {
+        case .barbell, .smith: return .barbell
+        case .dumbbell: return .dumbbell
+        case .kettlebell: return .kettlebell
+        default: break
+        }
+        let base = ExerciseLibrary.canonicalName(exerciseName)
+        return BarPathImplement.allCases.first { i in
+            [exerciseName, base].contains { $0 != "其他" && i.lifts.contains($0) }
+        }
+    }
+
+    /// 训练里的动作：自建动作（或改过的内置动作）用自己的器械，否则用动作库的
+    static func implement(for exercise: SessionExercise, customs: [CustomExercise]) -> BarPathImplement? {
+        let equipment = customs.first { $0.name == exercise.baseName || $0.name == exercise.name }
+            .flatMap { Equipment(rawValue: $0.equipmentRaw) } ?? ExerciseLibrary.named(exercise.name)?.equipment
+        return implement(exerciseName: exercise.name, equipment: equipment, recordType: exercise.recordType)
+    }
 }
 
 /// 视频文件存放在 Documents/BarPath/，随 App 数据一起保留

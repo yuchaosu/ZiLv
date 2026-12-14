@@ -243,6 +243,8 @@ final class TourUITests: XCTestCase {
     func testExerciseLibraryChapterSavesNothing() {
         launch(["-debugScreen", "tour", "-debugTourChapter", "exerciseLibrary", "-startTab", "3"])
         let before = counts
+        waitText("点「训练工具」")
+        app.buttons["training-tools"].firstMatch.tap()
         waitText("打开「动作库」")
         app.buttons["动作库"].tap()
         waitText("按部位筛选")
@@ -279,7 +281,7 @@ final class TourUITests: XCTestCase {
         back()
         assertTourGone()
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
-        // 没有新建「我的动作」
+        // 没有新建「我的动作」（返回后在训练工具页）
         app.buttons["动作库"].tap()
         XCTAssertFalse(app.staticTexts["我的动作"].waitForExistence(timeout: 2))
     }
@@ -304,6 +306,8 @@ final class TourUITests: XCTestCase {
         nextIfShown("近 8 周的趋势")
         waitText("点这里返回")
         back()
+        waitText("点「训练工具」")
+        app.buttons["training-tools"].firstMatch.tap()
         waitText("点「个人纪录」")
         app.buttons["个人纪录"].tap()
         waitText("最大重量和估算 1RM")
@@ -312,6 +316,8 @@ final class TourUITests: XCTestCase {
         waitText("1RM 曲线在动作详情")
         next()
         waitText("点这里返回")
+        back()
+        waitText("再点返回")
         back()
         waitText("补记有氧点＋")
         app.navigationBars.buttons["快速记录有氧/运动"].tap()
@@ -655,6 +661,8 @@ final class TourUITests: XCTestCase {
         XCTAssertTrue(groupProbe.waitForExistence(timeout: 10))
         let groupsBefore = groupProbe.label
 
+        waitText("点「训练工具」")
+        app.buttons["training-tools"].firstMatch.tap()
         waitText("点「动作组」")
         app.buttons["动作组"].firstMatch.tap()
         waitText("点＋新建动作组")

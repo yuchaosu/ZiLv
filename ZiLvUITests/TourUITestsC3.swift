@@ -49,6 +49,8 @@ final class TourUITestsC3: XCTestCase {
         let before = counts
         waitText("先点「训练」")
         app.tabBars.buttons["训练"].tap()
+        waitText("点「训练工具」")
+        app.buttons["training-tools"].firstMatch.tap()
         waitText("点「轨迹分析」")
         app.buttons["轨迹分析"].firstMatch.tap()
 
@@ -113,6 +115,8 @@ final class TourUITestsC3: XCTestCase {
         let before = counts
         waitText("先点「训练」")
         app.tabBars.buttons["训练"].tap()
+        waitText("点「训练工具」")
+        app.buttons["training-tools"].firstMatch.tap()
         waitText("点「户外」")
         app.buttons["户外（地图 · 路线 · 海拔 · 天气）"].firstMatch.tap()
         let routes = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '我的路线'")).firstMatch

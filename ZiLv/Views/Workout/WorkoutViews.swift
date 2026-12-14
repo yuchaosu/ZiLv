@@ -29,7 +29,6 @@ struct WorkoutListView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
             List {
                 if WatchSync.shared.liveFromWatch != nil {
                     Section { WatchLiveBanner() }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
@@ -85,32 +84,15 @@ struct WorkoutListView: View {
                         .foregroundStyle(Color.brand)
                         .tourAnchor("training.quick")
                     }
-                    NavigationLink { OutdoorHomeView(profile: profile) } label: {
-                        Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
+                    NavigationLink { TrainingToolsView(profile: profile, sessions: sessions) } label: {
+                        HStack {
+                            Label("训练工具", systemImage: "wrench.and.screwdriver")
+                            Spacer()
+                            Text("动作库 · 户外 · 轨迹…").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    .tourAnchor("training.outdoor")
-                    .tourRevealOnRequest("training.scroll.outdoor")
-                    NavigationLink { ExerciseLibraryView(profile: profile) } label: {
-                        Label("动作库", systemImage: "books.vertical")
-                    }
-                    .tourAnchor("training.library")
-                    NavigationLink { ExerciseGroupListView(profile: profile) } label: {
-                        Label("动作组", systemImage: "square.stack.3d.up")
-                    }
-                    .tourAnchor("training.groups")
-                    NavigationLink { PersonalRecordsView(demo: tourStats ? TourDemo.liftHistory : nil) } label: {
-                        Label("个人纪录", systemImage: "trophy")
-                    }
-                    .tourAnchor("training.prs")
-                    .id("training.prs")
-                    NavigationLink { BodyPartStatsView(sessions: statsSessions) } label: {
-                        Label("部位训练统计", systemImage: "chart.bar.xaxis")
-                    }
-                    NavigationLink { BarPathHomeView() } label: {
-                        Label("轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    }
-                    .tourAnchor("training.barPath")
-                    .tourRevealOnRequest("training.scroll.barPath")
+                    .accessibilityIdentifier("training-tools")
+                    .tourAnchor("training.tools")
                 }
                 weekSummary
                 ForEach(grouped, id: \.0) { day, items in
@@ -150,9 +132,6 @@ struct WorkoutListView: View {
             }
             // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
             .contentMargins(.top, 4, for: .scrollContent)
-            // 使用指南：滚到「个人纪录」（行在屏幕外时还没创建，只能按 id 滚）
-            .onTourRequest("training.scroll.prs") { proxy.scrollTo("training.prs", anchor: .center) }
-            }
             .safeAreaInset(edge: .top) {
                 if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
             }
@@ -458,5 +437,55 @@ struct TrainingTabView: View {
         #if DEBUG
         .background { if UserDefaults.standard.bool(forKey: "tourDataProbe") { GroupDataProbe() } }
         #endif
+    }
+}
+
+/// 训练工具：动作库、户外、轨迹分析、动作组、个人纪录、部位统计（训练首页只留开始训练、随时练、周汇总和记录）
+struct TrainingToolsView: View {
+    @Bindable var profile: UserProfile
+    let sessions: [WorkoutSession]
+
+    /// 使用指南「训练记录与统计」进行中：统计显示示例数据
+    private var tourStats: Bool { TutorialCenter.shared.progress?.chapter == TourChapter.trainingStatsID }
+    private var statsSessions: [WorkoutSession] { tourStats ? TourDemo.liftHistory : sessions }
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink { ExerciseLibraryView(profile: profile) } label: {
+                    Label("动作库", systemImage: "books.vertical")
+                }
+                .tourAnchor("training.library")
+                NavigationLink { ExerciseGroupListView(profile: profile) } label: {
+                    Label("动作组", systemImage: "square.stack.3d.up")
+                }
+                .tourAnchor("training.groups")
+            }
+            Section {
+                NavigationLink { PersonalRecordsView(demo: tourStats ? TourDemo.liftHistory : nil) } label: {
+                    Label("个人纪录", systemImage: "trophy")
+                }
+                .tourAnchor("training.prs")
+                NavigationLink { BodyPartStatsView(sessions: statsSessions) } label: {
+                    Label("部位训练统计", systemImage: "chart.bar.xaxis")
+                }
+            }
+            Section {
+                NavigationLink { OutdoorHomeView(profile: profile) } label: {
+                    Label("户外（地图 · 路线 · 海拔 · 天气）", systemImage: "mountain.2")
+                }
+                .tourAnchor("training.outdoor")
+                NavigationLink { BarPathHomeView() } label: {
+                    Label("轨迹分析", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                }
+                .tourAnchor("training.barPath")
+            } footer: {
+                Text("训练中，能分析轨迹的动作下有「录制轨迹」开关。")
+            }
+        }
+        .contentMargins(.top, 4, for: .scrollContent)
+        .navigationTitle("训练工具")
+        .navigationBarTitleDisplayMode(.inline)
+        .tourScreen(TourChapter.toolsScreen)
     }
 }

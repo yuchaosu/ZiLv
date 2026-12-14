@@ -7,8 +7,10 @@ extension TourChapter {
         let inNew: [TourEvent: String] = [.close(new): "add"]
         let inResult: [TourEvent: String] = [.close(result): "demo"]
         return TourChapter(id: "barPath", title: "轨迹分析", symbol: "point.topleft.down.to.point.bottomright.curvepath", steps: [
-            TourStep("entry", tab: 3, anchor: "training.barPath", "点「轨迹分析」", "拍视频画出器械轨迹",
-                     .go(.open(home)), onEnter: "training.scroll.barPath"),
+            TourStep(TourChapter.toolsStep, tab: 3, anchor: "training.tools", "点「训练工具」", "轨迹分析在这里面",
+                     .go(.open(TourChapter.toolsScreen)), onEnter: "training.showRecords"),
+            TourStep("entry", anchor: "training.barPath", "点「轨迹分析」", "拍视频画出器械轨迹",
+                     .go(.open(home))),
             TourStep("add", anchor: "barPath.add", "点＋，新建一次分析", nil, .go(.open(new)),
                      retreat: [.close(home): "entry"]),
             TourStep("implement", anchor: "barPath.implement", "先选器械", "杠铃、哑铃、壶铃都行",
@@ -40,7 +42,7 @@ extension TourChapter {
             TourStep("save", anchor: "barPath.save", "这里保存", "引导中先不保存", .blocked,
                      retreat: inResult),
             TourStep("back", anchor: .navBack, "点这里返回", "示例结果不会留下", .go(.close(result))),
-            TourStep("backHome", anchor: .navBack, "再点返回", "回到训练页", .go(.close(home))),
+            TourStep("backHome", anchor: .navBack, "再点返回", "回到训练工具", .go(.close(home))),
         ])
         // 第一次打开这个功能时提示，从当前页面开始
         .triggered(by: .open(home), startingAt: "add")

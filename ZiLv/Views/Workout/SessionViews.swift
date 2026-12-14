@@ -47,6 +47,7 @@ struct SessionView: View {
                     ForEach($exercises) { $ex in
                         ExerciseCard(exercise: $ex, sessionUID: session.uid, sessions: sessions,
                                      tour: isDemo && ex.id == exercises.first?.id,
+                                     live: session.isActive && !isDemo,
                                      onSetDone: { setDone(ex.id) },
                                      onSideDone: { sideDone(ex.id) },
                                      onDetail: { detailFor = ExerciseLibrary.named(ex.name)?.withVariant(ex.effectiveVariant) },
@@ -607,6 +608,8 @@ struct ExerciseCard: View {
     let sessions: [WorkoutSession]
     /// 使用指南指向这张卡片上的控件（示例训练的第一个动作）
     var tour = false
+    /// 训练进行中（不是编辑旧记录、不是引导示例）：能录轨迹的动作下多一行「录制轨迹」
+    var live = false
     var onSetDone: () -> Void
     /// 逐边：左侧做完（开始换边倒计时）
     var onSideDone: () -> Void = {}
@@ -637,13 +640,11 @@ struct ExerciseCard: View {
         exercise.sideMode == .dual && exercise.recordType == .weightReps && (splitHands || exercise.sets.contains { $0.rightWeight != nil })
     }
 
-    /// 杠铃 / 史密斯 / 哑铃 / 壶铃类动作可以分析轨迹
-    private var supportsBarPath: Bool {
-        guard let e = ExerciseLibrary.named(exercise.name) else { return false }
-        return [.barbell, .smith, .dumbbell, .kettlebell].contains(e.equipment) || BarPathLift.all.contains(e.name)
-    }
+    /// 杠铃 / 史密斯 / 哑铃 / 壶铃类动作可以分析轨迹（nil = 不能）
+    private var pathImplement: BarPathImplement? { BarPathLift.implement(for: exercise, customs: customs) }
+    private var supportsBarPath: Bool { pathImplement != nil }
     private var linkedPaths: [BarPathSession] {
-        barPaths.filter { $0.workoutSessionUID == sessionUID && $0.exerciseName == exercise.name }
+        barPaths.filter { $0.belongs(toSession: sessionUID, exercise: exercise.name) }
     }
     /// 可选的变体：自建（或改过的内置）动作用自己的；内置用动作库的；旧数据里的变体不在列表里时也列出来
     private var variantOptions: [String] {
@@ -725,7 +726,8 @@ struct ExerciseCard: View {
                             }
                         }
                     }
-                    if supportsBarPath {
+                    // 训练进行中用卡片上的「录制轨迹」开关；编辑旧记录时可从这里补一段视频分析
+                    if supportsBarPath && !live {
                         Button { analyzing = true } label: { Label("分析轨迹", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
                     }
                     Menu("组间休息 \(exercise.restSeconds) 秒") {
@@ -811,6 +813,8 @@ struct ExerciseCard: View {
                 }
             }
 
+            if live && supportsBarPath { pathRecordRow }
+
             HStack {
                 Button {
                     var s = exercise.sets.last ?? WorkoutSet()
@@ -862,7 +866,8 @@ struct ExerciseCard: View {
             .presentationDetents([.medium])
         }
         .sheet(isPresented: $analyzing) {
-            BarPathNewView(exerciseName: exercise.name, weightKg: currentWeight, workoutSessionUID: sessionUID)
+            BarPathNewView(exerciseName: exercise.name, weightKg: currentWeight, workoutSessionUID: sessionUID,
+                           implement: pathImplement)
         }
         .sheet(item: $viewing) { p in
             NavigationStack {
@@ -870,6 +875,21 @@ struct ExerciseCard: View {
                     .toolbar { Button("关闭") { viewing = nil } }
             }
         }
+    }
+
+    /// 「录制轨迹」：默认关（只用手表加速度计记腕部轨迹 / 自动计组，照旧）；
+    /// 打开 → 进入轨迹分析的拍摄页（预填这个动作和器械，不自动开相机）；关掉拍摄页开关回到关
+    private var pathRecordRow: some View {
+        Toggle(isOn: $analyzing) {
+            VStack(alignment: .leading, spacing: 1) {
+                Label("录制轨迹", systemImage: "video")
+                Text(analyzing ? "拍视频分析\(pathImplement?.title ?? "")轨迹" : "不录制，只用手表加速度计")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+        .tint(.brand)
+        .accessibilityIdentifier("session.recordPath")
     }
 
     /// 卡片上的一行说明

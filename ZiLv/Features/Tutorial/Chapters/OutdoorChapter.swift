@@ -7,8 +7,10 @@ extension TourChapter {
         let inDetail: [TourEvent: String] = [.close(detail): "demo"]
         let inImport: [TourEvent: String] = [.close(importing): "import"]
         return TourChapter(id: "outdoor", title: "户外模式", symbol: "mountain.2", steps: [
-            TourStep("entry", tab: 3, anchor: "training.outdoor", "点「户外」", "路线、海拔、天气都在这",
-                     .go(.open(home)), onEnter: "training.scroll.outdoor"),
+            TourStep(TourChapter.toolsStep, tab: 3, anchor: "training.tools", "点「训练工具」", "户外在这里面",
+                     .go(.open(TourChapter.toolsScreen)), onEnter: "training.showRecords"),
+            TourStep("entry", anchor: "training.outdoor", "点「户外」", "路线、海拔、天气都在这",
+                     .go(.open(home))),
             TourStep("demo", "先看一条示例路线", "示例数据，不会保存"),
             TourStep("map", anchor: "route.map", "这是路线地图", "右上角可换地图样式",
                      onEnter: TourDemo.openRoute, retreat: inDetail),
@@ -33,7 +35,7 @@ extension TourChapter {
                      retreat: inImport),
             TourStep("importCancel", anchor: "outdoor.importCancel", "点「取消」退出", nil, .go(.close(importing))),
             TourStep("plan", anchor: "outdoor.plan", "也可以自己规划", "在地图上点途经点"),
-            TourStep("exit", anchor: .navBack, "点这里返回", "回到训练页", .go(.close(home))),
+            TourStep("exit", anchor: .navBack, "点这里返回", "回到训练工具", .go(.close(home))),
         ])
         // 第一次打开这个功能时提示，从当前页面开始
         .triggered(by: .open(home), startingAt: "demo")

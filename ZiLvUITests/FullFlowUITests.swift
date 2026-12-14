@@ -114,7 +114,8 @@ final class FullFlowUITests: XCTestCase {
         }
         // 快速记录有氧
         if tap("快速记录") { tap("跑步"); closeSheet(); closeSheet() }
-        // 动作库 → 详情 → 编辑 → 取消
+        // 训练工具 → 动作库 → 详情 → 编辑 → 取消
+        tap("训练工具")
         if tap("动作库") {
             app.cells.element(boundBy: 1).tap(); alive("动作详情")
             if tap("编辑", contains: false, scroll: false) { closeSheet() }

@@ -93,7 +93,7 @@
    - `.tourAnchor("id")`：要指的控件（工具栏按钮、列表行都可以；`nil` 不登记，可用来只给第一行登记）
    - `.tourScreen("name")`：页面打开 / 关闭时发 `.open("name")` / `.close("name")`（放在弹出页最外层，或推入的页面上；不要放在会被推走的根页面上，否则推入时会发 close）
    - `.onTourRequest("action") { ... }`：响应 `.tap(action)` / `onEnter`（打开页面、`proxy.scrollTo`、换成示例数据）
-     - 行在屏幕外时 List 还没创建它，挂在行上的 `.onTourRequest` 收不到：滚动请求挂在 List 上、用 `ScrollViewReader` 按 `.id` 滚（参考 `WorkoutViews` 的 `training.scroll.prs`）。要点的控件可能被滚出屏幕的步骤（比如从推入页返回后）加 `onEnter` 滚过去。
+     - 行在屏幕外时 List 还没创建它，挂在行上的 `.onTourRequest` 收不到：滚动请求挂在 List 上、用 `ScrollViewReader` 按 `.id` 滚（或用 `.tourRevealOnRequest`）。要点的控件可能被滚出屏幕的步骤（比如从推入页返回后）加 `onEnter` 滚过去。
      - 引导进行中会每 0.2 秒直接从 UIKit 读一次要指的控件位置，页面推入 / 返回后 SwiftUI 漏掉的位置变化也能跟上。
      - 滚动请求**不要包 `withAnimation`**：`proxy.scrollTo("id", anchor: .center)` 直接跳过去。控件位置已经限流（每 0.1 秒最多更新一次），但长距离动画滚动时亮洞会一路追着跑，没有必要。
      - `.tap(action)` 后面紧跟的一步可以用 `onEnter`：请求按顺序排队，两个都会送到（早先版本后一个会覆盖前一个，已修）。
@@ -119,7 +119,7 @@
 | `profile.settings` | 我的 → 设置 |
 | `settings.guide` | 设置 → 使用指南 |
 | `demo.close` | 引导自带示例弹出页的「关闭」 |
-| `training.start` / `.library` / `.prs` / `.weekly` / `.addCardio` / `.demoRecord` | 训练页：开始训练（或继续训练）/ 动作库 / 个人纪录 / 本周训练量卡片 / 右上角 ＋ / 示例记录行（只在「训练记录与统计」里显示） |
+| `training.start` / `.tools` / `.weekly` / `.addCardio` / `.demoRecord` | 训练页：开始训练（或继续训练）/ 训练工具 / 本周训练量卡片 / 右上角 ＋ / 示例记录行（只在「训练记录与统计」里显示） |
 | `session.variant` / `.more` / `.unit` / `.addSet` / `.firstSet` / `.setDone` / `.card` / `.rest` / `.finish` / `.close` | 训练界面（只在示例训练上登记）：变体 / ⋯ 菜单 / kg·lb / 加一组 / 第一组 / 第一组勾选框 / 第一个动作卡片 / 休息倒计时 / 完成·保存 / 收起·取消 |
 | `exercise.first` | 动作库（含选择动作模式）列表里的第一个动作 |
 | `picker.cancel` | 选择动作模式（随时练等）的「取消」 |
@@ -132,7 +132,8 @@
 | `cardio.first` / `cardioPicker.cancel` | 快速记录有氧：第一个运动 / 取消 |
 | `workoutLog.duration` / `.save` | 补记运动：时长 / 保存 |
 | `.tab(0…4)` / `.navBack` | 标签栏按钮 / 最上层返回按钮（自动查找） |
-| `training.barPath` / `training.outdoor` | 训练页「轨迹分析」/「户外」行（`.tourRevealOnRequest("training.scroll.barPath")` 等 滚到可见处） |
+| `training.tools` | 训练页「训练工具」行（推入 `TrainingToolsView`，页面 `.tourScreen("trainingTools")` = `TourChapter.toolsScreen`） |
+| `training.library` / `.groups` / `.prs` / `.barPath` / `.outdoor` | 训练工具页：动作库 / 动作组 / 个人纪录 / 轨迹分析 / 户外。走到这些行的章节先有一步 `TourChapter.toolsStep`（指 `training.tools`，`.go(.open(toolsScreen))`；已在训练工具页时自动跳过）；从子页面返回后回到训练工具页，「训练记录与统计」再加一步 `toolsBack` 返回训练页 |
 | `barPath.add` / `.implement` / `.angle` / `.video` / `.cancel` | 轨迹分析首页 ＋；新的分析：器械 / 拍摄角度 / 拍摄·相册行 / 取消 |
 | `barPathMock.level` / `.record` / `.close` | 录像界面示意（引导自带，不开相机）：水平仪 / 录制按钮 / 关闭 |
 | `barPath.summary` / `.path` / `.horizontal` / `.balance` / `.adjust` / `.save` | 结果页：总结卡 / 轨迹图 / 水平位移曲线 / 正面左右平衡 / 调整按钮 / 保存 |
@@ -142,8 +143,8 @@
 
 页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`。
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabel`、`label.demoResult`（换成示例识别结果）、`label.scroll.fat|energy|save`、`tour.openDemoSheet`。
-页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`barPathHome`、`barPathNew`、`barPathCamera`、`barPathResult`、`outdoorHome`、`routeDetail`、`routeImport`。
-请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.scroll.barPath|outdoor`、`barPath.openCameraMock|openDemo|demoFront`、`barPath.scroll.horizontal|balance|adjust`、`outdoor.openDemo|openImportDemo`、`route.scroll.elevation|weather|download`。
+页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`trainingTools`、`barPathHome`、`barPathNew`、`barPathCamera`、`barPathResult`、`outdoorHome`、`routeDetail`、`routeImport`。
+请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`barPath.openCameraMock|openDemo|demoFront`、`barPath.scroll.horizontal|balance|adjust`、`outdoor.openDemo|openImportDemo`、`route.scroll.elevation|weather|download`。
 页面（`.tourScreen`）：`settings`、`foodSearch`、`foodAmount`、`labelScan`、`tourList`、`tourDemo`、`session`、`quickStart`、`quickSetup`、`exerciseLibrary`（选择动作模式为 `exercisePicker`）、`exerciseDetail`、`exerciseForm`、`bodyPartStats`、`personalRecords`、`cardioPicker`、`workoutLog`。
 请求（`.onTourRequest`）：`profile.scroll.settings`、`diet.openSearch`、`diet.openLabelDemo`、`label.scroll.fat|energy|save`、`tour.openDemoSheet`、`training.showRecords`（切到「记录」）、`training.openDemoSession|openDemoRecord`、`session.demo.variant|unilateral|addSet|setDone`、`library.demo.part|search`。
 

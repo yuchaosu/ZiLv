@@ -110,12 +110,15 @@ struct BarPathNewView: View {
     @State private var weightKg: Double = 0
     /// 从训练模式进入时关联的训练
     private var workoutSessionUID = ""
+    /// 从训练里的哪个动作进入（结果挂在这个动作下）；nil = 不是从训练动作进入
+    private var workoutExerciseName: String?
 
     init() {}
 
-    /// 训练模式中针对某个动作发起分析：预填器械、动作名与重量
-    init(exerciseName: String, weightKg: Double, workoutSessionUID: String) {
-        let implement = BarPathImplement.guess(from: exerciseName)
+    /// 训练模式中针对某个动作发起分析：预填器械、动作名与重量（不自动打开相机）
+    /// - implement: 训练里按动作器械判断出的器械；nil 时按名字猜
+    init(exerciseName: String, weightKg: Double, workoutSessionUID: String, implement: BarPathImplement? = nil) {
+        let implement = implement ?? BarPathImplement.guess(from: exerciseName)
         _implement = State(initialValue: implement)
         _plateCm = State(initialValue: implement.defaultDiameterCm)
         if implement.lifts.contains(exerciseName) {
@@ -126,6 +129,7 @@ struct BarPathNewView: View {
         }
         _weightKg = State(initialValue: max(weightKg, 0))
         self.workoutSessionUID = workoutSessionUID
+        if !workoutSessionUID.isEmpty { workoutExerciseName = exerciseName }
     }
 
     @State private var pickerItem: PhotosPickerItem?
@@ -489,6 +493,7 @@ struct BarPathNewView: View {
                                      plateDiameterCm: recording.pixelsPerMetre > 0 && scaleMode == .size ? plateCm : 0,
                                      pixelsPerMetre: recording.pixelsPerMetre, points: recording.rawPoints)
         session.workoutSessionUID = workoutSessionUID
+        session.workoutExerciseName = workoutExerciseName
         session.implement = implement.rawValue
         session.viewAngle = viewAngle.rawValue
         if let roll = video.roll {

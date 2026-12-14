@@ -342,10 +342,10 @@ final class ShowcaseUITests: XCTestCase {
         if debugScene("新建动作", "exerciseedit") { pause(3) }
         if debugScene("编辑内置动作：变体、别名、单侧", "variantedit") { pause(2.5); browse(1, each: 2) }
         if scene("个人纪录", tab: 3) {
-            if tap("个人纪录", after: 3) { browse(1, each: 2) }
+            if tap("训练工具", after: 1), tap("个人纪录", after: 3) { browse(1, each: 2) }
         }
         if scene("部位训练统计", tab: 3) {
-            if tap("部位训练统计", after: 3) { browse(2, each: 2) }
+            if tap("训练工具", after: 1), tap("部位训练统计", after: 3) { browse(2, each: 2) }
         }
         if scene("补记有氧 / 运动", tab: 3) {
             if tap("快速记录有氧", scrolls: 0, after: 2.5) {

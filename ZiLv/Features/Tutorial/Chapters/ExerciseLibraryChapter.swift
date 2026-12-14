@@ -7,8 +7,10 @@ extension TourChapter {
         let inLib: [TourEvent: String] = [.close(lib): "open"]
         let inDetail: [TourEvent: String] = [.close(detail): "detail"]
         return TourChapter(id: "exerciseLibrary", title: "动作库", symbol: "books.vertical", steps: [
-            TourStep("open", tab: 3, anchor: "training.library", "打开「动作库」", "要领、注意事项都在这",
-                     .go(.open(lib)), onEnter: "training.showRecords"),
+            TourStep(TourChapter.toolsStep, tab: 3, anchor: "training.tools", "点「训练工具」", "动作库在这里面",
+                     .go(.open(TourChapter.toolsScreen)), onEnter: "training.showRecords"),
+            TourStep("open", anchor: "training.library", "打开「动作库」", "要领、注意事项都在这",
+                     .go(.open(lib))),
             TourStep("part", anchor: "library.parts", "按部位筛选", "已选「背」，点别的试试", .explore,
                      onEnter: "library.demo.part", retreat: inLib),
             TourStep("equipment", anchor: "library.equipment", "也能按器械筛选", "杠铃、哑铃、绳索……", retreat: inLib),

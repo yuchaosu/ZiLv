@@ -69,4 +69,9 @@ extension TourChapter {
     static let demoSheetScreen = "tourDemo"
     static let openDemoSheet: TourAction = "tour.openDemoSheet"
     static func switchTab(_ i: Int) -> TourAction { TourAction("tour.switchTab.\(i)") }
+
+    /// 训练页「训练工具」（动作库、户外、轨迹分析、动作组、个人纪录、部位统计都在里面）
+    static let toolsScreen = "trainingTools"
+    /// 各章走进训练工具的那一步
+    static let toolsStep = "tools"
 }
