@@ -52,15 +52,31 @@ enum FitnessActivities {
         all.first { $0.type == type } ?? all.last!
     }
 
-    /// 根据这次训练的动作推荐类别：有力量动作用「传统力量训练」，否则取第一个动作对应的类别
+    /// 根据这次训练的动作推荐类别（有做完的组只看做过的动作）：
+    /// - 有力量动作：「传统力量训练」（只有自重动作时「功能性力量训练」）。部位杂、名称叫「综合训练」的力量训练也一样——
+    ///   「健身」里的「交叉训练」「混合有氧」都不是以力量为主的训练，标成它们反而不准
+    /// - 只有有氧等：用实际项目的类别（跑步、骑车、跳绳…），几个项目时取用时最长的，不用笼统的「混合有氧」
     static func suggested(for exercises: [SessionExercise]) -> HKWorkoutActivityType {
-        let lib = exercises.compactMap { ExerciseLibrary.named($0.name) }
+        let done = exercises.filter { !$0.doneSets.isEmpty }
+        let pairs = (done.isEmpty ? exercises : done).compactMap { e in ExerciseLibrary.named(e.name).map { (e, $0) } }
+        let lib = pairs.map(\.1)
         if lib.isEmpty || lib.contains(where: \.isStrength) {
             let bodyweightOnly = !lib.isEmpty && lib.filter(\.isStrength).allSatisfy { $0.equipment == .bodyweight }
             return bodyweightOnly ? .functionalStrengthTraining : .traditionalStrengthTraining
         }
-        let t = lib[0].healthType
-        return all.contains { $0.type == t } ? t : .mixedCardio
+        var main = pairs[0]
+        var best = -1.0
+        for p in pairs {
+            let secs = (p.0.doneSets.isEmpty ? p.0.sets : p.0.doneSets).reduce(0) { $0 + $1.totalSeconds }
+            if secs > best { best = secs; main = p }
+        }
+        return main.1.healthType
+    }
+
+    /// 写入「健康」的类别：用户在训练里手动选过的优先，否则按动作推荐
+    static func forSession(_ s: WorkoutSession) -> HKWorkoutActivityType {
+        if s.activityTypeRaw > 0, let t = HKWorkoutActivityType(rawValue: UInt(s.activityTypeRaw)) { return t }
+        return suggested(for: s.exercises)
     }
 }
 

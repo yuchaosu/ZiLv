@@ -58,6 +58,8 @@ enum WatchPayloadMapper {
         // 手表自动记组：按动作库的部位 / 器械判断手腕会不会动
         w.autoSetMotion = AutoSetMotion.classify(name: ex.name, recordType: w.recordType,
                                                  bodyPart: ex.bodyPart.rawValue, equipment: ex.equipment.rawValue)
+        // 训练名称按实际部位（手表上「力量日」不当名称显示）
+        if ex.isStrength { w.titlePart = WorkoutTitles.strengthPart(ex) ?? WorkoutTitles.mixedStrength }
         return w
     }
 
@@ -199,7 +201,7 @@ enum WatchPayloadMapper {
             _ = ExerciseRenames.apply(&se)
             return se
         }
-        let s = WorkoutSession(title: f.title, exercises: exercises, startedAt: f.startedAt)
+        let s = WorkoutSession(title: WorkoutTitles.storedTitle(f.title), exercises: exercises, startedAt: f.startedAt)
         s.uid = f.uid
         s.endedAt = f.endedAt
         s.isQuick = f.isQuick ?? false

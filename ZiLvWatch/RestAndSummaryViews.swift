@@ -74,6 +74,8 @@ struct RestTimerView: View {
 /// 训练总结
 struct WorkoutSummaryView: View {
     let summary: WatchFinishedSession
+    /// 计划里的动作（训练名称按部位显示用）
+    var plan: [WatchPlanExercise] = []
     var onDone: () -> Void
 
     var body: some View {
@@ -83,7 +85,7 @@ struct WorkoutSummaryView: View {
                     .font(.system(size: 34))
                     .foregroundStyle(Color.brand)
                 Text("训练完成").font(.title3.bold())
-                Text(summary.title).font(.footnote).foregroundStyle(.secondary)
+                Text(WorkoutTitles.watchDisplay(summary.title, exercises: summary.exercises, plan: plan)).font(.footnote).foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
                     item(watchClock(summary.duration), "时长", .yellow)
                     item("\(summary.doneSetCount)", "组数", .brand)

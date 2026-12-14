@@ -13,7 +13,7 @@ struct WatchLiveBanner: View {
                     HStack(spacing: 10) {
                         Image(systemName: "applewatch.radiowaves.left.and.right").font(.title2).foregroundStyle(Color.brand)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(s.outdoor == nil ? "手表训练" : "手表户外")进行中 · \(s.title)").font(.subheadline.bold())
+                            Text("\(s.outdoor == nil ? "手表训练" : "手表户外")进行中 · \(s.displayTitle)").font(.subheadline.bold())
                             Text(subtitle(s, now: ctx.date)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -75,7 +75,7 @@ struct WatchLiveSessionView: View {
             if let s = sync.liveFromWatch, let o = s.outdoor {
                 OutdoorLivePanel(state: s, outdoor: o)
                     .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "结束") }
-                    .navigationTitle(s.title)
+                    .navigationTitle(s.displayTitle)
                     .navigationBarTitleDisplayMode(.inline)
             } else if let s = sync.liveFromWatch {
                 ScrollViewReader { proxy in
@@ -130,7 +130,7 @@ struct WatchLiveSessionView: View {
                 }
                 }
                 .safeAreaInset(edge: .bottom) { controls(s, finishTitle: "完成训练") }
-                .navigationTitle(s.title)
+                .navigationTitle(s.displayTitle)
                 .navigationBarTitleDisplayMode(.inline)
             } else {
                 ContentUnavailableView("手表上的训练已结束", systemImage: "applewatch",

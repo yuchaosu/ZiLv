@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import HealthKit
 
 /// 统一的保存/删除入口：先写本地 SwiftData，再（可选）同步到"健康"
 @MainActor
@@ -30,11 +31,14 @@ enum RecordStore {
     }
 
     static func addWorkout(_ record: WorkoutRecord, exercise: Exercise?, context: ModelContext, health: HealthKitManager) {
+        addWorkout(record, healthType: exercise?.healthType ?? .other, context: context, health: health)
+    }
+
+    static func addWorkout(_ record: WorkoutRecord, healthType type: HKWorkoutActivityType, context: ModelContext, health: HealthKitManager) {
         guard !TutorialCenter.isActive else { return }
         context.insert(record)
         // 已有对应的「健康」体能训练（实时记录或 Apple Watch 记录）时不重复写入
         guard health.autoSync, !record.importedFromHealth, record.healthWorkoutID == nil else { return }
-        let type = exercise?.healthType ?? .other
         Task {
             guard !record.importedFromHealth, record.healthWorkoutID == nil else { return }
             if let id = try? await health.saveWorkout(type: type, start: record.date, minutes: record.durationMinutes,

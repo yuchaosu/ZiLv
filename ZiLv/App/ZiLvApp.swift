@@ -41,6 +41,8 @@ struct ZiLvApp: App {
                     RecipeBatch.migrateToGrams(container.mainContext)
                     // 动作库归类调整后，旧训练 / 计划里的（动作, 变体）改成新写法（只执行一次）
                     ExerciseRenames.migrateIfNeeded(container.mainContext)
+                    // 旧版训练记录名是「力量日」「有氧」这类日子性质的：改成按实际项目的名称（只执行一次）
+                    WorkoutTitles.migrateRecordNamesIfNeeded(container.mainContext)
                     WatchSync.shared.activate(container: container)
                     // 食物图片：记录 / 食材行按名称查找用户设的图片
                     FoodPhotoIndex.shared.attach(container)

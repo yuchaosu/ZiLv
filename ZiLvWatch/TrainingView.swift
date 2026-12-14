@@ -484,7 +484,7 @@ private struct ControlsPage: View {
                 autoSetSection
             }
             }
-            .navigationTitle(store.training?.title ?? "训练")
+            .navigationTitle(store.training.map { WorkoutTitles.watchDisplay($0.title, exercises: $0.exercises, plan: $0.plan) } ?? "训练")
             .heartRateToolbar(store.displayHeartRate)
         }
     }

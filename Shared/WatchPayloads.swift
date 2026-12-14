@@ -137,6 +137,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var plannedWeightEntry: WeightAmount? = nil
     /// 待选项目的有氧 / HIIT（"cardio" / "hiit"）：计划不预设具体项目，开始前在手表上选。旧版本 / 普通动作没有
     var pickKind: String? = nil
+    /// 力量动作在训练名称里的部位（「胸」「三头」，iPhone 按动作库算好，见 WorkoutTitles）。旧版本 / 有氧没有
+    var titlePart: String? = nil
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }

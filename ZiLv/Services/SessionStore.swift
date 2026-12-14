@@ -171,8 +171,8 @@ enum SessionStore {
             let imported = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
             for r in imported where r.healthWorkoutID == hid && r.sessionUID == nil { context.delete(r) }
         }
-        let hk = strength ? ExerciseLibrary.named("力量训练（综合）") : s.exercises.first.flatMap { ExerciseLibrary.named($0.name) }
-        RecordStore.addWorkout(record, exercise: hk, context: context, health: health)
+        // 「健康」里的类别：手动选过的优先；否则力量为传统 / 功能性力量训练，有氧为实际项目（跑步、骑车…）
+        RecordStore.addWorkout(record, healthType: FitnessActivities.forSession(s), context: context, health: health)
         return sum
     }
 

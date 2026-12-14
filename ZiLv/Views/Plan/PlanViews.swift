@@ -475,7 +475,8 @@ struct PlanDayDetailView: View {
                                                         unit: list[i].weightUnit)
             }
         }
-        let s = WorkoutSession(title: deload ? day.title + "（减量）" : day.title, exercises: list)
+        // 「力量日」「有氧」是这一天的性质，不当训练名称存：留空，显示时按实际做的项目（WorkoutTitles）
+        let s = WorkoutSession(title: WorkoutTitles.storedTitle(day.title, deload: deload), exercises: list)
         context.insert(s)
         plan.recordCompletion(dayID: initialDay.id, date: date)
         WatchSync.shared.pushPlan(context: context)
@@ -497,7 +498,8 @@ struct PlanDayDetailView: View {
         let main = chosen.max { $0.durationMinutes < $1.durationMinutes }
         let exercise = main.flatMap { ExerciseLibrary.named($0.name) }
         let strength = chosen.contains { $0.sets > 0 } && exercise?.category != .cardio
-        let record = WorkoutRecord(date: start, exerciseName: day.title,
+        let name = WorkoutTitles.display(day.title) { WorkoutTitles.auto(names: chosen.map(\.displayName)) }
+        let record = WorkoutRecord(date: start, exerciseName: name,
                                    category: strength ? .strength : (exercise?.category ?? .cardio),
                                    durationMinutes: minutes, met: kcal / max(minutes, 1) * 60 / (CalorieCalculator.bmr(profile.body) / 24),
                                    calories: kcal,

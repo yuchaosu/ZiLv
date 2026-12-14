@@ -47,7 +47,7 @@ struct WatchSyncPrompt: ViewModifier {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "M月d日 HH:mm"
-        let lines = unseen.prefix(5).map { "· \($0.title)（\(f.string(from: $0.endedAt))）" }
+        let lines = unseen.prefix(5).map { "· \(WorkoutTitles.isGeneric($0.title) ? "手表训练" : $0.title)（\(f.string(from: $0.endedAt))）" }
         let more = unseen.count > 5 ? "\n…等 \(unseen.count) 条" : ""
         return lines.joined(separator: "\n") + more + "\n\n同步后会记入运动记录。同步时请保持手表上的紫律打开。"
     }

@@ -247,12 +247,60 @@ final class WorkoutSession {
     var totalVolume: Double { exercises.reduce(0) { $0 + $1.volume } }
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.doneSets.count } }
 
+    /// 显示名称：用户起的名字优先；没起名字（或旧版自动写的「力量日」「有氧」等日子性质）按实际做的项目，见 WorkoutTitles
     var displayTitle: String {
-        if !title.isEmpty { return title }
-        let parts = exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }.filter(\.isStrength)
-            + exercises.compactMap { ExerciseLibrary.named($0.name)?.bodyPart }.filter { !$0.isStrength }
-        let names = Array(NSOrderedSet(array: parts.map(\.title))) as? [String] ?? []
-        return names.isEmpty ? "训练" : names.prefix(3).joined(separator: "+") + "训练"
+        WorkoutTitles.display(title) { WorkoutTitles.auto(exercises) }
+    }
+}
+
+extension WorkoutTitles {
+    /// 按实际做的动作起名：有做完的组只看做过的动作，否则（刚开始）看全部
+    static func auto(_ exercises: [SessionExercise]) -> String {
+        let done = exercises.filter { !$0.doneSets.isEmpty }
+        var parts: [String] = [], strengthNames: [String] = [], cardio: [String] = [], other: [String] = []
+        for e in done.isEmpty ? exercises : done {
+            if let ex = ExerciseLibrary.named(e.name) {
+                if ex.isStrength {
+                    if let p = strengthPart(ex) { parts.append(p) } else { strengthNames.append(e.displayName) }
+                } else if ex.category == .cardio {
+                    cardio.append(e.displayName)   // 带变体：「跑步 · 户外」
+                } else {
+                    other.append(e.displayName)
+                }
+            } else if e.recordType == .weightReps || e.recordType == .reps {
+                strengthNames.append(e.displayName)
+            } else {
+                other.append(e.baseName)
+            }
+        }
+        return compose(strengthParts: parts, strengthNames: strengthNames, cardio: cardio, other: other)
+    }
+
+    /// 按动作名起名（计划里「完成」、旧记录备注里解析出的动作名，可带变体「跑步 · 户外」）；动作库不认得的名字原样当项目
+    static func auto(names: [String]) -> String {
+        var parts: [String] = [], cardio: [String] = [], other: [String] = []
+        for n in names {
+            let base = n.components(separatedBy: " · ").first ?? n
+            guard let ex = ExerciseLibrary.named(n) ?? ExerciseLibrary.named(base) else { other.append(n); continue }
+            if ex.isStrength { parts.append(strengthPart(ex) ?? mixedStrength) }
+            else if ex.category == .cardio { cardio.append(n) }
+            else { other.append(n) }
+        }
+        return compose(strengthParts: parts, cardio: cardio, other: other)
+    }
+
+    /// 力量动作的部位：手臂按主要肌群细分成「二头」「三头」「前臂」；不是力量部位（极少数）为 nil
+    static func strengthPart(_ ex: Exercise) -> String? {
+        guard ex.bodyPart.isStrength else { return nil }
+        if ex.bodyPart == .arms {
+            switch ex.muscles.first {
+            case .biceps: return "二头"
+            case .triceps: return "三头"
+            case .forearms: return "前臂"
+            default: return BodyPart.arms.title
+            }
+        }
+        return ex.bodyPart.title
     }
 }
 
@@ -268,5 +316,69 @@ struct SideBests: Equatable {
         let rm: (Double, Int) -> Double = { w, r in w > 0 && r > 0 ? (r == 1 ? w : w * (1 + Double(r) / 30)) : 0 }
         return SideBests(left: sets.map { rm($0.weight, $0.reps) }.max() ?? 0,
                          right: sets.map { rm($0.weight(.right), $0.rightReps ?? ($0.isUnilateral ? 0 : $0.reps)) }.max() ?? 0)
+    }
+}
+
+extension WorkoutTitles {
+    /// 运动记录备注里记下的动作名（训练生成的「卧推（逐边）：…」、计划完成的「卧推（3 组 × 8 次）」）；只认动作库里有的
+    static func noteExerciseNames(_ note: String) -> [String] {
+        note.split(separator: "\n").compactMap { line -> String? in
+            var s = String(line)
+            if let i = s.firstIndex(of: "：") { s = String(s[..<i]) }
+            if let i = s.firstIndex(of: "（") { s = String(s[..<i]) }
+            s = s.trimmingCharacters(in: .whitespaces)
+            let base = s.components(separatedBy: " · ").first ?? s
+            guard !s.isEmpty, ExerciseLibrary.named(s) ?? ExerciseLibrary.named(base) != nil else { return nil }
+            return s   // 保留变体：「坐姿划船 · V把」
+        }
+    }
+
+    /// 旧版训练生成的运动记录名是「力量日」「有氧」这类日子性质的：改成训练现在的显示名称。
+    /// 只改由训练生成的记录（名称本来就由训练决定，修改训练时也会重写），不碰手动记录。重复执行不会改错
+    static let recordNamesMigratedKey = "workout_record_names_v1"
+
+    /// 启动时执行一次
+    @MainActor
+    static func migrateRecordNamesIfNeeded(_ context: ModelContext, defaults: UserDefaults = .standard) {
+        guard !defaults.bool(forKey: recordNamesMigratedKey) else { return }
+        migrateRecordNames(context)
+        defaults.set(true, forKey: recordNamesMigratedKey)
+    }
+
+    @MainActor @discardableResult
+    static func migrateRecordNames(_ context: ModelContext) -> Int {
+        let records = ((try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? [])
+            .filter { $0.sessionUID != nil && isGeneric($0.exerciseName) }
+        guard !records.isEmpty else { return 0 }
+        let sessions = (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
+        let byUID = Dictionary(sessions.map { ($0.uid, $0) }, uniquingKeysWith: { a, _ in a })
+        var n = 0
+        for r in records {
+            guard let uid = r.sessionUID, let s = byUID[uid] else { continue }
+            let name = s.displayTitle
+            if name != r.exerciseName { r.exerciseName = name; n += 1 }
+        }
+        if n > 0 { try? context.save() }
+        return n
+    }
+}
+
+extension WorkoutRecord {
+    /// 显示名称：旧版自动写的「力量日」「有氧」等日子性质，按备注里记下的实际动作显示（不改存的数据）
+    var displayName: String {
+        guard WorkoutTitles.isGeneric(exerciseName) else { return exerciseName }
+        let names = WorkoutTitles.noteExerciseNames(note)
+        guard !names.isEmpty else { return exerciseName }
+        return WorkoutTitles.display(exerciseName) { WorkoutTitles.auto(names: names) }
+    }
+}
+
+extension WatchLiveState {
+    /// 手表进行中训练的显示名称（旧版手表发来「力量日」「有氧」时按实际项目）
+    var displayTitle: String {
+        WorkoutTitles.display(title) {
+            let done = exercises.filter { !$0.doneSets.isEmpty }
+            return WorkoutTitles.auto(names: (done.isEmpty ? exercises : done).map(\.displayName))
+        }
     }
 }

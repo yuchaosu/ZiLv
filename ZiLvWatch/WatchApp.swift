@@ -49,7 +49,8 @@ struct WatchRootView: View {
 
     var body: some View {
         if let summary = store.summary {
-            WorkoutSummaryView(summary: summary) { store.summary = nil }
+            WorkoutSummaryView(summary: summary,
+                               plan: (store.plan?.days.flatMap(\.exercises) ?? []) + (store.plan?.today?.exercises ?? [])) { store.summary = nil }
         } else if let o = store.outdoorSummary {
             WatchOutdoorSummaryView(result: o) { store.outdoorSummary = nil }
         } else if let s = store.outdoor {

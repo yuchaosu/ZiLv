@@ -200,7 +200,7 @@ struct TodayView: View {
                             Text("运动").font(.headline)
                             ForEach(dayWorkouts) { w in
                                 HStack {
-                                    Text(w.exerciseName)
+                                    Text(w.displayName)
                                     Spacer()
                                     Text("\(Int(w.durationMinutes)) 分钟 · \(Int(w.calories)) 千卡").foregroundStyle(.secondary)
                                 }

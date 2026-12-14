@@ -215,7 +215,7 @@ struct WorkoutRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(record.exerciseName)
+                    Text(record.displayName)
                     if record.importedFromHealth {
                         Image(systemName: "heart.fill").font(.caption2).foregroundStyle(.pink)
                     }
