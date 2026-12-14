@@ -71,6 +71,8 @@ struct ZiLvApp: App {
                     // 饮食模式：液断到期自动退出、重排进食窗口提醒
                     await DietMaintenance.run(container.mainContext)
                     WatchSync.shared.pushToday()
+                    // 设置里打开了「每周自动检查条码更新」：每周一次、只在 Wi‑Fi 下
+                    await BarcodeUpdateChecker.runIfDue(container.mainContext)
                 }
             }
         }

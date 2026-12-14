@@ -195,12 +195,15 @@ struct NutritionLabelScanView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.tourAnchor("label.cancel") } }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $image).ignoresSafeArea() }
+            // 条码清空或改了号：那个号查到的数据库数据一起去掉
+            .onChange(of: edit.barcode) { _, _ in
+                if !edit.barcodeChecked { SourceCompare.remove(named: SourceCompare.barcodeSourceNames, from: &sources, edit: &edit) }
+            }
             .sheet(isPresented: $showBarcodeScanner) {
                 BarcodeScanSheet { code in
                     let result = BarcodeScanResult.apply(code, to: &edit.barcode)
                     scanNote = result.note
-                    edit.barcodeChecked = true
-                    // 同一个号也查：云端数据可能更新了
+                    // 同一个号也查：云端数据可能更新了；查到数据才打对钩
                     Task { await lookupBarcode() }
                 }
             }
@@ -287,6 +290,7 @@ struct NutritionLabelScanView: View {
         if let s = r.source {
             SourceCompare.add(s, to: &sources, edit: &edit, ownName: "成分表")
             edit.barcodeChecked = true
+            edit.barcodeCheckedOn = .now
         }
     }
 
@@ -295,6 +299,7 @@ struct NutritionLabelScanView: View {
         guard !TutorialCenter.isActive else { return }
         // 液体：每 100 mL / 每份毫升按密度 1 存（每 100 g / 克数），记录时按毫升
         let food = edit.makeFood(kind: .product, source: r.source)
+        food.pendingSourcesData = SourceCompare.encodePending(current: edit, sources: sources)
         context.insert(food)
         onSave(food)
         dismiss()
@@ -340,12 +345,21 @@ struct LabelEdit: Equatable {
     var usableAsIngredient = false
     /// 成品切到食材表单时暂存的"按每份标注"（食材表单只显示每 100），切回成品 / 保存时还原
     var hiddenPerServing = false
-    /// 配料表原文（见 ProductHealthViews）
-    var ingredientsText = ""
+    /// 配料表原文（见 ProductHealthViews）；清空时配料表的对钩一起去掉
+    var ingredientsText = "" { didSet { if ingredientsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ingredientsScanned = false } } }
+    /// 扫过 / 查过的条码（数字）。对钩只跟这个号走：条码删了或改成别的号，对钩就没了
+    var checkedBarcode: String?
     /// 这条食物扫过 / 查过条码、拍过营养成分表、拍过配料表（按钮后面的绿色对钩；保存时记下时间）
-    var barcodeChecked = false
+    var barcodeChecked: Bool {
+        get { let d = barcode.filter(\.isNumber); return !d.isEmpty && checkedBarcode == d }
+        set { checkedBarcode = newValue ? barcode.filter(\.isNumber) : nil }
+    }
+    /// 上次按条码查到数据的时间（「上次核对」）
+    var barcodeCheckedOn: Date?
     var labelScanned = false
     var ingredientsScanned = false
+    /// 来源对比里用户已经选定的项（NutrientField.rawValue）：全部选定才算解决
+    var resolvedFields: Set<String> = []
 
     /// 第一个常用单位（兼容只有一个常用单位时的写法）
     var commonUnit: String {

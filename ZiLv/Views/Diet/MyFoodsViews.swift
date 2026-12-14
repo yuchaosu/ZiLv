@@ -30,6 +30,7 @@ extension LabelEdit {
         giReference = f.giReference
         ingredientsText = f.ingredientsText ?? ""
         barcodeChecked = f.hasBarcodeCheck
+        barcodeCheckedOn = f.hasBarcodeCheck ? f.barcodeCheckedAt : nil
         labelScanned = f.hasLabelScan
         ingredientsScanned = f.hasIngredientsScan
     }
@@ -97,9 +98,25 @@ extension LabelEdit {
         f.ingredientsText = ingr.isEmpty ? nil : ingr
         f.kind = kind
         // 扫描过的记下时间（已有的保留第一次的时间）
-        if barcodeChecked, f.barcodeCheckedAt == nil { f.barcodeCheckedAt = .now }
-        if labelScanned, f.labelScannedAt == nil { f.labelScannedAt = .now }
-        if ingredientsScanned, f.ingredientsScannedAt == nil { f.ingredientsScannedAt = .now }
+        // 没扫过 / 删掉了：清掉（成分表记成"删掉了"，不再按来源推断）
+        if barcodeChecked {
+            f.barcodeCheckedAt = barcodeCheckedOn ?? f.barcodeCheckedAt ?? .now
+            f.barcodeCheckedCode = checkedBarcode
+        } else {
+            f.barcodeCheckedAt = nil
+            f.barcodeCheckedCode = ""
+        }
+        if labelScanned {
+            if f.labelScannedAt == nil || f.labelScannedAt == CustomFood.scanRemoved { f.labelScannedAt = .now }
+        } else {
+            // 拍成分表建的要记"删掉了"，否则会按来源推断成拍过
+            f.labelScannedAt = f.source == .label ? CustomFood.scanRemoved : nil
+        }
+        if ingredientsScanned, !ingr.isEmpty {
+            if f.ingredientsScannedAt == nil { f.ingredientsScannedAt = .now }
+        } else {
+            f.ingredientsScannedAt = nil
+        }
     }
 
     /// 内置食物（原始数据）的某个状态
@@ -294,6 +311,10 @@ struct CustomFoodFormView: View {
                 }
             }
             .fullScreenCover(isPresented: $showCamera) { CameraPicker(image: $cameraImage).ignoresSafeArea() }
+            // 条码清空或改了号：那个号查到的数据库数据一起去掉
+            .onChange(of: edit.barcode) { _, _ in
+                if !edit.barcodeChecked { SourceCompare.remove(named: SourceCompare.barcodeSourceNames, from: &sources, edit: &edit) }
+            }
             .onChange(of: cameraImage) { _, img in
                 guard let img else { return }
                 cameraImage = nil
@@ -530,10 +551,23 @@ struct CustomFoodFormView: View {
             }
                 .tourAnchor("foodForm.scanLabel")
             if let sourceNote { Text(sourceNote).font(.footnote).foregroundStyle(.secondary) }
+            if edit.barcodeChecked, let d = edit.barcodeCheckedOn {
+                Text("条码数据上次核对：\(d.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("barcode-checked-on")
+            }
+            if hasBarcodeData {
+                Button(role: .destructive) { removeBarcodeData() } label: { Label("删除条码数据", systemImage: "trash") }
+                    .accessibilityIdentifier("remove-barcode-data")
+            }
+            if hasLabelData {
+                Button(role: .destructive) { removeLabelData() } label: { Label("删除成分表数据", systemImage: "trash") }
+                    .accessibilityIdentifier("remove-label-data")
+            }
         } header: {
             Text("其他来源")
         } footer: {
-            Text("条码会随食物保存，下次扫码先找到你的这条。查到 / 识别到的数值只补空着的项；和已填的不同时在下面列出，由你选择。条码查询使用 Open Food Facts，需要联网。")
+            Text("条码会随食物保存，下次扫码先找到你的这条。查到 / 识别到的数值只补空着的项；和已填的不同时在下面列出，由你选择。扫错了可以删除条码数据 / 成分表数据：去掉条码、对钩和对比，已填的数值保留。条码查询使用 Open Food Facts，需要联网。")
         }
     }
 
@@ -557,8 +591,29 @@ struct CustomFoodFormView: View {
     private func scanned(_ code: String) {
         let result = BarcodeScanResult.apply(code, to: &edit.barcode)
         scanNote = result.note
-        edit.barcodeChecked = true
+        // 对钩看数据库：查到数据才打（lookupBarcode 里）
         Task { await lookupBarcode() }
+    }
+
+    private static let labelSourceNames: Set<String> = ["成分表"]
+    private var hasBarcodeData: Bool {
+        edit.barcodeChecked || sources.contains { SourceCompare.barcodeSourceNames.contains($0.name) }
+    }
+    private var hasLabelData: Bool { edit.labelScanned || sources.contains { Self.labelSourceNames.contains($0.name) } }
+
+    /// 扫错了条码：去掉条码、对钩、条码来源的对比（已填的数值不动）
+    private func removeBarcodeData() {
+        edit.barcode = ""
+        edit.checkedBarcode = nil
+        scanNote = nil
+        sourceNote = nil
+        SourceCompare.remove(named: SourceCompare.barcodeSourceNames, from: &sources, edit: &edit)
+    }
+
+    /// 拍错了成分表：去掉对钩和成分表来源的对比（已填的数值、配料表不动）
+    private func removeLabelData() {
+        edit.labelScanned = false
+        SourceCompare.remove(named: Self.labelSourceNames, from: &sources, edit: &edit)
     }
 
     private func addSource(_ s: NutritionSource) {
@@ -581,6 +636,7 @@ struct CustomFoodFormView: View {
         if let s = r.source {
             addSource(s)
             edit.barcodeChecked = true
+            edit.barcodeCheckedOn = .now
         }
     }
 
@@ -727,6 +783,11 @@ struct CustomFoodFormView: View {
             photo = BuiltInFoodPhoto.find(f.name, in: context)?.photoData
         } else if let e = existing {
             edit = LabelEdit(food: e)
+            // 上次没解决的来源差异：继续显示
+            if let p = SourceCompare.decodePending(e.pendingSourcesData, liquid: edit.liquid) {
+                sources = p.sources
+                edit.resolvedFields = p.resolved
+            }
             photo = e.photoData
             currentKind = e.kind
             // 有数据时展开（成品的钠、纤维等已在营养成分里，只看维生素 / 矿物质 / GI）
@@ -761,6 +822,7 @@ struct CustomFoodFormView: View {
             }
         }
         edit.prepare(for: currentKind)
+        let pending = SourceCompare.encodePending(current: edit, sources: sources)
         let food: CustomFood
         if let e = existing {
             food = e
@@ -773,6 +835,7 @@ struct CustomFoodFormView: View {
             if let f = builtIn { food.basedOnBuiltInKey = CustomFood.builtInKey(f.name, builtInVariant) }
             context.insert(food)
         }
+        food.pendingSourcesData = pending
         try? context.save()
         FoodPhotoIndex.shared.reload(context)
         onSave(food)
@@ -820,6 +883,7 @@ struct CustomFoodRow: View {
                     // 品牌：食材、成品都显示成小标签
                     let brand = food.brand.trimmingCharacters(in: .whitespaces)
                     if !brand.isEmpty { FoodTag(text: brand, color: .teal) }
+                    if food.hasPendingSourceConflict { FoodTag(text: "⚠︎ 来源数值待选", color: .orange) }
                     if showKindTag && food.kind == .product { FoodTag(text: "成品") }
                     if customTag || !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
                     if food.kind == .product { ProductHealthBadge(food: food) }
@@ -871,6 +935,41 @@ struct CustomFoodSections: View {
     }
 }
 
+/// 管理食物库右上角「检查条码更新」：有条码的食物全部到 Open Food Facts 再查一遍，数值变了的标「来源数值待选」
+private struct BarcodeUpdateToolbar: ViewModifier {
+    let enabled: Bool
+    @Environment(\.modelContext) private var context
+    @State private var checking = false
+    @State private var result: String?
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                if enabled {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { Task { await check() } } label: {
+                            if checking { ProgressView() } else { Image(systemName: "arrow.triangle.2.circlepath") }
+                        }
+                        .disabled(checking)
+                        .accessibilityLabel("检查条码更新")
+                        .accessibilityIdentifier("check-barcode-updates")
+                    }
+                }
+            }
+            .alert("检查条码更新", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } })) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(result ?? "")
+            }
+    }
+
+    private func check() async {
+        checking = true
+        defer { checking = false }
+        result = await BarcodeUpdateChecker.run(context: context).summary
+    }
+}
+
 // MARK: - 管理食物库
 
 /// 管理食物库：内置食物 + 自己的食材 / 成品，全部可以编辑。
@@ -901,6 +1000,7 @@ struct MyFoodsView: View {
     @State private var creatingRecipe = false
     @State private var openRecipe: Recipe?
     @State private var deletingRecipe: Recipe?
+    private var hasBarcodeFoods: Bool { foods.contains { BarcodeUpdateChecker.hasCheckableBarcode($0) } }
     /// 示例 / 使用指南时只显示示例菜
     private var shownRecipes: [Recipe] { shownDemo != nil ? [TourDemo.recipe] : recipes }
 
@@ -1021,6 +1121,7 @@ struct MyFoodsView: View {
             } label: { Image(systemName: "plus") }
             .accessibilityLabel("新建")
         }
+        .modifier(BarcodeUpdateToolbar(enabled: shownDemo == nil && !TutorialCenter.isActive && hasBarcodeFoods))
         .navigationDestination(isPresented: $creatingRecipe) {
             BatchEditorView(mode: .newRecipe, meal: MealType.suggested(), date: .now, onDone: {}, initialName: showRecipes ? query : "")
         }

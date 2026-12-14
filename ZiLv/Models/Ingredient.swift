@@ -190,6 +190,10 @@ final class CustomFood {
     var barcodeCheckedAt: Date? = nil
     var labelScannedAt: Date? = nil
     var ingredientsScannedAt: Date? = nil
+    /// 查过的那个条码（数字）；nil = 旧数据（按时间 / 来源推断）。条码改了或删了就不算查过
+    var barcodeCheckedCode: String? = nil
+    /// 来源对比还没解决（数值不同、没逐项选定）：保存下来，下次打开继续显示，直到选定
+    var pendingSourcesData: Data? = nil
 
     init(name: String, variant: String = "", brand: String = "", barcode: String = "",
          per100: Per100, sodiumMg: Double = -1, sugar: Double = -1,
@@ -217,11 +221,23 @@ final class CustomFood {
     }
     var source: IngredientSource { IngredientSource(rawValue: sourceRaw) ?? .custom }
     /// 扫过 / 查过条码：记了时间，或者本来就是扫条码建的
-    var hasBarcodeCheck: Bool { barcodeCheckedAt != nil || source == .barcode }
-    /// 拍过营养成分表：记了时间，或者本来就是拍成分表建的
-    var hasLabelScan: Bool { labelScannedAt != nil || source == .label }
-    /// 拍过配料表（旧数据无从判断：配料表可能是粘贴的，不推断）
-    var hasIngredientsScan: Bool { ingredientsScannedAt != nil }
+    /// 条码删了或换了号就不算
+    var hasBarcodeCheck: Bool {
+        let d = barcode.filter(\.isNumber)
+        guard !d.isEmpty else { return false }
+        if let code = barcodeCheckedCode { return code == d }
+        return barcodeCheckedAt != nil || source == .barcode
+    }
+    /// 拍过营养成分表：记了时间，或者本来就是拍成分表建的（distantPast = 用户删掉了）
+    var hasLabelScan: Bool { labelScannedAt.map { $0 != Self.scanRemoved } ?? (source == .label) }
+    /// 拍过配料表（旧数据无从判断：配料表可能是粘贴的，不推断）；配料表清空了就不算
+    var hasIngredientsScan: Bool {
+        ingredientsScannedAt != nil && !(ingredientsText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    /// 扫描记录被用户删掉（不再按来源推断）
+    static let scanRemoved = Date.distantPast
+    /// 有没解决的来源差异
+    var hasPendingSourceConflict: Bool { pendingSourcesData != nil }
     var kind: FoodKind {
         get { FoodKind(rawValue: kindRaw) ?? Self.inferKind(source: source, brand: brand, barcode: barcode) }
         set { kindRaw = newValue.rawValue }

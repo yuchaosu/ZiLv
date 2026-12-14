@@ -172,6 +172,7 @@ struct UnitsSettingsView: View {
     @AppStorage(VolumeUnit.defaultsKey) private var volumeUnitRaw = VolumeUnit.ml.rawValue
     @AppStorage(HealthStandard.storageKey) private var standardRaw = HealthStandard.china.rawValue
     @AppStorage(AnalysisDisplay.showAllKey) private var showAllStandards = true
+    @AppStorage(BarcodeUpdateChecker.autoKey) private var barcodeAutoCheck = false
     @Query private var profiles: [UserProfile]
     @State private var picking = false
 
@@ -268,6 +269,14 @@ struct UnitsSettingsView: View {
                 Text("营养标准")
             } footer: {
                 Text("主标准用于每日营养目标、首页圆环、日历里的结论、教练摘要和“占目标的百分比”。打开「分析时显示全部标准」后，成分健康度、营养分析等卡片最上面按中国、美国、欧盟各一行列出结论（主标准排第一），点一行展开详情；营养素表同时列出三种参考值，占比仍按主标准算。")
+            }
+            Section {
+                Toggle("每周自动检查条码更新", isOn: $barcodeAutoCheck)
+                    .accessibilityIdentifier("settings.barcodeAutoCheck")
+            } header: {
+                Text("条码数据")
+            } footer: {
+                Text("打开后每周一次、只在 Wi‑Fi 下，把有条码的食物到 Open Food Facts 再查一遍（只发送条码号）。数值和你保存的不同时，食物库里标「来源数值待选」，进去逐项选择；你的数值不会被自动改掉。也可以在「管理食物库」右上角随时手动检查。")
             }
         }
         // 使用指南「数据与设置」：滚到要讲的那一行

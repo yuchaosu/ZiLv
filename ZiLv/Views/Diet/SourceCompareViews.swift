@@ -10,22 +10,29 @@ struct SourceCompareSection: View {
         if sources.count > 1 {
             let rows = SourceCompare.rows(current: edit, sources: sources)
             let differing = rows.filter(\.differs)
+            let open = differing.filter { !edit.resolvedFields.contains($0.field.rawValue) }
             Section {
                 if differing.isEmpty {
                     Label("\(sources.map(\.name).joined(separator: "、"))的数值一致", systemImage: "checkmark.circle.fill")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
                         .listRowBackground(Color.green.opacity(0.12))
                 } else {
-                    Label(sources.count == 2 ? "两个来源数值不同，请选择" : "几个来源数值不同，请选择", systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .labelStyle(SourceWarningLabelStyle())
-                        .listRowBackground(Color.yellow.opacity(0.18))
-                        .tourAnchor("sources.differ")
+                    if open.isEmpty {
+                        Label("数值不同的 \(differing.count) 项都已选定", systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
+                            .listRowBackground(Color.green.opacity(0.12))
+                    } else {
+                        Label("\(open.count) 项数值不同，请逐项选择", systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .labelStyle(SourceWarningLabelStyle())
+                            .listRowBackground(Color.yellow.opacity(0.18))
+                            .tourAnchor("sources.differ")
+                    }
                     ForEach(differing) { row in
                         SourceChoiceRow(row: row, sources: sources, basis: basis, edit: $edit)
                     }
                 }
-                DisclosureGroup("全部对比（\(basis)）") {
+                DisclosureGroup("全部对比（\(basis.title)）") {
                     Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 6) {
                         GridRow {
                             Text("").gridColumnAlignment(.leading)
@@ -36,7 +43,7 @@ struct SourceCompareSection: View {
                             GridRow {
                                 Text(row.field.title).gridColumnAlignment(.leading)
                                 ForEach(Array(row.values.enumerated()), id: \.offset) { _, v in
-                                    Text(v.map { Self.format($0, row.field) } ?? "—")
+                                    Text(v.map { Self.format($0 * basis.factor, row.field) } ?? "—")
                                         .foregroundStyle(row.differs ? Color.orange : .primary)
                                         .fontWeight(row.differs ? .bold : .regular)
                                 }
@@ -49,15 +56,34 @@ struct SourceCompareSection: View {
             } header: {
                 Text("来源对比")
             } footer: {
-                Text("按\(basis)比较，相差 1% 以上就列出。只是提示：点一个来源的数值改用它，或自己输入；不选就保留当前填的。")
+                Text("按\(basis.title)显示（和包装上的营养成分表一致），相差 1% 以上就列出。点一个来源的数值改用它，或自己输入。没逐项选定前，这个提醒会随食物保存，下次打开继续显示。")
             }
         }
     }
 
-    private var basis: String { edit.liquid ? "每 100 mL" : "每 100 g" }
+    private var basis: CompareBasis { CompareBasis(edit) }
 
     static func format(_ v: Double, _ f: NutrientField) -> String {
         f == .kcal || f.unit == "mg" ? String(format: "%.0f", v) : String(format: "%.1f", v)
+    }
+}
+
+/// 对比按表单的标注基准显示：按每份标注就显示每份（和包装上一致，不用再换算），否则每 100 g / mL
+struct CompareBasis {
+    let title: String
+    /// 单位后面的分母，如「份」「100 g」
+    let short: String
+    /// 每 100 g / mL 的数值 × factor = 显示的数值
+    let factor: Double
+
+    init(_ e: LabelEdit) {
+        if e.perServing, e.servingGrams > 0 {
+            let amt = e.liquid ? VolumeUnit.current.text(e.servingGrams) : "\(e.servingGrams.trimmedNumber) g"
+            let u = e.unit.trimmingCharacters(in: .whitespaces).isEmpty ? "份" : e.unit
+            title = "每\(u)（\(amt)）"; short = u; factor = e.basisFactor
+        } else {
+            title = e.liquid ? "每 100 mL" : "每 100 g"; short = e.liquid ? "100 mL" : "100 g"; factor = 1
+        }
     }
 }
 
@@ -75,7 +101,7 @@ private struct SourceWarningLabelStyle: LabelStyle {
 private struct SourceChoiceRow: View {
     let row: SourceCompare.Row
     let sources: [NutritionSource]
-    let basis: String
+    let basis: CompareBasis
     @Binding var edit: LabelEdit
     @State private var custom: Double?
     @State private var typing = false
@@ -84,17 +110,26 @@ private struct SourceChoiceRow: View {
         let f = row.field
         let cur = edit.per100Unit(f)
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(f.title)（\(f.unit)/\(basis.replacingOccurrences(of: "每 ", with: ""))）").font(.subheadline)
+            HStack(spacing: 4) {
+                Text("\(f.title)（\(f.unit)/\(basis.short)）").font(.subheadline)
+                if edit.resolvedFields.contains(f.rawValue) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
+                        .accessibilityLabel("已选定")
+                } else {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).font(.caption)
+                        .accessibilityLabel("待选择")
+                }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(sources.enumerated()), id: \.element.id) { i, s in
                         if let v = row.values[i] {
-                            let on = !typing && cur.map { abs($0 - v) < 0.0001 } == true
+                            let on = !typing && edit.resolvedFields.contains(f.rawValue) && cur.map { abs($0 - v) < 0.0001 } == true
                             Button {
                                 typing = false
                                 SourceCompare.pick(f, per100: v, into: &edit)
                             } label: {
-                                chip("\(s.name) \(SourceCompareSection.format(v, f))", on: on)
+                                chip("\(s.name) \(SourceCompareSection.format(v * basis.factor, f))", on: on)
                             }
                             .buttonStyle(.borderless)
                         }
@@ -105,9 +140,9 @@ private struct SourceChoiceRow: View {
             }
             if typing {
                 HStack {
-                    TextField("填\(basis)的数值", value: Binding(get: { custom }, set: {
+                    TextField("填\(basis.title)的数值", value: Binding(get: { custom }, set: {
                         custom = $0.map { max($0, 0) }
-                        if let v = custom { SourceCompare.pick(f, per100: v, into: &edit) }
+                        if let v = custom { SourceCompare.pick(f, per100: v / basis.factor, into: &edit) }
                     }), format: .number.precision(.fractionLength(0...1)).grouping(.never))
                     .keyboardType(.decimalPad).monospacedDigit()
                     Text(f.unit).foregroundStyle(.secondary)

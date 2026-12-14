@@ -47,7 +47,7 @@ enum NutrientField: String, CaseIterable, Identifiable {
 }
 
 /// 来源差异的判定阈值（集中在这里，方便调整）。只是提示，由用户决定用哪个。
-/// 按每 100 g / 100 mL 比较：相差超过较大值的 relative，且超过绝对下限（只吸收标签取整）才算不同
+/// 按表单的标注基准（每份或每 100 g / mL）比较：相差超过较大值的 relative，且超过绝对下限（只吸收标签取整）才算不同
 enum SourceTolerance {
     /// 相对差异：1%
     static let relative = 0.01
@@ -110,7 +110,9 @@ enum SourceCompare {
             let cur = current.per100Unit(f)
             let vals = sources.map { $0.per100(f) }
             guard cur != nil || vals.contains(where: { $0 != nil }) else { return nil }
-            let all = vals.compactMap { $0 }
+            // 按表单的标注基准比较（按每份标注就比每份的数，标签取整的误差按每份算）
+            let k = current.perServing && current.servingGrams > 0 ? current.basisFactor : 1
+            let all = vals.compactMap { $0.map { $0 * k } }
             var diff = false
             for i in all.indices { for j in all.indices where j > i && differs(all[i], all[j], f) { diff = true } }
             return Row(field: f, current: cur, values: vals, differs: diff)
@@ -151,14 +153,70 @@ enum SourceCompare {
     /// 同名来源（重拍、重查）替换旧的；再按 merge 只补空项
     static func add(_ s: NutritionSource, to sources: inout [NutritionSource], edit e: inout LabelEdit, ownName: String) {
         if sources.isEmpty, !e.hasNoNutrition { sources.append(NutritionSource(name: ownName, edit: e)) }
+        let previous = sources.first { $0.name == s.name }
         sources.removeAll { $0.name == s.name }
         sources.append(s)
+        // 已选定的项：同一来源重查 / 重拍，数值变了才重新算没解决；新来源和选定值不同也重新算
+        for f in NutrientField.allCases where e.resolvedFields.contains(f.rawValue) {
+            guard let v = s.per100(f) else { continue }
+            if let previous {
+                if let old = previous.per100(f), !differs(v, old, f) { continue }
+                if previous.per100(f) == nil, let cur = e.per100Unit(f), !differs(v, cur, f) { continue }
+                e.resolvedFields.remove(f.rawValue)
+            } else if let cur = e.per100Unit(f), differs(v, cur, f) {
+                e.resolvedFields.remove(f.rawValue)
+            }
+        }
         merge(s, into: &e)
     }
 
-    /// 选用某个来源的值（换算到表单的标注基准）
+    /// 选用某个来源的值（换算到表单的标注基准），这一项算选定了
     static func pick(_ f: NutrientField, per100 v: Double, into e: inout LabelEdit) {
         e[keyPath: f.keyPath] = v * e.basisFactor
+        e.resolvedFields.insert(f.rawValue)
+    }
+
+    /// 数值不同、还没选定的项
+    static func unresolved(current: LabelEdit, sources: [NutritionSource]) -> [Row] {
+        guard sources.count > 1 else { return [] }
+        return rows(current: current, sources: sources).filter { $0.differs && !current.resolvedFields.contains($0.field.rawValue) }
+    }
+
+    /// 按条码查到的来源（条码数据库 / 我存过的同条码食物）
+    static let barcodeSourceNames: Set<String> = ["条码数据库", "我的食物"]
+
+    /// 删掉某几个来源（删除扫码 / 成分表数据）；只剩一个时不再对比
+    static func remove(named names: Set<String>, from sources: inout [NutritionSource], edit e: inout LabelEdit) {
+        sources.removeAll { names.contains($0.name) }
+        if sources.count <= 1 { sources = []; e.resolvedFields = [] }
+    }
+
+    // MARK: 没解决的对比随食物保存，下次打开继续显示
+
+    private struct Stored: Codable {
+        struct Item: Codable { var name: String; var values: [String: Double] }
+        var sources: [Item]
+        var resolved: [String]
+    }
+
+    /// 还有没解决的差异才存；全部选定（或没差异）返回 nil
+    static func encodePending(current: LabelEdit, sources: [NutritionSource]) -> Data? {
+        guard !unresolved(current: current, sources: sources).isEmpty else { return nil }
+        let items = sources.map { s in
+            Stored.Item(name: s.name, values: Dictionary(uniqueKeysWithValues: NutrientField.allCases.compactMap { f in s.per100(f).map { (f.rawValue, $0) } }))
+        }
+        return try? JSONEncoder().encode(Stored(sources: items, resolved: current.resolvedFields.sorted()))
+    }
+
+    /// 读回来源（数值按每 100 g / mL）和已选定的项
+    static func decodePending(_ data: Data?, liquid: Bool) -> (sources: [NutritionSource], resolved: Set<String>)? {
+        guard let data, let st = try? JSONDecoder().decode(Stored.self, from: data), st.sources.count > 1 else { return nil }
+        let sources = st.sources.map { item -> NutritionSource in
+            var e = LabelEdit(); e.liquid = liquid
+            for f in NutrientField.allCases { e[keyPath: f.keyPath] = item.values[f.rawValue] }
+            return NutritionSource(name: item.name, edit: e)
+        }
+        return (sources, Set(st.resolved))
     }
 }
 

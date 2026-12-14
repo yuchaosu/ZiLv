@@ -86,7 +86,7 @@ final class FoodLibraryExtrasTests: XCTestCase {
 
     func testScanMarksInferredFromSource() {
         let label = CustomFood(name: "饼干", per100: Per100(kcal: 450, protein: 6, carbs: 60, fat: 20), source: .label)
-        let barcode = CustomFood(name: "牛奶", per100: Per100(kcal: 60, protein: 3, carbs: 5, fat: 3), source: .barcode)
+        let barcode = CustomFood(name: "牛奶", barcode: "6901234567890", per100: Per100(kcal: 60, protein: 3, carbs: 5, fat: 3), source: .barcode)
         let manual = CustomFood(name: "鸡胸", per100: Per100(kcal: 120, protein: 23, carbs: 0, fat: 2), source: .custom)
         XCTAssertTrue(label.hasLabelScan); XCTAssertFalse(label.hasBarcodeCheck)
         XCTAssertTrue(barcode.hasBarcodeCheck); XCTAssertFalse(barcode.hasLabelScan)
@@ -102,7 +102,9 @@ final class FoodLibraryExtrasTests: XCTestCase {
         context.insert(f)
         var e = LabelEdit(food: f)
         XCTAssertFalse(e.barcodeChecked || e.labelScanned || e.ingredientsScanned)
+        e.barcode = "6901234567890"
         e.barcodeChecked = true
+        e.ingredientsText = "鸡胸肉"
         e.ingredientsScanned = true
         e.apply(to: f, kind: .ingredient)
         try context.save()
@@ -132,7 +134,7 @@ final class FoodLibraryExtrasTests: XCTestCase {
         XCTAssertNotNil(made.labelScannedAt, "从拍成分表新建：保存时记下")
         XCTAssertNotNil(made.ingredientsScannedAt)
         var b = LabelReading()
-        b.source = .barcode; b.ingredientsText = "配料：生牛乳"
+        b.source = .barcode; b.barcode = "6901234567890"; b.ingredientsText = "配料：生牛乳"
         let be = LabelEdit(b)
         XCTAssertTrue(be.barcodeChecked)
         XCTAssertFalse(be.labelScanned)
