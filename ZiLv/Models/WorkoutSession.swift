@@ -25,7 +25,7 @@ enum SetKind: String, Codable, CaseIterable {
     }
 }
 
-struct WorkoutSet: Codable, Identifiable, Hashable {
+struct WorkoutSet: Codable, Identifiable, Hashable, HintedSet {
     var id = UUID()
     var kind: SetKind = .working
     var weight: Double = 0
@@ -50,6 +50,9 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var doneAt: Date? = nil
     /// 距离的来源（DistanceSource.rawValue）：nil = 用户填的（旧数据也是）；「健康」自动取的为 health
     var distanceSourceRaw: String? = nil
+    /// 灰色参考值与用户填过的字段（见 Shared/SetHint.swift；旧数据没有 = nil）
+    var hint: SetHint? = nil
+    var filled: SetFields? = nil
 
     var distanceSource: DistanceSource? {
         get { distanceSourceRaw.flatMap(DistanceSource.init(rawValue:)) }

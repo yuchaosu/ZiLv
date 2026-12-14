@@ -175,14 +175,16 @@ enum WatchPayloadMapper {
         WatchSetDTO(id: s.id, kind: WatchSetKind(rawValue: s.kind.rawValue) ?? .working, weight: s.weight,
                     reps: s.reps, seconds: s.seconds, distanceKm: s.distanceKm, done: s.done, rir: s.rir,
                     rightWeight: s.rightWeight, rightReps: s.rightReps, rightSeconds: s.rightSeconds,
-                    weightEntry: s.weightEntry, rightWeightEntry: s.rightWeightEntry, leftDone: s.leftDone)
+                    weightEntry: s.weightEntry, rightWeightEntry: s.rightWeightEntry, leftDone: s.leftDone,
+                    hint: s.hint, filled: s.filled)
     }
 
     static func workoutSet(_ d: WatchSetDTO) -> WorkoutSet {
         WorkoutSet(id: d.id, kind: SetKind(rawValue: d.kind.rawValue) ?? .working, weight: d.weight,
                    reps: d.reps, seconds: d.seconds, distanceKm: d.distanceKm, done: d.done, rir: d.rir,
                    rightWeight: d.rightWeight, rightReps: d.rightReps, rightSeconds: d.rightSeconds,
-                   weightEntry: d.weightEntry, rightWeightEntry: d.rightWeightEntry, leftDone: d.leftDone)
+                   weightEntry: d.weightEntry, rightWeightEntry: d.rightWeightEntry, leftDone: d.leftDone,
+                   hint: d.hint, filled: d.filled)
     }
 
     /// 手表结束的训练 → 本地 WorkoutSession（已结束，uid 与手表一致以便去重）

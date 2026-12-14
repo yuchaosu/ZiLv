@@ -29,7 +29,7 @@ enum WatchRecordType: String, Codable, Sendable {
 }
 
 /// 一组的数据
-struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
+struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable, HintedSet {
     var id = UUID()
     var kind: WatchSetKind = .working
     var weight: Double = 0
@@ -47,6 +47,9 @@ struct WatchSetDTO: Codable, Hashable, Identifiable, Sendable {
     var rightWeightEntry: WeightAmount? = nil
     /// 逐边：左侧已做完、右侧还没（旧版本没有 = nil）
     var leftDone: Bool? = nil
+    /// 灰色参考值与用户填过的字段（见 Shared/SetHint.swift；旧版本没有 = nil）
+    var hint: SetHint? = nil
+    var filled: SetFields? = nil
 
     /// 容量（重量 × 次数），热身组和未完成的组不计；单侧组两侧相加（双手各一个见 WatchFinishedExercise.volume）
     var volume: Double { sidedVolume }
