@@ -158,9 +158,11 @@ final class FoodInfoTests: XCTestCase {
         for f in FoodDatabase.all {
             for v in f.variants {
                 let input = FoodInfo.builtIn(f, variant: v.label).analysis
-                XCTAssertNotNil(input.nutrition.sodiumMg, "\(f.name)|\(v.label) 缺钠")
+                // 成分表导入的条目：表里钠是「—」的不补 0，少一盏灯
+                if !f.isFromCFCT { XCTAssertNotNil(input.nutrition.sodiumMg, "\(f.name)|\(v.label) 缺钠") }
+                let minLights = f.isFromCFCT && input.nutrition.sodiumMg == nil ? 1 : 2
                 for s in HealthStandard.allCases {
-                    XCTAssertGreaterThanOrEqual(input.report(standard: s).lights.count, 2, "\(f.name)|\(v.label) \(s)")
+                    XCTAssertGreaterThanOrEqual(input.report(standard: s).lights.count, minLights, "\(f.name)|\(v.label) \(s)")
                 }
             }
         }

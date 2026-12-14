@@ -36,56 +36,67 @@ enum HiddenBuiltInFoods {
     }
 }
 
-/// 管理食物库的列表：内置食物按拼音首字母分节（排序预先算好一次），自己的食物按新建时间
+/// 管理食物库的列表：内置食物按类别分节、节内按拼音排（排序预先算好一次），自己的食物按新建时间。
+/// 原有条目和成分表导入的条目混在一起排，不分先后
 enum FoodLibrary {
-    struct LetterSection: Identifiable, Equatable {
-        let letter: String
+    struct BuiltInSection: Identifiable, Equatable {
+        let group: FoodGroup
         let foods: [FoodItem]
-        var id: String { letter }
+        var id: String { group.rawValue }
+        var title: String { group.title }
     }
 
-    /// 排序用的拼音（小写、去声调）
+    /// 排序用的拼音（小写、去声调，字与字之间空格）。逐字查拼音（按字缓存，见 SearchText.pinyin）：
+    /// 上千个名称整串转写要半秒多，逐字查快得多
     static func sortKey(_ name: String) -> String {
-        (name.applyingTransform(.mandarinToLatin, reverse: false)?
-            .applyingTransform(.stripDiacritics, reverse: false) ?? name).lowercased()
+        var out = ""
+        var lastHan = false
+        for ch in name.lowercased() {
+            if let u = ch.unicodeScalars.first, ch.unicodeScalars.count == 1, SearchText.isHan(u.value) {
+                let p = SearchText.pinyin(u.value)
+                if !out.isEmpty && !out.hasSuffix(" ") { out += " " }
+                out += p.isEmpty ? String(ch) : String(decoding: p, as: UTF8.self)
+                lastHan = true
+            } else {
+                if lastHan && (ch.isLetter || ch.isNumber) { out += " " }
+                out.append(ch)
+                lastHan = false
+            }
+        }
+        return out
     }
 
-    /// 全部内置食物，按拼音排好、按首字母分节（A–Z，其余归到 #）。只算一次
-    static let builtInSections: [LetterSection] = sections(FoodDatabase.all)
+    /// 全部内置食物按拼音排好（只算一次；搜索索引也用这个顺序，同分时不按来源排）
+    static let pinyinSorted: [FoodItem] = FoodDatabase.all.map { (sortKey($0.name), $0) }
+        .sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1.name < $1.1.name }
+        .map(\.1)
 
-    static func sections(_ items: [FoodItem]) -> [LetterSection] {
-        let keyed = items.map { (sortKey($0.name), $0) }.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1.name < $1.1.name }
-        var out: [LetterSection] = []
-        var cur = "", bucket: [FoodItem] = []
-        for (k, f) in keyed {
-            let c = k.first.map { String($0).uppercased() } ?? "#"
-            let letter = c.count == 1 && ("A"..."Z").contains(c) ? c : "#"
-            if letter != cur, !bucket.isEmpty { out.append(LetterSection(letter: cur, foods: bucket)); bucket = [] }
-            cur = letter
-            bucket.append(f)
-        }
-        if !bucket.isEmpty { out.append(LetterSection(letter: cur, foods: bucket)) }
-        // # 放最后
-        return out.filter { $0.letter != "#" } + out.filter { $0.letter == "#" }
+    /// 全部内置食物，按类别分节（类别顺序见 FoodGroup），节内按拼音。只算一次
+    static let builtInSections: [BuiltInSection] = sections(pinyinSorted)
+
+    /// items 已按拼音排好
+    static func sections(_ items: [FoodItem]) -> [BuiltInSection] {
+        let by = Dictionary(grouping: items, by: \.group)
+        return FoodGroup.allCases.compactMap { g in by[g].map { BuiltInSection(group: g, foods: $0) } }
     }
 
     /// 去掉隐藏的（没有隐藏时直接用预先算好的）
-    static func visibleSections(hidden: Set<String>) -> [LetterSection] {
+    static func visibleSections(hidden: Set<String>) -> [BuiltInSection] {
         guard !hidden.isEmpty else { return builtInSections }
         return builtInSections.compactMap { s in
             let fs = s.foods.filter { !hidden.contains($0.name) }
-            return fs.isEmpty ? nil : LetterSection(letter: s.letter, foods: fs)
+            return fs.isEmpty ? nil : BuiltInSection(group: s.group, foods: fs)
         }
     }
 
     /// 某一栏里的内置食物：只放在「食材」栏（内置库是原料和常见菜；快餐店的菜品不在这里）
     static func builtInCount(tab: FoodKind, hidden: Set<String>) -> Int {
-        tab == .ingredient ? FoodDatabase.all.count - FoodDatabase.all.filter { hidden.contains($0.name) }.count : 0
+        tab == .ingredient ? FoodDatabase.all.count - hidden.filter { FoodDatabase.named($0) != nil }.count : 0
     }
 
     /// 已隐藏的内置食物（按拼音排序；名称已不在内置库里的忽略）
     static func hiddenFoods(_ hidden: Set<String>) -> [FoodItem] {
-        builtInSections.flatMap(\.foods).filter { hidden.contains($0.name) }
+        pinyinSorted.filter { hidden.contains($0.name) }
     }
 }
 

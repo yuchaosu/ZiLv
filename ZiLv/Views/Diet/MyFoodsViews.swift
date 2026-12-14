@@ -1039,9 +1039,9 @@ struct MyFoodsView: View {
                     if !withBuiltIn { Text(Self.footer(builtIn: false)) }
                 }
                 if withBuiltIn {
-                    // 几百条：按首字母分节，List 只画屏幕上的；排序预先算好
+                    // 上千条：按类别分节，List 只画屏幕上的；排序预先算好
                     ForEach(FoodLibrary.visibleSections(hidden: hidden)) { sec in
-                        Section(sec.id == FoodLibrary.builtInSections.first?.id ? "内置食物 · \(sec.letter)" : sec.letter) {
+                        Section(sec.id == FoodLibrary.builtInSections.first?.id ? "内置食物 · \(sec.title)（\(sec.foods.count)）" : "\(sec.title)（\(sec.foods.count)）") {
                             ForEach(sec.foods) { f in builtInRow(f, reason: nil) }
                         }
                     }
@@ -1084,6 +1084,7 @@ struct MyFoodsView: View {
         }
         .searchable(text: $query, prompt: showRecipes ? "搜索菜谱（菜名、食材）" : withBuiltIn ? "搜索食物库" : "搜索我的成品")
         .task(id: foods.count) {
+            await FoodSearch.prewarmBuiltIn()
             await SemanticEmbedder.prewarmInBackground(FoodDatabase.all.map(\.name) + foods.map(\.name))
         }
         .navigationTitle("管理食物库")

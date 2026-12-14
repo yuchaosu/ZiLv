@@ -35,6 +35,10 @@ struct FoodVariant: Hashable {
     /// 该状态下 1 个单位的可食部克数；nil 表示沿用食材默认值
     var unitGrams: Double?
     var unit: String?
+    /// 成分表导入的条目自带每 100 g 的维生素矿物质（Micro.allCases 顺序，nil = 没有数据）；原有条目查 MicronutrientTable
+    var micros: [Double?]? = nil
+    /// 《中国食物成分表》的食物编码（导入的条目才有）
+    var code: String? = nil
 }
 
 struct FoodItem: Identifiable, Hashable {
@@ -44,6 +48,10 @@ struct FoodItem: Identifiable, Hashable {
     let unit: String
     let unitGrams: Double
     let variants: [FoodVariant]
+    /// 类别（管理食物库分节、语义搜索、没有配图时的图标）
+    var group: FoodGroup = .other
+    /// 液体的密度（成分表导入的牛奶、豆浆、植物油等）；原有条目见 FoodDatabase.liquidDensity
+    var liquidDensity: Double? = nil
 
     var defaultVariant: FoodVariant { variants[0] }
     var hasVariants: Bool { variants.count > 1 }
@@ -53,7 +61,9 @@ struct FoodItem: Identifiable, Hashable {
     func unit(for v: FoodVariant) -> String { v.unit ?? unit }
     func unitGrams(for v: FoodVariant) -> Double { v.unitGrams ?? unitGrams }
     /// 液体（饮料、奶、油、酱油…）的密度 g/mL；固体为 nil
-    var density: Double? { FoodDatabase.liquidDensity[name] }
+    var density: Double? { liquidDensity ?? FoodDatabase.liquidDensity[name] }
+    /// 来自《中国食物成分表》导入（不是原有手工整理的条目）：只用于标注数据来源，不影响排序
+    var isFromCFCT: Bool { defaultVariant.code != nil }
     /// 列表里的份量说明：1盒 ≈ 250 mL / 1个 ≈ 50 g
     var servingText: String {
         if let d = density { return "1\(servingUnit) ≈ \(VolumeUnit.current.text(servingGrams / d))" }
@@ -121,7 +131,21 @@ enum FoodDatabase {
 
     // 参考《中国食物成分表》第 6 版及 USDA FoodData Central；
     // 熟肉按烹调失水约 30% 推算，菜肴为常见家庭做法估算值。
-    static let all: [FoodItem] = [
+    /// 全部内置食物：原有条目 + 《中国食物成分表》第 6 版导入的条目（同一种食物只有一条，见 tools/nutrition/CFCT_IMPORT_REPORT.md）。
+    /// 第一次用到时才读成分表数据
+    static let all: [FoodItem] = original + CFCTFoods.items
+
+    /// 原有的手工整理条目（带常用单位、配图、GI）。名称和状态是饮食记录、隐藏设置、自定义副本引用的键，不能改
+    static let original: [FoodItem] = originalList.map { f in
+        var f = f
+        f.group = FoodGroup.curated[f.name] ?? .other
+        return f
+    }
+
+    private static let originalByName: [String: FoodItem] = Dictionary(original.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+    private static let importedByName: [String: FoodItem] = Dictionary(CFCTFoods.items.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+
+    private static let originalList: [FoodItem] = [
         // 主食（生重与熟重差别极大，务必选对状态）
         V("米饭", ["白米饭", "大米饭", "白饭", "大米", "生米"], unit: "碗", grams: 150, [
             ("熟", P(116, 2.6, 0.3, 25.9), nil),
@@ -183,7 +207,7 @@ enum FoodDatabase {
         F("粽子", [], 200, 4.0, 2.0, 41.0, 150, "个"),
         F("肠粉", [], 120, 3.5, 3.0, 20.0, 250),
         F("面粉", ["小麦粉"], 362, 11.0, 1.5, 74.0, 100),
-        F("淀粉", ["生粉", "玉米淀粉"], 346, 0.2, 0.1, 85.0, 10, "勺"),
+        F("淀粉", ["生粉"], 346, 0.2, 0.1, 85.0, 10, "勺"),
 
         // 蛋
         V("鸡蛋", ["蛋", "鸡蛋（整）"], unit: "颗", grams: 50, [
@@ -221,7 +245,7 @@ enum FoodDatabase {
         ]),
 
         // 畜肉
-        V("牛肉（瘦）", ["牛肉", "牛里脊", "牛腱子", "牛腩"], unit: "份", grams: 100, [
+        V("牛肉（瘦）", ["牛里脊"], unit: "份", grams: 100, [
             ("生", P(106, 20.2, 2.3, 1.2), nil),
             ("熟（炖/卤）", P(165, 31.0, 3.5, 1.8), nil)
         ]),
@@ -244,21 +268,21 @@ enum FoodDatabase {
             ("熟（去骨计）", P(300, 24.0, 22.0, 1.0), nil)
         ]),
         V("羊肉", ["羊肉（瘦）"], unit: "份", grams: 100, [("生", P(118, 20.5, 3.9, 0.2), nil), ("熟", P(180, 28.0, 6.0, 0.3), nil)]),
-        F("火腿肠", ["香肠"], 212, 14.0, 10.4, 15.6, 60, "根"),
+        F("火腿肠", [], 212, 14.0, 10.4, 15.6, 60, "根"),
         F("培根", [], 400, 13.0, 38.0, 1.4, 15, "片"),
 
         // 水产
         V("三文鱼", ["鲑鱼"], unit: "份", grams: 100, [("生", P(208, 20.4, 13.4, 0), nil), ("熟", P(206, 22.1, 12.4, 0), nil)]),
-        V("鱼肉", ["鱼", "草鱼", "鲈鱼", "鲫鱼", "鳕鱼", "龙利鱼", "巴沙鱼"], unit: "份", grams: 150, [
+        V("鱼肉", ["鱼", "龙利鱼", "巴沙鱼"], unit: "份", grams: 150, [
             ("生", P(105, 18.6, 3.4, 0), nil),
             ("清蒸", P(120, 21.0, 3.8, 0), nil),
             ("煎/炸", P(200, 20.0, 12.0, 3.0), nil)
         ]),
-        V("虾", ["虾仁", "基围虾", "大虾"], unit: "份", grams: 100, [("生", P(93, 18.6, 0.8, 2.8), nil), ("熟", P(99, 20.9, 1.1, 0.2), nil)]),
+        V("虾", ["虾仁", "大虾"], unit: "份", grams: 100, [("生", P(93, 18.6, 0.8, 2.8), nil), ("熟", P(99, 20.9, 1.1, 0.2), nil)]),
         F("金枪鱼罐头", ["金枪鱼"], 116, 26.0, 1.0, 0.0, 80, "罐"),
 
         // 豆制品、奶
-        V("豆腐", ["北豆腐", "老豆腐"], unit: "块", grams: 100, [
+        V("豆腐", ["老豆腐"], unit: "块", grams: 100, [
             ("生", P(98, 12.2, 4.8, 1.5), nil),
             ("煎（含油）", P(180, 13.0, 13.0, 2.0), nil)
         ]),
@@ -274,27 +298,27 @@ enum FoodDatabase {
         F("蛋白粉", ["乳清蛋白"], 380, 75.0, 5.0, 8.0, 30, "勺"),
 
         // 蔬菜
-        Veg("西兰花", ["西蓝花", "花椰菜"], 36, 4.1, 0.6, 4.3),
+        Veg("西兰花", ["西蓝花"], 36, 4.1, 0.6, 4.3),
         Veg("菠菜", [], 28, 2.6, 0.3, 4.5),
         Veg("生菜", [], 15, 1.3, 0.3, 2.0, 100),
-        Veg("白菜", ["大白菜", "娃娃菜"], 20, 1.5, 0.1, 3.2),
-        Veg("青菜", ["小白菜", "油菜", "上海青", "菜心"], 18, 1.6, 0.3, 2.7),
+        Veg("白菜", ["大白菜"], 20, 1.5, 0.1, 3.2),
+        Veg("青菜", ["小白菜", "上海青"], 18, 1.6, 0.3, 2.7),
         Veg("黄瓜", [], 16, 0.8, 0.2, 2.9, 200, "根"),
         Veg("番茄", ["西红柿"], 20, 0.9, 0.2, 4.0, 150, "个"),
         Veg("胡萝卜", [], 39, 1.0, 0.2, 8.8, 100, "根"),
-        Veg("青椒", ["彩椒", "辣椒"], 22, 1.0, 0.2, 5.4, 100, "个"),
+        Veg("青椒", [], 22, 1.0, 0.2, 5.4, 100, "个"),
         Veg("茄子", [], 23, 1.1, 0.2, 4.9, 200, "根"),
-        Veg("蘑菇", ["香菇", "口蘑", "平菇", "金针菇"], 24, 2.7, 0.1, 4.1, 100),
+        Veg("蘑菇", [], 24, 2.7, 0.1, 4.1, 100),
         Veg("芹菜", [], 17, 0.8, 0.1, 3.9, 100),
         Veg("洋葱", [], 40, 1.1, 0.2, 9.0, 150, "个"),
         Veg("南瓜", [], 23, 0.7, 0.1, 5.3, 200),
-        Veg("豆芽", ["绿豆芽", "黄豆芽"], 18, 2.1, 0.1, 2.9, 100),
-        Veg("四季豆", ["豆角", "芸豆"], 31, 2.0, 0.4, 5.7),
+        Veg("豆芽", [], 18, 2.1, 0.1, 2.9, 100),
+        Veg("四季豆", [], 31, 2.0, 0.4, 5.7),
         Veg("莲藕", ["藕"], 47, 1.2, 0.2, 11.5),
         Veg("海带", ["昆布"], 13, 1.2, 0.1, 2.1, 100),
         F("大蒜", ["蒜"], 128, 4.5, 0.2, 27.6, 5, "瓣"),
         F("生姜", ["姜"], 46, 1.3, 0.6, 10.3, 10, "片"),
-        F("葱", ["小葱", "大葱"], 30, 1.6, 0.3, 6.5, 10, "根"),
+        F("葱", [], 30, 1.6, 0.3, 6.5, 10, "根"),
 
         // 水果
         F("苹果", [], 53, 0.4, 0.2, 13.7, 200, "个"),
@@ -336,7 +360,7 @@ enum FoodDatabase {
         F("薯条", [], 312, 3.4, 15.0, 41.0, 110),
         F("披萨", ["比萨"], 266, 11.0, 10.0, 33.0, 110, "块"),
         F("寿司", [], 150, 5.0, 1.0, 29.0, 30, "个"),
-        F("烤串", ["羊肉串", "烧烤"], 230, 18.0, 16.0, 3.0, 30, "串"),
+        F("烤串", ["烧烤"], 230, 18.0, 16.0, 3.0, 30, "串"),
 
         // 零食饮品
         F("可乐", ["汽水", "雪碧"], 43, 0.0, 0.0, 10.8, 330, "罐"),
@@ -360,7 +384,7 @@ enum FoodDatabase {
         F("蛋白棒", [], 360, 30.0, 12.0, 35.0, 60, "根"),
 
         // 调味
-        F("食用油", ["油", "植物油", "花生油", "橄榄油", "菜籽油"], 899, 0.0, 99.9, 0.0, 10, "勺"),
+        F("食用油", ["油", "植物油"], 899, 0.0, 99.9, 0.0, 10, "勺"),
         F("黄油", [], 717, 0.9, 81.0, 0.1, 10, "勺"),
         F("白糖", ["糖", "砂糖", "冰糖"], 400, 0.0, 0.0, 99.9, 10, "勺"),
         F("蜂蜜", [], 321, 0.4, 1.9, 75.6, 20, "勺"),
@@ -444,29 +468,40 @@ enum FoodDatabase {
         ([item.name] + item.aliases + (englishNames[item.name] ?? [])).map { $0.lowercased() }
     }
 
+    /// 每一条的搜索键（小写）预先算好：上千条时每次匹配都现算太慢
+    private static let keyed: [(item: FoodItem, keys: [String])] = all.map { ($0, keys($0)) }
+    /// 名称 / 别名完全一致 → 第一条
+    private static let exactKey: [String: FoodItem] = {
+        var m: [String: FoodItem] = [:]
+        for (item, ks) in keyed { for k in ks where m[k] == nil { m[k] = item } }
+        return m
+    }()
+
     static func search(_ query: String) -> [FoodItem] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return all }
-        return all
-            .filter { item in keys(item).contains { $0.contains(q) } || q.contains(item.name) }
+        return keyed
+            .filter { e in e.keys.contains { $0.contains(q) } || q.contains(e.item.name) }
+            .map(\.item)
             .sorted { score($0, q) > score($1, q) }
     }
 
-    static func named(_ name: String) -> FoodItem? { all.first { $0.name == name } }
+    /// 按名称找（原有条目先查，查不到才读成分表数据）
+    static func named(_ name: String) -> FoodItem? { originalByName[name] ?? importedByName[name] }
 
     /// 为一段名称找最匹配的食物：精确 > 别名精确 > 被包含的最长名称
     static func bestMatch(for text: String) -> FoodItem? {
         let t = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !t.isEmpty else { return nil }
-        if let exact = all.first(where: { keys($0).contains(t) }) { return exact }
+        if let exact = exactKey[t] { return exact }
         var best: (FoodItem, Int)?
-        for item in all {
-            for key in keys(item) where t.contains(key) {
+        for (item, ks) in keyed {
+            for key in ks where t.contains(key) {
                 if key.count > (best?.1 ?? 0) { best = (item, key.count) }
             }
         }
         if let best { return best.0 }
-        return all.first { keys($0).contains { $0.contains(t) } }
+        return keyed.first { $0.keys.contains { $0.contains(t) } }?.item
     }
 
     /// 按描述的状态（如"去皮 熟"、"水煮"）选出最接近的变体
@@ -501,9 +536,10 @@ enum FoodDatabase {
         ("煎", "煎"), ("炸", "炸"), ("炒", "炒"), ("生", "生"), ("未煮", "生"), ("干", "干")
     ]
 
-    /// 给 AI 的食材目录（名称 + 可选状态），使识别结果能落到本地库
+    /// 给 AI 的食材目录（名称 + 可选状态），使识别结果能落到本地库。
+    /// 只列原有条目的多状态食材（成分表上千条全列会让提示词过长；识别结果仍按名称在全部内置食物里匹配）
     static var catalog: String {
-        all.filter(\.hasVariants)
+        original.filter(\.hasVariants)
             .map { "\($0.name)[\($0.variants.map(\.label).joined(separator: "|"))]" }
             .joined(separator: "；")
     }

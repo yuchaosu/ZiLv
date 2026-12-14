@@ -252,6 +252,7 @@ struct FoodPickerView: View {
                 CustomFoodFormView(initialName: query, kind: k, initialLiquid: createLiquid) { pick($0.ingredient(for: use)) }
             }
             .task(id: customFoods.count) {
+                await FoodSearch.prewarmBuiltIn()
                 await SemanticEmbedder.prewarmInBackground(FoodDatabase.all.map(\.name) + customFoods.map(\.name))
             }
             .sheet(item: $editing) { f in CustomFoodFormView(existing: f) { _ in } }

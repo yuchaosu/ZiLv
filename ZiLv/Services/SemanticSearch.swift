@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import Accelerate
 
 // 语义搜索：在模糊搜索之上，按领域（食物 / 动作）各自理解查询，全部本机、不联网、不用大模型。
 // 1. 意图解析（规则）：食物——营养属性（高蛋白、低脂…，阈值按 GB 28050-2011 附录 C，见 HealthStandard）、类别、做法、否定；
@@ -200,6 +201,17 @@ struct FoodFacts {
         lock.lock(); defer { lock.unlock() }
         if let c = builtInCache[f.name] { return c }
         var facts = FoodFacts(name: f.name, per100: f.defaultVariant.per100, isLiquid: f.density != nil)
+        if f.isFromCFCT {
+            // 成分表导入的条目：类别按成分表的分类，纤维 / 钠 / 钙用自带的数值（没有就是不知道）
+            let m = Micros(per100: f.defaultVariant.micros ?? [])
+            facts.categories = f.group.categories.union(f.density != nil && f.group != .oil ? [.drink] : [])
+            facts.fiber = m[.fiber]
+            facts.sodium = m[.sodium]
+            facts.calcium = m[.calcium]
+            facts.variantLabels = f.variants.map(\.label).filter { !$0.isEmpty }
+            builtInCache[f.name] = facts
+            return facts
+        }
         facts.categories = inferCategories(f.name)
         facts.isBreakfast = breakfastNames.contains(f.name)
         facts.variantLabels = f.variants.map(\.label).filter { !$0.isEmpty }
@@ -782,9 +794,14 @@ final class SemanticEmbedder: @unchecked Sendable {
         return sum.map { Float($0 / norm) }
     }
 
+    /// 已单位化的向量：点积即余弦。用 vDSP：内置食物上千条，逐元素循环在调试构建里要近百毫秒
     static func cosine(_ a: [Float], _ b: [Float]) -> Float {
+        let n = min(a.count, b.count)
+        guard n > 0 else { return 0 }
         var d: Float = 0
-        for i in 0..<min(a.count, b.count) { d += a[i] * b[i] }
+        a.withUnsafeBufferPointer { pa in
+            b.withUnsafeBufferPointer { pb in vDSP_dotpr(pa.baseAddress!, 1, pb.baseAddress!, 1, &d, vDSP_Length(n)) }
+        }
         return d
     }
 }
@@ -922,7 +939,8 @@ enum FoodSearch {
         [.name(f.name)] + f.aliases.map { .alias($0) } + (FoodDatabase.englishNames[f.name] ?? []).map { .alias($0) }
     }
 
-    static func builtInIndex(_ items: [FoodItem] = FoodDatabase.all) -> FuzzyIndex<FoodItem> {
+    /// 内置食物（原有条目和成分表导入的一视同仁：只按匹配程度排，同分按名字长短、拼音）
+    static func builtInIndex(_ items: [FoodItem] = FoodLibrary.pinyinSorted) -> FuzzyIndex<FoodItem> {
         FuzzyIndex(items, synonyms: FoodSynonyms.expansions, fields: fields)
     }
 
@@ -948,6 +966,14 @@ enum FoodSearch {
     }
 
     static let sharedIndex = builtInIndex()
+
+    /// 内置食物上千条：拼音排序、搜索索引第一次建要几百毫秒，打开食物库 / 选择食材时先在后台建好
+    static func prewarmBuiltIn() async {
+        await Task.detached(priority: .utility) {
+            _ = FoodSearch.sharedIndex
+            _ = FoodLibrary.builtInSections
+        }.value
+    }
 
     /// 自建食物（列表已按新建时间倒序：同分时越新越靠前）
     static func customIndex(_ foods: [CustomFood]) -> FuzzyIndex<CustomFood> {

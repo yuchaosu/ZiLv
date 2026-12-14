@@ -214,11 +214,13 @@ struct Micros: Equatable {
 }
 
 extension Ingredient {
-    /// 每 100 g 的营养素：内置食物查 USDA 生成的表；自建食物 / 成分表 / 快餐用记录下来的数值
+    /// 每 100 g 的营养素：原有内置食物查 USDA / 成分表生成的表，成分表导入的条目用自带数值；自建食物 / 成分表 / 快餐用记录下来的数值
     var micros100: Micros? {
         if let extras, extras.contains(where: { $0 != nil }) { return Micros(per100: extras) }
         guard source == .database else { return nil }
         if let row = MicronutrientTable.per100["\(name)|\(variant)"] { return Micros(per100: row) }
+        // 《中国食物成分表》导入的条目：自带的数值（没有的项是 nil）
+        if let row = FoodDatabase.named(name)?.variant(variant)?.micros { return Micros(per100: row) }
         return nil
     }
 

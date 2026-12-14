@@ -29,9 +29,11 @@ final class FuzzySearchTests: XCTestCase {
     func testPinyinFullInitialsMixed() {
         XCTAssertEqual(SearchText.fullPinyin("鸡胸肉"), "jixiongrou")
         XCTAssertEqual(SearchText.initials("鸡胸肉"), "jxr")
-        for q in ["jxr", "jixiongrou", "jix", "鸡xr", "jixr", "JXR"] {
+        for q in ["jxr", "jixiongrou", "鸡xr", "jixr", "JXR"] {
             XCTAssertEqual(top(q), ["鸡胸肉"], q)
         }
+        // 「jix」同时是鸡胸肉、鸡心（成分表）的拼音开头：同一等级按名字短的在前，不按来源
+        XCTAssertTrue(top("jix", 10).contains("鸡胸肉"))
         let hit = FoodSearch.sharedIndex.search("jxr").first!
         XCTAssertEqual(hit.tier, .pinyinExact)
         let one = FuzzyIndex(["鸡胸肉"]) { [.name($0)] }
@@ -112,7 +114,8 @@ final class FuzzySearchTests: XCTestCase {
     }
 
     func testSuggestions() {
-        XCTAssertEqual(FoodSearch.sharedIndex.suggestions("西兰").first?.name, "西兰花")
+        // 「番杏」的别名「新西兰菠菜」也含「西兰」，名字更短排在前面
+        XCTAssertTrue(FoodSearch.sharedIndex.suggestions("西兰").map(\.name).contains("西兰花"))
         XCTAssertTrue(FoodSearch.sharedIndex.suggestions("").isEmpty)
     }
 

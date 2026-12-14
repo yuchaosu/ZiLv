@@ -53,7 +53,8 @@ final class MicronutrientTests: XCTestCase {
     func testEveryDatabaseVariantHasMicronutrients() throws {
         try XCTSkipIf(MicronutrientTable.per100.isEmpty, "营养素表为空")
         var missing: [String] = []
-        for f in FoodDatabase.all {
+        // 原有条目查营养素表；成分表导入的条目自带数值（见 CFCTImportTests）
+        for f in FoodDatabase.original {
             for v in f.variants where MicronutrientTable.per100["\(f.name)|\(v.label)"] == nil { missing.append("\(f.name)|\(v.label)") }
         }
         XCTAssertTrue(missing.isEmpty, "缺少：\(missing)")

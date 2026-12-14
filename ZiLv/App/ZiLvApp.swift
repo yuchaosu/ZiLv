@@ -47,6 +47,8 @@ struct ZiLvApp: App {
                     // 食物图片：记录 / 食材行按名称查找用户设的图片
                     FoodPhotoIndex.shared.attach(container)
                     PhoneSessionBridge.shared.container = container
+                    // 内置食物库（含成分表导入的上千条）的搜索索引在后台建好，第一次打开选择食材不卡
+                    Task.detached(priority: .utility) { await FoodSearch.prewarmBuiltIn() }
                     #if DEBUG
                     if UserDefaults.standard.bool(forKey: "watchLiveDemo") { WatchSync.shared.injectLiveDemo() }
                     #endif

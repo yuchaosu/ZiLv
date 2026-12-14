@@ -9,7 +9,8 @@ final class FoodImageTests: XCTestCase {
             XCTAssertNotNil(c.license, "\(c.key) 缺少许可证")
             XCTAssertNotNil(c.author, "\(c.key) 缺少作者")
         }
-        for food in FoodDatabase.all {
+        // 原有条目都有配图；成分表导入的条目没有专门配图，按类别显示图标（见 CFCTImportTests）
+        for food in FoodDatabase.original {
             XCTAssertNotNil(FoodImages.image(forFood: food.name), "\(food.name) 没有配图")
         }
     }

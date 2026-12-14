@@ -29,23 +29,26 @@ final class FoodLibraryTests: XCTestCase {
 
     // MARK: 列表
 
-    func testBuiltInSectionsCoverWholeLibrarySorted() {
+    func testBuiltInSectionsCoverWholeLibrarySorted() throws {
         let secs = FoodLibrary.builtInSections
         let all = secs.flatMap(\.foods)
         XCTAssertEqual(all.count, FoodDatabase.all.count, "内置食物一条不少")
         XCTAssertEqual(Set(all.map(\.name)).count, all.count)
         XCTAssertGreaterThan(all.count, 100)
-        // 分节按字母排、节内按拼音排；# 在最后
-        let letters = secs.map(\.letter)
-        XCTAssertEqual(letters.filter { $0 != "#" }, letters.filter { $0 != "#" }.sorted())
-        if let i = letters.firstIndex(of: "#") { XCTAssertEqual(i, letters.count - 1) }
+        // 按类别分节（FoodGroup 的顺序），节内按拼音排；原有条目和成分表导入的混排
+        let groups = secs.map(\.group)
+        XCTAssertEqual(groups, FoodGroup.allCases.filter { groups.contains($0) })
         for s in secs {
             let keys = s.foods.map { FoodLibrary.sortKey($0.name) }
-            XCTAssertEqual(keys, keys.sorted(), "\(s.letter) 节内按拼音排")
-            if s.letter != "#" { XCTAssertTrue(keys.allSatisfy { $0.uppercased().hasPrefix(s.letter) }) }
+            XCTAssertEqual(keys, keys.sorted(), "\(s.title) 节内按拼音排")
+            XCTAssertTrue(s.foods.allSatisfy { $0.group == s.group })
         }
         XCTAssertEqual(FoodLibrary.sortKey("鸡蛋"), "ji dan")
-        XCTAssertTrue(secs.first { $0.letter == "J" }?.foods.contains { $0.name == "鸡蛋" } == true)
+        XCTAssertTrue(secs.first { $0.group == .egg }?.foods.contains { $0.name == "鸡蛋" } == true)
+        let fruit = try XCTUnwrap(secs.first { $0.group == .fruit }).foods.map(\.name)
+        XCTAssertTrue(fruit.contains("苹果") && fruit.contains("柿子"), "原有和导入的在同一节")
+        // 按拼音混排，不按来源：导入的「荔枝」(li) 排在原有的「苹果」(ping) 前面
+        XCTAssertLessThan(try XCTUnwrap(fruit.firstIndex(of: "荔枝")), try XCTUnwrap(fruit.firstIndex(of: "苹果")))
     }
 
     func testIngredientTabListsBuiltInAndCustomProductsTabOnlyCustom() throws {

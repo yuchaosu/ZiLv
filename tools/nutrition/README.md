@@ -16,3 +16,14 @@ python3 -I generate.py mapping.json <USDA csv 目录> <food_composition_full.csv
 生物素、碘、铬、钼、氯两个来源（SR Legacy）都没有数据，表里为 nil；其他新增项某个成分缺数据时整项为 nil（不补 0）。
 
 `mapping.json` 记录每个「食物名|状态」对应的 USDA / 中国成分表条目和权重（中式菜肴按常见做法的食材比例）；`REPORT.md` 列出两个来源的冲突、能量差异和不确定的条目。GI 表在 `ZiLv/Data/GlycemicIndex.swift`，手工对照该书的「食物血糖生成指数」表。
+
+## 《中国食物成分表》全部条目导入为内置食物
+
+`ZiLv/Data/CFCTFoods.json`（App 第一次用到内置食物库时读取）由 `cfct_import.py` 生成，勿手改；检查、修正、不导入的条目和去重规则见 `CFCT_IMPORT_REPORT.md`。
+
+```bash
+python3 -I cfct_import.py <food_composition_full.csv> <USDA csv 目录> ../../ZiLv/Data/FoodDatabase.swift \
+    ../../ZiLv/Data/CFCTFoods.json CFCT_IMPORT_REPORT.md
+```
+
+去重表（`MERGE`、`DROPPED_CURATED_ALIASES` 等）是人工核对的；原有条目的名称和状态不能改（饮食记录、隐藏设置、自定义副本按「名称|状态」引用）。

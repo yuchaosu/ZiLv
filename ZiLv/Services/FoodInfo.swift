@@ -206,8 +206,10 @@ struct FoodInfo {
                         units: unit == "g" ? [] : [FoodUnit(name: unit, grams: f.unitGrams(for: v))],
                         micros: grams100.micros100 ?? Micros(), glycemic: [one],
                         analysis: FoodAnalysisInput.of(one), ingredientsText: nil, barcode: nil,
-                        sources: ["营养：《中国食物成分表标准版（第 6 版）》、USDA FoodData Central",
-                                  "熟食按烹调失水推算，菜肴按常见家庭做法估算"],
+                        sources: f.isFromCFCT
+                            ? ["营养：中国食物成分表（食物编码 \(v.code ?? "")），每 100 g 可食部", "表中没有的营养素不显示（不按 0 计）"]
+                            : ["营养：《中国食物成分表标准版（第 6 版）》、USDA FoodData Central",
+                               "熟食按烹调失水推算，菜肴按常见家庭做法估算"],
                         variants: f.variants.map(\.label))
     }
 

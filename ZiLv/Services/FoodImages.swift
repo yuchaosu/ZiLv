@@ -106,13 +106,19 @@ struct FoodThumbnail: View {
             if let local = localImage {
                 Image(uiImage: local).resizable().scaledToFill()
             } else {
-                Image(systemName: "fork.knife").font(.system(size: size * 0.4)).foregroundStyle(.secondary)
+                Image(systemName: fallbackSymbol).font(.system(size: size * 0.4)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(.tertiarySystemFill))
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.2))
+    }
+
+    /// 没有图片时：内置食物按类别显示图标（成分表导入的条目没有专门配图），其余显示餐具
+    private var fallbackSymbol: String {
+        guard dishName == nil, !foodName.isEmpty, let f = FoodDatabase.named(foodName) else { return "fork.knife" }
+        return f.group.symbol
     }
 
     private var localImage: UIImage? {
@@ -131,7 +137,7 @@ struct ImageCreditsView: View {
             Section("营养数据") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("《中国食物成分表标准版（第 6 版）》").font(.subheadline)
-                    Text("杨月欣主编，北京大学医学出版社。膳食纤维、胆固醇、维生素 A / C / E、钙、钾、钠、镁、铁、锌，以及食物血糖生成指数（GI）。电子化数据由 GitHub 项目 Sanotsu/china-food-composition-data 整理（增强版 fixed_en）。")
+                    Text("杨月欣主编，北京大学医学出版社。食物库里成分表的全部食物（第一、二册的植物性、动物性食物，1,600 多条；能量与三大营养素自相矛盾的 29 条未收录）的能量、蛋白质、脂肪、碳水化合物、膳食纤维、胆固醇、维生素 A / C / E / B1 / B2、烟酸、钙、磷、钾、钠、镁、铁、锌、硒、铜、锰，以及食物血糖生成指数（GI）。表中「微量」按 0 计，「—」按没有数据处理。电子化数据由 GitHub 项目 Sanotsu/china-food-composition-data 整理（增强版 fixed_en）。")
                         .font(.caption).foregroundStyle(.secondary)
                     Link("github.com/Sanotsu/china-food-composition-data", destination: URL(string: "https://github.com/Sanotsu/china-food-composition-data")!)
                         .font(.caption2)
