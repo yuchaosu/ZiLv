@@ -852,49 +852,30 @@ private extension Double {
 /// 自建食物一行：成品显示品牌和每份份量，食材显示状态和常用单位；热量按每 100 g（液体每 100 mL / 8 fl oz）
 struct CustomFoodRow: View {
     let food: CustomFood
-    /// 在食材列表里出现的成品：名字旁加「成品」小标签
+    /// 旧参数（不再显示种类 / 自定义标签，保留以兼容调用处）
     var showKindTag = false
-    /// 管理食物库里和内置食物排在一起时：自己的食物都标「自定义」（否则只有复制自内置的标）
     var customTag = false
 
-    private var detail: String {
-        var parts: [String] = []
-        if food.kind == .product {
-            parts.append(food.servingText)
-            if !food.barcode.isEmpty { parts.append("条码 \(food.barcode)") }
-        } else {
-            if !food.variant.isEmpty { parts.append(food.variant) }
-            if let c = food.effectiveCommonUnit {
-                parts.append(food.isLiquid ? "1\(c.unit) ≈ \(VolumeUnit.current.text(c.grams / max(food.density, 0.01)))" : "1\(c.unit) ≈ \(Int(c.grams)) g")
-            }
-            let more = food.commonUnits.count - 1
-            if more > 0 { parts.append("另 \(more) 个单位") }
-            if food.isLiquid { parts.append("液体") }
-        }
-        return parts.joined(separator: " · ")
-    }
-
+    /// 列表里只显示图片、名称、品牌（详情点 ⓘ）；有没解决的来源差异时加一个提醒
     var body: some View {
         HStack {
             FoodThumbnail(foodName: food.name, variant: food.variant, source: food.source, photo: food.photoData, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(food.displayName).foregroundStyle(.primary)
-                    // 品牌：食材、成品都显示成小标签
-                    let brand = food.brand.trimmingCharacters(in: .whitespaces)
-                    if !brand.isEmpty { FoodTag(text: brand, color: .teal) }
-                    if food.hasPendingSourceConflict { FoodTag(text: "⚠︎ 来源数值待选", color: .orange) }
-                    if showKindTag && food.kind == .product { FoodTag(text: "成品") }
-                    if customTag || !food.basedOnBuiltInKey.isEmpty { FoodTag(text: "自定义", color: .brand) }
-                    if food.kind == .product { ProductHealthBadge(food: food) }
-                }
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }
+            FoodNameBrand(name: food.displayName, brand: food.brand)
+            if food.hasPendingSourceConflict { FoodTag(text: "⚠︎ 来源数值待选", color: .orange) }
             Spacer()
-            Text(food.liquidDensity.map {
-                let v = VolumeUnit.current
-                return "\(Int((food.kcal * $0 * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)"
-            } ?? "\(Int(food.kcal.rounded())) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 食物一行的文字：名称 + 品牌小标签
+struct FoodNameBrand: View {
+    let name: String
+    var brand: String = ""
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(.primary)
+            let b = brand.trimmingCharacters(in: .whitespaces)
+            if !b.isEmpty { FoodTag(text: b, color: .teal) }
         }
     }
 }
@@ -1185,17 +1166,9 @@ struct MyFoodsView: View {
         FoodPickRow(target: .recipe(r)) { if shownDemo == nil { openRecipe = r } } label: {
             HStack {
                 FoodThumbnail(dishName: r.name, size: 40)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(r.name).foregroundStyle(.primary)
-                        FoodTag(text: "菜谱", color: .brand)
-                    }
-                    Text(r.ingredients.map(\.displayName).joined(separator: "、"))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
+                FoodNameBrand(name: r.name)
                 Spacer()
                 SearchReasonTag(text: reason)
-                Text("\(Int(RecipeLibrary.kcalPer100(r).rounded())) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         .swipeActions {
@@ -1310,19 +1283,8 @@ struct BuiltInFoodRow: View {
     var body: some View {
         HStack {
             FoodThumbnail(foodName: food.name, source: .database, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(food.name).foregroundStyle(.primary)
-                    FoodTag(text: "内置")
-                }
-                Text(food.hasVariants ? food.variants.map(\.label).joined(separator: " / ") : food.servingText)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            FoodNameBrand(name: food.name)
             Spacer()
-            Text(food.density.map {
-                let v = VolumeUnit.current
-                return "\(Int((food.kcal * $0 * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)"
-            } ?? "\(Int(food.kcal)) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 }

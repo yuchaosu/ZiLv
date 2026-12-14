@@ -275,20 +275,11 @@ struct FoodPickerView: View {
 
     /// 液体的热量按每 100 mL（或每 8 fl oz，按设置）显示（= 每 100 g × 密度 × 体积）
     private func row(_ name: String, detail: String, kcal: Double, liquidDensity: Double? = nil, builtInTag: Bool = false) -> some View {
+        // 只显示图片和名称（详情点 ⓘ）
         HStack {
             FoodThumbnail(foodName: name, source: .database, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(name).foregroundStyle(.primary)
-                    if builtInTag { FoodTag(text: "内置") }
-                }
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
+            FoodNameBrand(name: name)
             Spacer()
-            Text(liquidDensity.map {
-                let v = VolumeUnit.current
-                return "\(Int((kcal * $0 * v.referenceML / 100).rounded())) 千卡/\(v.referenceText)"
-            } ?? "\(Int(kcal)) 千卡/100g").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 
