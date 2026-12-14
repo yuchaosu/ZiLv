@@ -192,11 +192,8 @@ struct WatchCardioPickView: View {
                 Section(recent.isEmpty ? "有氧" : "其他有氧") { ForEach(others) { row($0) } }
             }
             Section {
-                Button { store.start(day: day) } label: {
-                    Label("不指定，记为有氧", systemImage: "figure.mixed.cardio")
-                }
             } footer: {
-                Text("每次可以不一样。其他项目在 iPhone 上选。")
+                Text(recent.isEmpty && others.isEmpty ? "还没有可选的有氧项目，请在 iPhone 上选。" : "每次可以不一样，选一个项目开始。其他项目在 iPhone 上选。")
             }
         }
         .navigationTitle("做什么有氧")

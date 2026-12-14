@@ -1312,6 +1312,7 @@ struct FinishSummaryView: View {
     var onClose: () -> Void
 
     var body: some View {
+        NavigationStack {
         ScrollView {
         VStack(spacing: 18) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(Color.brand)
@@ -1329,7 +1330,6 @@ struct FinishSummaryView: View {
                 Label("破纪录：\(summary.prs.joined(separator: "、"))", systemImage: "trophy.fill")
                     .foregroundStyle(.orange).font(.subheadline)
             }
-            Button("好") { onClose() }.buttonStyle(.borderedProminent).tint(.brand)
             if let z = summary.zones {
                 // 上拉看完整的心率区间分析
                 HeartRateZoneCard(zones: z, kind: summary.zoneKind, anchors: summary.setTimes)
@@ -1339,6 +1339,14 @@ struct FinishSummaryView: View {
         }
         .padding()
         .frame(maxWidth: .infinity)
+        }
+        .toolbar {
+            // 关闭按钮放右上角
+            ToolbarItem(placement: .confirmationAction) {
+                Button("完成") { onClose() }.bold().accessibilityIdentifier("finish-summary-done")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled()
     }

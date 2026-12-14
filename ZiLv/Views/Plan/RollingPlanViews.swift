@@ -329,7 +329,7 @@ struct QuickWorkoutSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var type: QuickWorkoutType = .cardio
     @State private var customName = ""
-    /// 有氧不预设项目：这次做的什么（可不选，按综合有氧记）
+    /// 有氧不预设项目：这次做的什么（必须选，按实际项目记名称和「健康」类型）
     @State private var activity: Exercise?
     @State private var pickingActivity = false
     /// 不预填建议值：只带上次填的，没有就空着
@@ -354,15 +354,13 @@ struct QuickWorkoutSheet: View {
                     Section {
                         Button { pickingActivity = true } label: {
                             LabeledContent("项目") {
-                                Text(activity?.name ?? "不指定").foregroundStyle(activity == nil ? .secondary : .primary)
+                                Text(activity?.name ?? "请选择").foregroundStyle(activity == nil ? Color.orange : .primary)
                             }
                         }
                         .foregroundStyle(.primary)
-                        if activity != nil {
-                            Button("不指定项目", role: .destructive) { activity = nil }.font(.footnote)
-                        }
+                        .accessibilityIdentifier("quick-cardio-activity")
                     } footer: {
-                        Text("每次可以不一样；选了项目按它估算消耗。")
+                        Text("每次可以不一样，必须选一个项目：名称和「健康」里的类型按实际项目记，消耗也按它估算。")
                     }
                 }
                 Section {
@@ -395,7 +393,7 @@ struct QuickWorkoutSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }.bold().disabled((minutes ?? 0) <= 0 || intensity == nil)
+                    Button("保存") { save() }.bold().disabled((minutes ?? 0) <= 0 || intensity == nil || (type == .cardio && activity == nil))
                 }
             }
             .onAppear { loadPrevious() }
@@ -429,6 +427,7 @@ struct QuickWorkoutSheet: View {
 
     private func save() {
         guard !TutorialCenter.isActive, let m = minutes, m > 0, let i = intensity else { return }
+        if type == .cardio && activity == nil { return }
         UserDefaults.standard.set(["minutes": m, "intensity": i.rawValue], forKey: Self.key(type))
         let met = type == .cardio ? activity.map { CardioPick.met($0, intensity: i) } ?? type.met(i) : type.met(i)
         let kcal = CalorieCalculator.exerciseCalories(met: met, minutes: Double(m), body: profile.body)
