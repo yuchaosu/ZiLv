@@ -62,6 +62,36 @@ enum RollingPlanner {
                             start: plan.createdAt, today: today)
     }
 
+    /// 这天做过的运动类型（不含随时练、日常活动）
+    static func kindsDone(records allRecords: [WorkoutRecord], sessions allSessions: [WorkoutSession], on day: Date) -> Set<DayKind> {
+        let cal = Calendar.current
+        let (records, sessions) = QuickWorkout.excluding(records: allRecords, sessions: allSessions)
+        var out = Set<DayKind>()
+        func add(_ c: ExerciseCategory?, name: String) {
+            if name.uppercased().contains("HIIT") { out.insert(.hiit); return }
+            switch c {
+            case .strength: out.insert(.strength)
+            case .cardio, .ball: out.insert(.cardio)
+            case .flexibility: out.insert(.mobility)
+            default: break
+            }
+        }
+        for r in records where cal.isDate(r.date, inSameDayAs: day) && r.category != .daily { add(r.category, name: r.exerciseName) }
+        for s in sessions where !s.isActive && cal.isDate(s.startedAt, inSameDayAs: day) {
+            for e in s.exercises where !e.doneSets.isEmpty { add(ExerciseLibrary.named(e.name)?.category, name: s.title) }
+        }
+        return out
+    }
+
+    /// 今天练了和计划同类型的（力量日练了力量、有氧日练了有氧…）：直接算完成，不再问「算作完成」。
+    /// 类型不同（力量日只做了有氧等）仍然问
+    static func autoCompletion(_ r: RollingResult, plan: WorkoutPlan, records: [WorkoutRecord], sessions: [WorkoutSession],
+                               today: Date = .now) -> PlanDay? {
+        guard r.needsMatchPrompt, let id = r.today.dayID ?? r.nextDayID,
+              let d = plan.cycleDays.first(where: { $0.id == id }) else { return nil }
+        return kindsDone(records: records, sessions: sessions, on: today).contains(d.kind) ? d : nil
+    }
+
     static func result(plan: WorkoutPlan, records: [WorkoutRecord], sessions: [WorkoutSession], today: Date = .now) -> RollingResult {
         RollingScheduler.compute(input(plan: plan, records: records, sessions: sessions, today: today))
     }

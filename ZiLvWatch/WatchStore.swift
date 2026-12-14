@@ -1104,6 +1104,19 @@ final class WatchStore {
         mirroringPhone = false
     }
 
+    /// iPhone 上放弃了这场训练：手表的测量也放弃（不存「健康」），镜像界面关掉
+    func discardPhoneMirror(uid: String) {
+        endPhoneWorkout(uid: uid, save: false)
+        endPhoneOutdoor(uid: uid)
+        guard mirroringPhone, training?.uid == uid else { return }
+        restTask?.cancel()
+        restEnd = nil
+        setTimerTask?.cancel()
+        setTimer = nil
+        training = nil
+        mirroringPhone = false
+    }
+
     /// iPhone 上已经没有进行中的训练
     func phoneLiveCleared() {
         endPhoneWorkout(uid: nil, save: true)
@@ -1214,6 +1227,13 @@ final class WatchStore {
 
     /// iPhone 的控制：结束 / 放弃 / 暂停 / 继续
     func handlePhoneControl(_ c: PhoneWorkoutControl) {
+        // 被 iPhone 唤起、还没绑定到训练时就收到放弃：放弃这次测量
+        if c.action == .discard, phoneWorkoutUID == nil, phoneWorkoutPendingSince != nil, !finishedPhoneWorkouts.contains(c.uid) {
+            finishedPhoneWorkouts.insert(c.uid)
+            workout.discard()
+            clearPhoneWorkout()
+            return
+        }
         guard c.uid == phoneWorkoutUID else { return }
         switch c.action {
         case .end: endPhoneWorkout(uid: c.uid, save: true)
@@ -1225,6 +1245,13 @@ final class WatchStore {
 
     /// 结束为 iPhone 训练进行的测量。save = 写入「健康」并把结果回传；否则放弃
     func endPhoneWorkout(uid: String?, save: Bool) {
+        // 还没绑定（刚被唤起）时放弃：直接停掉
+        if !save, phoneWorkoutUID == nil, phoneWorkoutPendingSince != nil {
+            if let uid { finishedPhoneWorkouts.insert(uid) }
+            workout.discard()
+            clearPhoneWorkout()
+            return
+        }
         guard let bound = phoneWorkoutUID, uid == nil || uid == bound else { return }
         finishedPhoneWorkouts.insert(bound)
         clearPhoneWorkout()

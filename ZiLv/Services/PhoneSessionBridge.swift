@@ -237,8 +237,8 @@ final class PhoneSessionBridge {
                                                   sideSwitch: restIsSideSwitch, setTimer: setTimer))
     }
 
-    func ended(uid: String) {
+    func ended(uid: String, discarded: Bool = false) {
         setTimer = nil
-        WatchSync.shared.sendPhoneLiveEnded(uid: uid)
+        WatchSync.shared.sendPhoneLiveEnded(uid: uid, discarded: discarded)
     }
 }

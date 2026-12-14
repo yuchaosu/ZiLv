@@ -232,6 +232,13 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
             Task { @MainActor in self.resetForAppReset() }
             return
         }
+        // iPhone 连不上时排队发来的结束 / 放弃
+        if let d = userInfo[PhoneWorkoutControl.key] as? Data {
+            Task { @MainActor in
+                if let c = WatchCoding.decode(PhoneWorkoutControl.self, from: d) { WatchStore.shared.handlePhoneControl(c) }
+            }
+            return
+        }
         guard let data = userInfo[OutdoorRoutePayload.userInfoKey] as? Data else { return }
         Task { @MainActor in
             if let r = WatchCoding.decode(OutdoorRoutePayload.self, from: data) { WatchStore.shared.addRoute(r) }
@@ -242,6 +249,7 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         let data = applicationContext[WatchPlanPayload.contextKey] as? Data
         let live = applicationContext[PhoneLive.stateKey] as? Data
         let today = applicationContext[TodaySnapshot.contextKey] as? Data
+        let discardedUID = applicationContext[PhoneLive.discardedKey] as? String
         Task { @MainActor in
             self.apply(data, clearIfMissing: true)
             if let s = WatchCoding.decode(TodaySnapshot.self, from: today) {
@@ -250,6 +258,8 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
             }
             if let s = WatchCoding.decode(WatchLiveState.self, from: live) {
                 WatchStore.shared.applyPhoneState(s)
+            } else if let discardedUID {
+                WatchStore.shared.discardPhoneMirror(uid: discardedUID)
             } else {
                 WatchStore.shared.phoneLiveCleared()
             }
@@ -261,7 +271,10 @@ final class PhoneConnector: NSObject, WCSessionDelegate {
         if let d = message[PhoneLive.stateKey] as? Data {
             Task { @MainActor in if let s = WatchCoding.decode(WatchLiveState.self, from: d) { WatchStore.shared.applyPhoneState(s) } }
         } else if let uid = message[PhoneLive.endedKey] as? String {
-            Task { @MainActor in WatchStore.shared.endPhoneMirror(uid: uid) }
+            let discarded = message[PhoneLive.discardedKey] as? Bool == true
+            Task { @MainActor in
+                if discarded { WatchStore.shared.discardPhoneMirror(uid: uid) } else { WatchStore.shared.endPhoneMirror(uid: uid) }
+            }
         } else if let d = message[PhoneWorkoutControl.key] as? Data {
             Task { @MainActor in
                 if let c = WatchCoding.decode(PhoneWorkoutControl.self, from: d) { WatchStore.shared.handlePhoneControl(c) }

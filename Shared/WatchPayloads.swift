@@ -481,6 +481,8 @@ enum LiveOrigin: String, Codable, Sendable { case watch, phone }
 enum PhoneLive {
     static let stateKey = "phoneLiveState"
     static let endedKey = "phoneLiveEnded"
+    /// 和 endedKey 一起：这场训练是在 iPhone 上放弃的（手表的测量也放弃，不存「健康」）；也放进 applicationContext（值为 uid）
+    static let discardedKey = "phoneLiveDiscarded"
     /// 手表对 iPhone 训练的操作
     static let commandKey = "phoneLiveCommand"
 }

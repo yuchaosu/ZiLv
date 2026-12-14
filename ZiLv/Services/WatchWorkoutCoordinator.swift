@@ -178,7 +178,7 @@ final class WatchWorkoutCoordinator {
     /// 放弃训练：手表也放弃（不写入「健康」）
     func discard(uid: String) {
         discardedUIDs.insert(uid)
-        guard isWatchMeasuring(uid) else { return }
+        // 一律通知手表：iPhone 重启过、手表刚被唤起还没绑定时这里的状态可能不准；手表不认识这个 uid 会忽略
         WatchSync.shared.sendWorkoutControl(PhoneWorkoutControl(uid: uid, action: .discard))
         status[uid] = nil
         metrics[uid] = nil

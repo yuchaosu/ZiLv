@@ -59,7 +59,7 @@ struct OutdoorSessionView: View {
                 Button("结束并保存") { finish() }
                 Button("放弃记录", role: .destructive) {
                     watch.discard(uid: liveUID)
-                    WatchSync.shared.sendPhoneLiveEnded(uid: liveUID)
+                    WatchSync.shared.sendPhoneLiveEnded(uid: liveUID, discarded: true)
                     LiveActivityManager.end(id: liveUID)
                     SafetyCheckIn.cancelOverdue()
                     recorder.finish(); dismiss()

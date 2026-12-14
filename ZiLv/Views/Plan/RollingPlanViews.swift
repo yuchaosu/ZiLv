@@ -23,7 +23,8 @@ struct RollingTodayCard: View {
         VStack(spacing: 12) {
             Card {
                 header(r)
-                if r.needsMatchPrompt, let id = today.dayID ?? r.nextDayID, let d = cycle.first(where: { $0.id == id }) {
+                if r.needsMatchPrompt, let id = today.dayID ?? r.nextDayID, let d = cycle.first(where: { $0.id == id }),
+                   RollingPlanner.autoCompletion(r, plan: plan, records: records, sessions: sessions) == nil {
                     matchPrompt(d)
                 }
                 content(r, cycle: cycle)
@@ -51,6 +52,13 @@ struct RollingTodayCard: View {
             }
         }
         .onTourRequest("today.scroll.plan") { proxy.scrollTo("todayPlan.card", anchor: .center) }
+        // 今天已经练了同类型的（力量 / 有氧…）：自动标记今天的计划完成
+        .task(id: "\(records.count)-\(sessions.count)") {
+            guard !TutorialCenter.isActive, !TourDemo.touringRollingPlans,
+                  let d = RollingPlanner.autoCompletion(RollingPlanner.result(plan: plan, records: records, sessions: sessions),
+                                                         plan: plan, records: records, sessions: sessions) else { return }
+            plan.recordCompletion(dayID: d.id, date: .now)
+        }
         }
         .navigationDestination(item: $swapDay) { d in
             PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
@@ -80,7 +88,7 @@ struct RollingTodayCard: View {
             if let id = today.dayID, let d = cycle.first(where: { $0.id == id }) {
                 let extras = today.addOns.compactMap { RollingPlanner.addOnExercise($0, settings: plan.rollingSettings) }
                 NavigationLink {
-                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile, extras: extras, deload: today.deload)
+                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile, extras: extras, deload: today.deload, autoStart: true)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
@@ -90,7 +98,9 @@ struct RollingTodayCard: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        // 点了直接开始训练
+                        Image(systemName: "play.circle.fill").font(.title).foregroundStyle(Color.brand)
+                            .accessibilityLabel("开始训练")
                     }
                 }
                 .buttonStyle(.plain)
@@ -113,7 +123,7 @@ struct RollingTodayCard: View {
                     .font(.caption).foregroundStyle(.secondary)
                 if let id = today.dayID, let d = cycle.first(where: { $0.id == id }) {
                     NavigationLink {
-                        PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
+                        PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile, autoStart: true)
                     } label: {
                         Label("照常练「第 \(d.weekdayIndex + 1) 天 · \(d.title)」", systemImage: "dumbbell")
                             .font(.subheadline)
@@ -128,7 +138,7 @@ struct RollingTodayCard: View {
             if let pe = RollingPlanner.addOnExercise(k, settings: plan.rollingSettings) {
                 let d = PlanDay(weekdayIndex: 0, title: k.title, focus: PlanHints.text(.addOn(k, low: false)), isRest: false, exercises: [pe])
                 NavigationLink {
-                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile)
+                    PlanDayDetailView(plan: plan, day: d, date: .now, profile: profile, autoStart: true)
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {

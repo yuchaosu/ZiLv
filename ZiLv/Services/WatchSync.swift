@@ -302,6 +302,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
     /// 最近一次发给手表的计划和 iPhone 训练状态（applicationContext 每次要带上全部内容）
     @ObservationIgnored private var contextPlan: Data?
     @ObservationIgnored private var contextPhoneLive: Data?
+    /// 刚在 iPhone 上放弃的训练 uid（放进 applicationContext：手表晚些收到时也按放弃处理）
+    @ObservationIgnored private var contextDiscardedUID: String?
     @ObservationIgnored private var contextToday: Data?
 
     /// 今天还可以吃多少等摘要发给手表表盘（饮食、运动变化和回到前台时调用）
@@ -319,6 +321,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
         var message: [String: Any] = [:]
         if let contextPlan { message[WatchPlanPayload.contextKey] = contextPlan }
         if let contextPhoneLive { message[PhoneLive.stateKey] = contextPhoneLive }
+        if let contextDiscardedUID { message[PhoneLive.discardedKey] = contextDiscardedUID }
         if let contextToday { message[TodaySnapshot.contextKey] = contextToday }
         try? session.updateApplicationContext(message)
     }
@@ -328,16 +331,21 @@ final class WatchSync: NSObject, WCSessionDelegate {
         guard let data = WatchCoding.encode(s) else { return }
         Self.log.info("iPhone 训练状态 → 手表：\(s.exercises.count) 个动作，\(data.count) 字节，可连接 \(self.session?.isReachable ?? false)")
         contextPhoneLive = data
+        contextDiscardedUID = nil
         updateContext()
         guard let session, session.activationState == .activated, session.isReachable else { return }
         session.sendMessage([PhoneLive.stateKey: data], replyHandler: nil, errorHandler: nil)
     }
 
-    func sendPhoneLiveEnded(uid: String) {
+    /// discarded：在 iPhone 上放弃了这场训练（手表也放弃测量，不保存）
+    func sendPhoneLiveEnded(uid: String, discarded: Bool = false) {
         contextPhoneLive = nil
+        contextDiscardedUID = discarded ? uid : nil
         updateContext()
         guard let session, session.activationState == .activated, session.isReachable else { return }
-        session.sendMessage([PhoneLive.endedKey: uid], replyHandler: nil, errorHandler: nil)
+        var m: [String: Any] = [PhoneLive.endedKey: uid]
+        if discarded { m[PhoneLive.discardedKey] = true }
+        session.sendMessage(m, replyHandler: nil, errorHandler: nil)
     }
 
     // MARK: 手表测量 iPhone 训练
@@ -352,11 +360,18 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     /// 控制手表上的测量（结束 / 放弃 / 暂停）。可连接时即时发送；连不上时手表会在
     /// iPhone 训练状态消失（applicationContext）时自行结束并保存
+    /// 可连接时即时发送；连不上（手表熄屏等）时排队，手表下次能收时送达。结束 / 放弃不能丢
     func sendWorkoutControl(_ c: PhoneWorkoutControl) {
-        guard let session, session.activationState == .activated, session.isReachable,
-              let data = WatchCoding.encode(c) else { return }
-        session.sendMessage([PhoneWorkoutControl.key: data], replyHandler: nil, errorHandler: { error in
+        guard let session, session.activationState == .activated, let data = WatchCoding.encode(c) else { return }
+        let payload: [String: Any] = [PhoneWorkoutControl.key: data]
+        let queueIfNeeded = c.action == .end || c.action == .discard
+        guard session.isReachable else {
+            if queueIfNeeded, session.isPaired, session.isWatchAppInstalled { session.transferUserInfo(payload) }
+            return
+        }
+        session.sendMessage(payload, replyHandler: nil, errorHandler: { error in
             Self.log.error("手表测量控制未送达：\(error.localizedDescription, privacy: .public)")
+            if queueIfNeeded { session.transferUserInfo(payload) }
         })
     }
 

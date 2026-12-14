@@ -152,7 +152,7 @@ struct TodayView: View {
                         if isToday { RollingTodayCard(plan: plan, profile: profile, records: workouts) }
                     } else if let plan = plans.first, let day = plan.day(for: date) {
                         NavigationLink {
-                            PlanDayDetailView(plan: plan, day: day, date: date, profile: profile)
+                            PlanDayDetailView(plan: plan, day: day, date: date, profile: profile, autoStart: isToday)
                         } label: {
                             Card {
                                 HStack {
@@ -169,6 +169,9 @@ struct TodayView: View {
                                     Spacer()
                                     if plan.isCompleted(date) {
                                         Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(Color.brand)
+                                    } else if isToday && !day.isRest {
+                                        Image(systemName: "play.circle.fill").font(.title).foregroundStyle(Color.brand)
+                                            .accessibilityLabel("开始训练")
                                     } else {
                                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                                     }

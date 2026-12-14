@@ -159,7 +159,7 @@ struct SessionView: View {
                     guard !isDemo else { return dismiss() }
                     if live.isRecording(session.uid) { live.discard() }
                     watch.discard(uid: session.uid)
-                    PhoneSessionBridge.shared.ended(uid: session.uid)
+                    PhoneSessionBridge.shared.ended(uid: session.uid, discarded: true)
                     LiveActivityManager.end(id: session.uid)
                     RestNotifier.schedule(at: nil)
                     context.delete(session); dismiss()
@@ -541,7 +541,9 @@ struct SessionView: View {
         guard !TutorialCenter.isActive, !isDemo else { return }
         hideKeyboard()
         session.exercises = exercises
-        PhoneSessionBridge.shared.ended(uid: session.uid)
+        // 一组都没做就结束 = 放弃：手表的测量也放弃，不存「健康」
+        let nothingDone = !exercises.contains { !$0.doneSets.isEmpty }
+        PhoneSessionBridge.shared.ended(uid: session.uid, discarded: session.isActive && nothingDone)
         if session.isActive {
             // 训练结束：锁屏实时活动和还没响的休息提醒一起收掉
             LiveActivityManager.end(id: session.uid)

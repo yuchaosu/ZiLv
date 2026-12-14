@@ -256,8 +256,13 @@ struct PlanDayDetailView: View {
     let extras: [PlanExercise]
     /// 滚动计划的减量周
     let planDeload: Bool
+    /// 从首页「今日训练」进来：直接开始训练（有氧先选项目），练完回到首页
+    let autoStart: Bool
+    @State private var didAutoStart = false
 
-    init(plan: WorkoutPlan, day: PlanDay, date: Date, profile: UserProfile, extras: [PlanExercise] = [], deload: Bool = false) {
+    init(plan: WorkoutPlan, day: PlanDay, date: Date, profile: UserProfile, extras: [PlanExercise] = [], deload: Bool = false,
+         autoStart: Bool = false) {
+        self.autoStart = autoStart
         self.plan = plan
         self.initialDay = day
         self.date = date
@@ -373,7 +378,15 @@ struct PlanDayDetailView: View {
         }
         .sheet(item: $groupDraft) { g in ExerciseGroupEditorView(profile: profile, newDraft: g) }
         .sheet(isPresented: $editing) { PlanDayEditView(plan: plan, profile: profile, draft: day) }
-        .fullScreenCover(item: $session) { s in SessionView(session: s, profile: profile) }
+        .fullScreenCover(item: $session, onDismiss: { if autoStart && didAutoStart { dismiss() } }) { s in
+            SessionView(session: s, profile: profile)
+        }
+        .task {
+            guard autoStart, !didAutoStart, !TutorialCenter.isActive, Calendar.current.isDateInToday(date),
+                  !isDone, !day.isRest, !day.exercises.isEmpty else { return }
+            didAutoStart = true
+            begin(.start)
+        }
         .sheet(item: $picking, onDismiss: {
             // 选好之后（弹出页收起后）再开始，避免和训练页的全屏弹出冲突
             guard let action = lastPick, let e = picked else { return }
