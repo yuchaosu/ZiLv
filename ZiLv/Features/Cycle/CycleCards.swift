@@ -9,8 +9,18 @@ struct CycleTodayCard: View {
         Card {
             if let info = predictor.info(on: predictor.today) {
                 HStack(spacing: 18) {
-                    CycleRing(predictor: predictor, info: info)
-                        .frame(width: 132, height: 132)
+                    VStack(spacing: 6) {
+                        CycleRing(predictor: predictor, info: info)
+                            .frame(width: 132, height: 132)
+                        // 圆环上的圆点 = 今天在这个周期里的位置
+                        HStack(spacing: 4) {
+                            Circle().fill(info.phase.color)
+                                .overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5))
+                                .frame(width: 9, height: 9)
+                            Text("今天").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Label(info.phase.title, systemImage: info.phase.symbol)
                             .font(.title3.bold())
@@ -60,7 +70,7 @@ struct CycleTodayCard: View {
     }
 }
 
-/// 以圆环表示整个周期：各阶段着色，白点标出今天所在位置
+/// 以圆环表示整个周期：各阶段着色，阶段颜色的圆点标出今天所在位置
 struct CycleRing: View {
     var predictor: CyclePredictor
     var info: CycleDayInfo
@@ -97,18 +107,20 @@ struct CycleRing: View {
             let radius = (size - lineWidth) / 2
             let angle = Angle.degrees((Double(info.cycleDay) - 0.5) / length * 360 - 90)
             ZStack {
-                Circle().stroke(Color.secondary.opacity(0.12), lineWidth: lineWidth)
+                // 线条画在框内（inset 半个线宽）：不超出给定的大小，圆点也正好落在线条中间
+                Circle().inset(by: lineWidth / 2).stroke(Color.secondary.opacity(0.12), lineWidth: lineWidth)
                 ForEach(segments) { s in
-                    Circle()
+                    Circle().inset(by: lineWidth / 2)
                         .trim(from: Double(s.start) / length + 0.004, to: Double(s.end + 1) / length - 0.004)
                         .stroke(s.color.opacity(0.85), style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
                         .rotationEffect(.degrees(-90))
                 }
+                // 今天的位置：当前阶段颜色的圆点，白边和环区分（比环略细）
                 Circle()
-                    .fill(Color.white)
-                    .overlay(Circle().strokeBorder(info.phase.color, lineWidth: 3))
-                    .frame(width: lineWidth + 6, height: lineWidth + 6)
-                    .shadow(color: .black.opacity(0.25), radius: 2)
+                    .fill(info.phase.color)
+                    .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                    .frame(width: lineWidth - 2, height: lineWidth - 2)
+                    .shadow(color: .black.opacity(0.2), radius: 1.5)
                     .offset(x: radius * cos(angle.radians), y: radius * sin(angle.radians))
                 VStack(spacing: 0) {
                     Text("周期第").font(.caption2).foregroundStyle(.secondary)

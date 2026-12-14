@@ -80,6 +80,11 @@ enum CycleSettings {
     static func isEnabled(for profile: UserProfile?) -> Bool { profile?.sex == .female && isEnabled }
 
     static let defaultCycleKey = "cycle_default_cycle_length"
+    /// 固定周期长度：打开后一直按「周期长度」预测，不按记录自动计算（默认关）
+    static let fixedCycleKey = "cycle_fixed_cycle_length"
+    static var fixedCycleLength: Int? {
+        UserDefaults.standard.bool(forKey: fixedCycleKey) ? defaultCycleLength : nil
+    }
     static let defaultPeriodKey = "cycle_default_period_length"
     static let endedPeriodKey = "cycle_ended_period_start"
 
@@ -117,6 +122,7 @@ extension CyclePredictor {
                   defaultCycleLength: CycleSettings.defaultCycleLength,
                   defaultPeriodLength: CycleSettings.defaultPeriodLength,
                   endedPeriodStart: CycleSettings.endedPeriodStart,
+                  fixedCycleLength: CycleSettings.fixedCycleLength,
                   calendar: calendar)
     }
 }

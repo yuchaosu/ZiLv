@@ -13,6 +13,7 @@ struct CycleHomeView: View {
     @AppStorage(CycleSettings.defaultCycleKey) private var defaultCycle = 28
     @AppStorage(CycleSettings.defaultPeriodKey) private var defaultPeriod = 5
     @AppStorage(CycleSettings.endedPeriodKey) private var endedPeriodStamp: Double = 0
+    @AppStorage(CycleSettings.fixedCycleKey) private var fixedCycle = false
 
     @State private var month = Date.now
     @State private var editing: CycleEditTarget?
@@ -28,7 +29,8 @@ struct CycleHomeView: View {
                        today: .now,
                        defaultCycleLength: (21...45).contains(defaultCycle) ? defaultCycle : 28,
                        defaultPeriodLength: (2...10).contains(defaultPeriod) ? defaultPeriod : 5,
-                       endedPeriodStart: endedPeriodStamp > 0 ? Date(timeIntervalSince1970: endedPeriodStamp) : nil)
+                       endedPeriodStart: endedPeriodStamp > 0 ? Date(timeIntervalSince1970: endedPeriodStamp) : nil,
+                       fixedCycleLength: fixedCycle ? ((21...45).contains(defaultCycle) ? defaultCycle : 28) : nil)
     }
 
     var body: some View {
@@ -163,17 +165,22 @@ struct CycleSettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(CycleSettings.defaultCycleKey) private var defaultCycle = 28
     @AppStorage(CycleSettings.defaultPeriodKey) private var defaultPeriod = 5
+    @AppStorage(CycleSettings.fixedCycleKey) private var fixedCycle = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Stepper("周期长度 \(defaultCycle) 天", value: $defaultCycle, in: 21...45)
+                    Toggle("固定周期长度", isOn: $fixedCycle)
+                        .accessibilityIdentifier("cycle.fixedLength")
                     Stepper("经期长度 \(defaultPeriod) 天", value: $defaultPeriod, in: 2...10)
                 } header: {
-                    Text("默认值")
+                    Text("周期")
                 } footer: {
-                    Text("记录不足时用于预测。记录 2 次以上经期后，会自动改用你最近 6 个周期的平均值。")
+                    Text(fixedCycle
+                         ? "一直按 \(defaultCycle) 天的周期预测下次月经和排卵日，不按记录自动计算。"
+                         : "记录不足时按这里的天数预测。记录 2 次以上经期后，自动改用你最近 6 个周期的平均值；周期很固定时可以打开「固定周期长度」。")
                 }
 
                 Section {

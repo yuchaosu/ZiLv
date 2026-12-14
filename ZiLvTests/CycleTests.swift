@@ -32,6 +32,19 @@ final class CycleTests: XCTestCase {
                        defaultPeriodLength: 5, endedPeriodStart: ended, calendar: cal)
     }
 
+    // MARK: - 固定周期长度
+
+    func testFixedCycleLengthOverridesHistory() {
+        // 记录是 32 天周期；固定成 30 天后一直按 30 天预测
+        let s = starts(from: d("2025-01-01"), lengths: [32, 32, 32])
+        let auto = predictor(days(starts: s), today: "2025-04-10")
+        XCTAssertEqual(auto.averageCycleLength, 32)
+        let fixed = CyclePredictor(flowDays: days(starts: s), today: d("2025-04-10"), defaultCycleLength: 30,
+                                   defaultPeriodLength: 5, fixedCycleLength: 30, calendar: cal)
+        XCTAssertEqual(fixed.averageCycleLength, 30)
+        XCTAssertEqual(fixed.nextPeriodStart, cal.date(byAdding: .day, value: 30, to: s.last!))
+    }
+
     // MARK: - 规律 28 天
 
     func testRegular28DayCycles() {

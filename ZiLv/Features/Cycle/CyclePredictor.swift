@@ -107,6 +107,7 @@ struct CyclePredictor {
          defaultCycleLength: Int = 28,
          defaultPeriodLength: Int = 5,
          endedPeriodStart: Date? = nil,
+         fixedCycleLength: Int? = nil,
          calendar: Calendar = .current) {
         self.calendar = calendar
         let ref = calendar.startOfDay(for: Date(timeIntervalSince1970: 0))
@@ -132,7 +133,9 @@ struct CyclePredictor {
         self.allCycleLengths = lengths
         let used = Array(lengths.filter { Self.validCycleRange.contains($0) }.suffix(Self.maxSamples))
         self.usedCycleLengths = used
-        let avgCycle = used.isEmpty ? defaultCycleLength : Int(Self.mean(used).rounded())
+        // 用户固定了周期长度：一直按它预测；否则按记录的平均值（记录不足时用默认值）
+        let avgCycle = fixedCycleLength.map { min(max($0, 21), 45) }
+            ?? (used.isEmpty ? defaultCycleLength : Int(Self.mean(used).rounded()))
         self.averageCycleLength = avgCycle
         self.cycleLengthStdDev = used.count >= 2 ? Self.stdDev(used) : nil
 

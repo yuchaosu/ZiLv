@@ -503,7 +503,7 @@ extension CoachInputs {
         var cycle: CycleInfo?
         if includeCycle, CycleSettings.isEnabled(for: p) {
             let days = (try? ctx.fetch(FetchDescriptor<PeriodDay>())) ?? []
-            let pred = CyclePredictor(flowDays: days.map { ($0.date, $0.flow) })
+            let pred = CyclePredictor(records: days)
             cycle = CycleInfo(phase: { pred.phase(on: $0) }, currentPhase: pred.phase(on: .now), avgCycleLength: pred.averageCycleLength)
         }
         let settings = DietPlanner.settings(for: p)
