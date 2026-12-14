@@ -7,46 +7,29 @@ import CoreMotion
 import WatchKit
 import Observation
 
-/// 手表上的户外运动类型
-enum WatchOutdoorActivity: String, CaseIterable, Identifiable {
-    case hiking = "徒步登山", running = "跑步", walking = "快走", cycling = "骑行（户外）"
-    var id: String { rawValue }
-    var hkType: HKWorkoutActivityType {
-        switch self {
-        case .hiking: return .hiking
-        case .running: return .running
-        case .walking: return .walking
-        case .cycling: return .cycling
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .hiking: return "figure.hiking"
-        case .running: return "figure.run"
-        case .walking: return "figure.walk"
-        case .cycling: return "figure.outdoor.cycle"
-        }
-    }
-    static func from(raw: UInt) -> WatchOutdoorActivity {
-        switch HKWorkoutActivityType(rawValue: raw) {
-        case .running?: return .running
-        case .walking?: return .walking
-        case .cycling?: return .cycling
-        default: return .hiking
-        }
-    }
-}
-
-/// 手表户外记录：HKWorkoutSession（户外）+ GPS 路线写入「健康」+ 气压计海拔 + 按路线导航提醒
+/// 手表上的有氧 / 户外记录：HKWorkoutSession（室内或户外）+ 户外 GPS 路线写入「健康」+ 气压计海拔 + 按路线导航提醒。
+/// 室内 / 户外是项目的「变体」（跑步 · 室内 / 户外 / 越野，骑行 · 室内 / 户外…），开始前手动选，默认上次选的；
+/// 开始后一分钟内还能改。户外变体开 GPS（轨迹 + 地图页），室内变体不开 GPS。
+/// 室内跑步 / 快走的距离由手表估算（加速度计，户外跑步时会自动校准步幅），标「估算」，结束时可改为跑步机上的实际里程。
 @MainActor
 @Observable
 final class WatchOutdoorSession: NSObject {
     let uid = UUID().uuidString
-    let activity: WatchOutdoorActivity
+    let profile: CardioProfile
     let route: OutdoorRoutePayload?
+    private(set) var variant: CardioProfile.Variant
+    /// 已经开始（准备阶段为 false）
+    private(set) var started = false
+    /// 已经停止计时、等提交（结束表单）
+    private(set) var stopped = false
+    private(set) var switching = false
     private(set) var startDate = Date.now
+    private(set) var endDate: Date?
     private(set) var track: [GeoPoint] = []
+    /// GPS 距离（米）
     private(set) var distance: Double = 0
+    /// 手表估算的距离（米；室内跑步 / 快走。没测到 = nil）
+    private(set) var estimatedDistance: Double?
     private(set) var ascent: Double = 0
     private(set) var descent: Double = 0
     private(set) var altitude: Double?
@@ -67,6 +50,8 @@ final class WatchOutdoorSession: NSObject {
     @ObservationIgnored private var routeBuilder: HKWorkoutRouteBuilder?
     @ObservationIgnored private let location = CLLocationManager()
     @ObservationIgnored private let altimeter = CMAltimeter()
+    @ObservationIgnored private var locating = false
+    @ObservationIgnored private var altimeterOn = false
     @ObservationIgnored private var eleSamples: [Double] = []
     @ObservationIgnored private var baroBase: Double?
     @ObservationIgnored private var pausedAt: Date?
@@ -74,51 +59,166 @@ final class WatchOutdoorSession: NSObject {
     @ObservationIgnored private var hrSum = 0.0
     @ObservationIgnored private var hrCount = 0.0
 
-    init(activity: WatchOutdoorActivity, route: OutdoorRoutePayload?) {
-        self.activity = activity
+    var indoor: Bool { variant.indoor }
+    var mode: CardioProfile.Variant { variant }
+    var activityName: String { profile.name }
+    var displayName: String { profile.displayName(variant) }
+    var distanceSource: DistanceSource? { CardioDistance.autoSource(indoor: indoor, mode: variant.distance) }
+    /// 界面显示的距离（米；没有自动距离 = nil）
+    var shownDistance: Double? {
+        switch variant.distance {
+        case .none: return nil
+        case .gps: return distance
+        case .estimated: return estimatedDistance
+        }
+    }
+    /// 还能不能换变体：开始前随时；开始后一分钟内（按路线走时不能改）
+    func canSwitch(at now: Date = .now) -> Bool {
+        profile.hasVariants && route == nil && !stopped
+            && (!started || now.timeIntervalSince(startDate) < CardioProfiles.switchWindow)
+    }
+
+    init(profile: CardioProfile, route: OutdoorRoutePayload?) {
+        self.profile = profile
         self.route = route
+        // 按路线走：户外变体；否则默认上次选的变体
+        variant = route != nil ? (profile.variants.first { !$0.indoor } ?? profile.variants[0]) : CardioProfiles.lastVariant(of: profile)
         if let route { tracker = RouteTracker(points: route.points, turnaroundIndex: route.turnaroundIndex) }
         super.init()
         location.delegate = self
-        location.activityType = activity == .cycling ? .otherNavigation : .fitness
+        location.activityType = profile.activityRaw == CardioActivityRaw.cycling ? .otherNavigation : .fitness
         location.desiredAccuracy = kCLLocationAccuracyBest
         location.distanceFilter = 5
     }
 
-    func start() async {
-        startDate = .now
+    // MARK: 准备 / 开始
+
+    /// 准备开始：户外变体先开定位让 GPS 搜星（室内不开）
+    func prepare() {
+        guard !indoor else { return }
         location.requestWhenInUseAuthorization()
-        location.startUpdatingLocation()
-        if CMAltimeter.isRelativeAltitudeAvailable() {
-            altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] d, _ in
-                guard let self, let d else { return }
-                MainActor.assumeIsolated { self.barometer(d.relativeAltitude.doubleValue) }
-            }
+        startLocation()
+    }
+
+    /// 换变体（开始前随时；开始后一分钟内）
+    func choose(_ v: CardioProfile.Variant) {
+        guard canSwitch(), v != variant else { return }
+        if started {
+            Task { await switchVariant(to: v) }
+        } else {
+            variant = v
+            if v.indoor { stopLocation() } else { location.requestWhenInUseAuthorization(); startLocation() }
+        }
+    }
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        startDate = .now
+        if route == nil { CardioProfiles.remember(variant, of: profile) }
+        if !indoor {
+            startLocation()
+            startAltimeter()
+        } else {
+            stopLocation()
         }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "skipHealthAuth") { return }
         #endif
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute()]
-        let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), HKObjectType.workoutType()]
+        let distanceType = HKQuantityType(.distanceWalkingRunning)
+        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute(), distanceType]
+        let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), distanceType, HKObjectType.workoutType()]
         try? await store.requestAuthorization(toShare: share, read: read)
+        await beginHealthSession()
+    }
+
+    private func beginHealthSession() async {
         let config = HKWorkoutConfiguration()
-        config.activityType = activity.hkType
-        config.locationType = .outdoor
+        config.activityType = HKWorkoutActivityType(rawValue: profile.activityRaw) ?? .other
+        config.locationType = indoor ? .indoor : .outdoor
         do {
             let s = try HKWorkoutSession(healthStore: store, configuration: config)
             let b = s.associatedWorkoutBuilder()
-            b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            let source = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            // 室内跑步 / 快走：确保收集手表估算的距离
+            if variant.distance == .estimated { source.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil) }
+            b.dataSource = source
             b.delegate = self
             session = s
             builder = b
-            routeBuilder = HKWorkoutRouteBuilder(healthStore: store, device: nil)
+            routeBuilder = indoor ? nil : HKWorkoutRouteBuilder(healthStore: store, device: nil)
             s.startActivity(with: startDate)
             try await b.beginCollection(at: startDate)
+            if isPaused { s.pause() }
         } catch {
-            session = nil; builder = nil
+            session = nil; builder = nil; routeBuilder = nil
         }
     }
+
+    /// 开始后换变体：放弃刚开始的体能训练会话，按新的场地从同一开始时间重新开始（距离、轨迹重新算）
+    private func switchVariant(to v: CardioProfile.Variant) async {
+        guard started, !switching, v != variant else { return }
+        switching = true
+        defer { switching = false }
+        if let s = session {
+            s.end()
+            builder?.discardWorkout()
+            routeBuilder?.discard()
+            for _ in 0..<30 where s.state != .ended { try? await Task.sleep(for: .milliseconds(100)) }
+        }
+        session = nil; builder = nil; routeBuilder = nil
+        variant = v
+        CardioProfiles.remember(v, of: profile)
+        track = []; distance = 0; estimatedDistance = nil; speed = 0; movingSeconds = 0
+        eleSamples = []; ascent = 0; descent = 0
+        if indoor {
+            stopLocation()
+            stopAltimeter()
+            altitude = nil; baroBase = nil
+        } else {
+            startLocation()
+            startAltimeter()
+        }
+        lastEvent = "已改为" + displayName
+        WKInterfaceDevice.current().play(.click)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "skipHealthAuth") { WatchStore.shared.publishLive(); return }
+        #endif
+        if HKHealthStore.isHealthDataAvailable() { await beginHealthSession() }
+        WatchStore.shared.publishLive()
+    }
+
+    // MARK: 定位 / 气压计
+
+    private func startLocation() {
+        guard !locating else { return }
+        locating = true
+        location.startUpdatingLocation()
+    }
+
+    private func stopLocation() {
+        guard locating else { return }
+        locating = false
+        location.stopUpdatingLocation()
+    }
+
+    private func startAltimeter() {
+        guard !altimeterOn, CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        altimeterOn = true
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] d, _ in
+            guard let self, let d else { return }
+            MainActor.assumeIsolated { self.barometer(d.relativeAltitude.doubleValue) }
+        }
+    }
+
+    private func stopAltimeter() {
+        guard altimeterOn else { return }
+        altimeterOn = false
+        altimeter.stopRelativeAltitudeUpdates()
+    }
+
+    // MARK: 进行中
 
     func togglePause() {
         if isPaused {
@@ -134,57 +234,98 @@ final class WatchOutdoorSession: NSObject {
     }
 
     func elapsed(at now: Date = .now) -> Double {
-        if let b = builder { return b.elapsedTime(at: now) }
-        return max(0, now.timeIntervalSince(startDate) - pausedTotal - (pausedAt.map { now.timeIntervalSince($0) } ?? 0))
+        guard started else { return 0 }
+        let t = stopped ? (endDate ?? now) : now
+        if let b = builder { return b.elapsedTime(at: t) }
+        return max(0, t.timeIntervalSince(startDate) - pausedTotal - (pausedAt.map { t.timeIntervalSince($0) } ?? 0))
+    }
+
+    /// 平均配速用的速度（米/秒）：户外按 GPS 当前速度，室内按估算距离 / 用时
+    func paceSpeed(at now: Date = .now) -> Double {
+        if variant.distance == .gps { return speed }
+        guard let d = estimatedDistance, d > 0 else { return 0 }
+        let e = elapsed(at: now)
+        return e > 0 ? d / e : 0
     }
 
     /// 实时状态（发给 iPhone）
     func liveState(now: Date = .now) -> WatchLiveState {
-        let o = OutdoorLive(activityName: activity.rawValue, routeID: route?.id, routeName: route?.name, distanceM: distance,
-                            ascentM: ascent, descentM: descent, altitude: altitude, speed: speed,
+        var o = OutdoorLive(activityName: displayName, routeID: route?.id, routeName: route?.name, distanceM: shownDistance ?? 0,
+                            ascentM: ascent, descentM: descent, altitude: altitude, speed: paceSpeed(at: now),
                             fraction: tracker?.fraction, remainingM: tracker?.remaining, isOffRoute: tracker?.isOffRoute ?? false,
-                            lastEvent: lastEvent, track: GeoMath.resample(track, maxPoints: 300))
-        return WatchLiveState(uid: uid, title: route?.name ?? activity.rawValue, startedAt: startDate, elapsed: elapsed(at: now),
+                            lastEvent: lastEvent, track: indoor ? [] : GeoMath.resample(track, maxPoints: 300))
+        o.indoor = indoor
+        o.distanceSource = shownDistance == nil ? nil : distanceSource
+        return WatchLiveState(uid: uid, title: route?.name ?? displayName, startedAt: startDate, elapsed: elapsed(at: now),
                               sentAt: now, heartRate: heartRate, activeEnergy: activeEnergy, exercises: [], current: 0,
                               currentSet: 0, restEnd: nil, restTotal: 0, isPaused: isPaused, outdoor: o)
     }
 
-    /// 放弃（iPhone 上初始化了紫律）：停止定位、气压计和体能训练会话，不保存到「健康」
+    /// 放弃（准备阶段取消 / iPhone 上初始化了紫律）：停止定位、气压计和体能训练会话，不保存到「健康」
     func discard() {
-        location.stopUpdatingLocation()
-        altimeter.stopRelativeAltitudeUpdates()
+        stopLocation()
+        stopAltimeter()
         session?.end()
         builder?.discardWorkout()
         routeBuilder?.discard()
         session = nil; builder = nil; routeBuilder = nil
     }
 
-    /// 结束：保存体能训练和路线到「健康」，返回发给 iPhone 的结果
-    func finish() async -> WatchOutdoorResult {
-        location.stopUpdatingLocation()
-        altimeter.stopRelativeAltitudeUpdates()
+    /// 停止计时（进入结束提交表单）：停定位、结束会话和数据收集，还没写入「健康」
+    func stop() async {
+        guard started, !stopped else { return }
+        stopLocation()
+        stopAltimeter()
         let end = Date.now
-        var healthID: String?
+        if let b = builder { readStatistics(b) }
         if let session, let builder {
             session.end()
             try? await builder.endCollection(at: end)
+            readStatistics(builder)
+        }
+        endDate = end
+        stopped = true
+    }
+
+    /// 提交：写入「健康」（含户外路线），返回发给 iPhone 的结果。
+    /// - manualKm: 用户结束时填的距离（公里；没填 = nil，用自动的 GPS / 估算）
+    /// - extras: 其他选填项（没填的不在里面）
+    func save(manualKm: Double?, extras: [CardioField: Double]) async -> WatchOutdoorResult {
+        if !stopped { await stop() }
+        let end = endDate ?? .now
+        let auto = shownDistance
+        let final = CardioDistance.final(autoMeters: auto, autoSource: distanceSource, manualKm: manualKm)
+        var healthID: String?
+        if let builder {
+            var meta: [String: Any] = [HKMetadataKeyIndoorWorkout: indoor]
+            if final.source == .manual, let m = final.meters { meta["ZiLvManualDistanceMeters"] = m }
+            try? await builder.addMetadata(meta)
             if let w = try? await builder.finishWorkout() {
                 healthID = w.uuid.uuidString
-                _ = try? await routeBuilder?.finishRoute(with: w, metadata: nil)
+                if !indoor { _ = try? await routeBuilder?.finishRoute(with: w, metadata: nil) }
             }
         }
-        return WatchOutdoorResult(uid: uid, activityName: activity.rawValue, routeID: route?.id, routeName: route?.name,
-                                  start: startDate, end: end, movingSeconds: movingSeconds, distanceM: distance,
-                                  ascentM: ascent, descentM: descent, activeEnergyKcal: activeEnergy,
-                                  averageHeartRate: hrCount > 0 ? hrSum / hrCount : nil,
-                                  track: GeoMath.resample(track, maxPoints: 4000), healthWorkoutID: healthID)
+        var r = WatchOutdoorResult(uid: uid, activityName: activityName, routeID: route?.id, routeName: route?.name,
+                                   start: startDate, end: end, movingSeconds: movingSeconds, distanceM: final.meters ?? 0,
+                                   ascentM: ascent, descentM: descent, activeEnergyKcal: activeEnergy,
+                                   averageHeartRate: hrCount > 0 ? hrSum / hrCount : nil,
+                                   track: indoor ? [] : GeoMath.resample(track, maxPoints: 4000), healthWorkoutID: healthID)
+        r.indoor = indoor
+        r.distanceSource = final.source
+        r.autoDistanceM = final.source == .manual ? auto.flatMap { $0 > 0 ? $0 : nil } : nil
+        let ex = Dictionary(uniqueKeysWithValues: extras.filter { $0.key != .distance }.map { ($0.key.rawValue, $0.value) })
+        r.extras = ex.isEmpty ? nil : ex
+        r.activityRaw = profile.activityRaw
+        r.variant = variant.name
+        session = nil; builder = nil; routeBuilder = nil
+        return r
     }
 
     // MARK: 数据
 
     fileprivate func ingest(_ locs: [CLLocation]) {
         if let l = locs.last { lastAccuracy = l.horizontalAccuracy; lastFix = l.timestamp }
-        guard !isPaused else { return }
+        guard started, !stopped, !indoor, !isPaused else { return }
         let good = locs.filter { $0.horizontalAccuracy >= 0 && $0.horizontalAccuracy <= 30 }
         if !good.isEmpty { routeBuilder?.insertRouteData(good) { _, _ in } }
         for l in good {
@@ -211,6 +352,7 @@ final class WatchOutdoorSession: NSObject {
     }
 
     private func barometer(_ relative: Double) {
+        guard !indoor else { return }
         if baroBase == nil { baroBase = track.last?.ele ?? 0 }
         altitude = (baroBase ?? 0) + relative
         elevation(altitude!)
@@ -242,13 +384,18 @@ final class WatchOutdoorSession: NSObject {
         }
     }
 
-    fileprivate func updateStats(_ b: HKLiveWorkoutBuilder) {
+    fileprivate func readStatistics(_ b: HKLiveWorkoutBuilder) {
+        guard b === builder else { return }
         if let hr = b.statistics(for: HKQuantityType(.heartRate))?.mostRecentQuantity()?.doubleValue(for: .count().unitDivided(by: .minute())) {
             heartRate = hr
-            hrSum += hr; hrCount += 1
+            if !stopped { hrSum += hr; hrCount += 1 }
         }
         if let kcal = b.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) {
             activeEnergy = kcal
+        }
+        if variant.distance == .estimated,
+           let m = b.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()) {
+            estimatedDistance = m
         }
     }
 }
@@ -258,14 +405,14 @@ extension WatchOutdoorSession: CLLocationManagerDelegate, HKLiveWorkoutBuilderDe
         Task { @MainActor in self.ingest(locations) }
     }
     nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
-        Task { @MainActor in self.updateStats(workoutBuilder) }
+        Task { @MainActor in self.readStatistics(workoutBuilder) }
     }
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 }
 
 // MARK: - 界面
 
-/// 选择路线或直接开始
+/// 有氧 / 户外：选路线或直接选项目
 struct WatchOutdoorStartView: View {
     let store: WatchStore
 
@@ -274,7 +421,10 @@ struct WatchOutdoorStartView: View {
             if !store.routes.isEmpty {
                 Section("路线") {
                     ForEach(store.routes) { r in
-                        Button { store.startOutdoor(WatchOutdoorActivity.from(raw: r.activityRaw), route: r) } label: {
+                        Button {
+                            store.startOutdoor(CardioProfiles.profile(activityRaw: r.activityRaw)
+                                               ?? CardioProfiles.profile(activityRaw: CardioActivityRaw.hiking)!, route: r)
+                        } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(r.name).lineLimit(2)
                                 Text("\(r.mode.title) · \(String(format: "%.1f", r.distanceM / 1000)) km · ↑\(Int(r.ascentM)) m")
@@ -286,57 +436,173 @@ struct WatchOutdoorStartView: View {
                 }
             }
             Section {
-                ForEach(WatchOutdoorActivity.allCases) { a in
-                    Button { store.startOutdoor(a, route: nil) } label: { Label(a.rawValue, systemImage: a.symbol) }
+                ForEach(CardioProfiles.all) { p in
+                    Button { store.startOutdoor(p, route: nil) } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Label(p.name, systemImage: p.symbol)
+                            if p.hasVariants, let n = CardioProfiles.lastVariant(of: p).name {
+                                Text("上次：\(n)").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
             } header: {
                 Text("直接记录")
             } footer: {
-                if store.routes.isEmpty { Text("在 iPhone 的路线详情里点「发送到手表」，路线会出现在这里。") }
+                Text("跑步、快走、骑行开始前选室内 / 户外（默认上次的）。户外用 GPS 记录轨迹和地图。" + (store.routes.isEmpty ? "在 iPhone 的路线详情里点「发送到手表」，路线会出现在这里。" : ""))
             }
         }
-        .navigationTitle("户外")
+        .navigationTitle("有氧 / 户外")
     }
 }
 
-/// 户外进行中：数据 / 地图 / 控制 三页
+/// 准备开始：选变体（室内 / 户外…，默认上次的），点「开始」
+struct WatchCardioPrepareView: View {
+    let store: WatchStore
+    let session: WatchOutdoorSession
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                Label(session.route?.name ?? session.profile.name, systemImage: session.profile.symbol)
+                    .font(.headline).foregroundStyle(Color.brand).lineLimit(2)
+                if session.canSwitch() {
+                    // 变体按钮：两三个一行
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 54), spacing: 4)], spacing: 4) {
+                        ForEach(session.profile.variants) { v in
+                            Button { session.choose(v) } label: {
+                                Text(v.name ?? session.profile.name).font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(session.variant == v ? .brand : .gray)
+                        }
+                    }
+                } else {
+                    Text(session.indoor ? "室内" : "户外").font(.caption).foregroundStyle(.secondary)
+                }
+                if !session.indoor {
+                    TimelineView(.periodic(from: .now, by: 2)) { ctx in
+                        SatelliteSignalView(signal: session.signal(at: ctx.date))
+                    }
+                }
+                Text(modeHint).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button { Task { await store.beginOutdoor() } } label: {
+                    Label("开始", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(.brand)
+                Button("取消", role: .cancel) { store.cancelOutdoor() }.font(.footnote)
+            }
+        }
+    }
+
+    private var modeHint: String {
+        switch session.variant.distance {
+        case .gps: return "户外：GPS 记录距离、轨迹和地图"
+        case .estimated: return "室内：不开 GPS，距离由手表估算，结束时可改为跑步机上的里程"
+        case .none:
+            let f = session.variant.fields.map(\.title).joined(separator: "、")
+            return "以计时为主" + (f.isEmpty ? "" : "，结束时可选填" + f)
+        }
+    }
+}
+
+/// 进行中：数据 / 地图（户外）/ 控制。
+/// 户外：数据页（按项目配置的主指标 + 海拔爬升 + 心率区间）、地图页（当前位置、已走轨迹、路线，跟随朝向，表冠缩放，底部一行关键数据）。
+/// 省电：地图只在地图页渲染；熄屏（常亮低亮度）时不画地图、数据每 15 秒刷新一次
 struct WatchOutdoorView: View {
     let store: WatchStore
     let session: WatchOutdoorSession
+    @Environment(\.isLuminanceReduced) private var dimmed
     @State private var page = 0
     @State private var mapStyleIndex = 0
+    @State private var position: MapCameraPosition = .userLocation(followsHeading: true, fallback: .automatic)
+    @State private var following = true
+    /// 地图相机距离（米，表冠缩放）
+    @State private var zoom: Double = 800
+    @FocusState private var mapFocused: Bool
+
+    init(store: WatchStore, session: WatchOutdoorSession) {
+        self.store = store
+        self.session = session
+        // 按路线走时先看地图
+        _page = State(initialValue: session.route != nil ? 1 : 0)
+    }
 
     var body: some View {
         TabView(selection: $page) {
             metrics.tag(0)
-            map.tag(1)
+            if !session.indoor { mapPage.tag(1) }
             controls.tag(2)
         }
         .tabViewStyle(.verticalPage)
+        .onChange(of: page) { _, p in mapFocused = p == 1 }
+        .onAppear { mapFocused = page == 1 }
     }
 
+    /// 刷新间隔：熄屏时降频
+    private var tick: Double { dimmed ? 15 : 1 }
+
     private var metrics: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+        TimelineView(.periodic(from: .now, by: tick)) { ctx in
+            let primary = session.mode.primary
             VStack(alignment: .leading, spacing: 3) {
-                Text(watchClock(session.elapsed(at: ctx.date))).font(.system(.title2, design: .rounded).monospacedDigit().bold())
-                    .foregroundStyle(Color.brand)
-                SatelliteSignalView(signal: session.signal(at: ctx.date), showsText: session.signal(at: ctx.date) != .strong)
+                Text(session.displayName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                if primary.first == .distance, let d = session.shownDistance {
+                    // 户外：距离最大，计时其次
+                    Text(String(format: "%.2f km", d / 1000)).font(.system(.title2, design: .rounded).monospacedDigit().bold())
+                        .foregroundStyle(Color.brand)
+                    Text(watchClock(session.elapsed(at: ctx.date))).font(.system(.title3, design: .rounded).monospacedDigit())
+                } else {
+                    Text(watchClock(session.elapsed(at: ctx.date))).font(.system(.title2, design: .rounded).monospacedDigit().bold())
+                        .foregroundStyle(Color.brand)
+                }
+                if !session.indoor && !dimmed {
+                    SatelliteSignalView(signal: session.signal(at: ctx.date), showsText: session.signal(at: ctx.date) != .strong)
+                }
                 if let t = session.tracker {
                     ProgressView(value: t.fraction).tint(t.isOffRoute ? .red : .brand)
                     Text("\(Int(t.fraction * 100))% · 剩 \(String(format: "%.2f", t.remaining / 1000)) km").font(.caption2)
                 }
-                row("距离", String(format: "%.2f km", session.distance / 1000))
-                row(session.activity == .cycling ? "速度" : "配速",
-                    session.activity == .cycling ? String(format: "%.1f km/h", session.speed * 3.6) : GeoMath.paceText(metersPerSecond: session.speed))
-                row("海拔", session.altitude.map { "\(Int($0)) m" } ?? "--")
-                row("爬升", "↑\(Int(session.ascent)) ↓\(Int(session.descent)) m")
-                if session.heartRate > 0 { row("心率", "\(Int(session.heartRate))") }
+                ForEach(Array(primary.enumerated()), id: \.offset) { i, m in
+                    if !(i == 0 && m == .distance) { metricRow(m, now: ctx.date) }
+                }
+                // 户外都显示海拔和爬升（项目主指标里没有时）
+                if !session.indoor && !primary.contains(.ascent) { metricRow(.ascent, now: ctx.date) }
                 if let e = session.lastEvent {
                     Text(e).font(.caption2.bold()).foregroundStyle(session.tracker?.isOffRoute == true ? .red : .orange)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) { HeartRateBadge(bpm: session.heartRate) }
+        }
+    }
+
+    /// 当前心率所在区间（1–5；没有心率或没有区间设置 = nil）
+    private var zone: Int? {
+        guard session.heartRate > 0, let m = store.plan?.heartRateZoneModel else { return nil }
+        let z = m.zone(of: session.heartRate)
+        return z > 0 ? z : nil
+    }
+
+    @ViewBuilder
+    private func metricRow(_ m: CardioMetric, now: Date) -> some View {
+        switch m {
+        case .time:
+            EmptyView()   // 计时已在最上面
+        case .distance:
+            row(session.distanceSource == .estimated ? "距离（估算）" : "距离",
+                session.shownDistance.map { String(format: "%.2f km", $0 / 1000) } ?? "--")
+        case .pace:
+            row(session.distanceSource == .estimated ? "平均配速" : "配速", GeoMath.paceText(metersPerSecond: session.paceSpeed(at: now)))
+        case .speed:
+            row("速度", String(format: "%.1f km/h", session.paceSpeed(at: now) * 3.6))
+        case .heartRate:
+            row("心率", session.heartRate > 0 ? "\(Int(session.heartRate))" + (zone.map { " · 区间 \($0)" } ?? "") : "--")
+        case .energy:
+            row("消耗", "\(Int(session.activeEnergy)) 千卡")
+        case .ascent:
+            row("海拔", session.altitude.map { "\(Int($0)) m" } ?? "--")
+            row("爬升", "↑\(Int(session.ascent)) ↓\(Int(session.descent)) m")
         }
     }
 
@@ -352,45 +618,171 @@ struct WatchOutdoorView: View {
         }
     }
 
+    /// 地图页：熄屏时不画地图，只显示数据（省电）
+    @ViewBuilder
+    private var mapPage: some View {
+        if dimmed {
+            mapInfo(now: .now).frame(maxHeight: .infinity, alignment: .bottom)
+        } else {
+            map
+        }
+    }
+
     private var map: some View {
-        Map(initialPosition: .userLocation(followsHeading: true, fallback: .automatic)) {
+        // 轨迹最多画 500 个点（长距离时省电）
+        let shown = GeoMath.resample(session.track, maxPoints: 500)
+        return Map(position: $position) {
             if let r = session.route, r.points.count >= 2 {
                 MapPolyline(coordinates: r.points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                     .stroke(.orange, style: StrokeStyle(lineWidth: 3, dash: [5, 4]))
             }
-            if session.track.count >= 2 {
-                MapPolyline(coordinates: session.track.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
+            if shown.count >= 2 {
+                MapPolyline(coordinates: shown.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) })
                     .stroke(Color.brand, lineWidth: 4)
             }
             UserAnnotation()
         }
         .mapStyle(mapStyle)
+        .focusable()
+        .focused($mapFocused)
+        .digitalCrownRotation($zoom, from: 150, through: 10_000, by: 50, sensitivity: .medium, isContinuous: false,
+                              isHapticFeedbackEnabled: true)
+        .onChange(of: zoom) { _, d in
+            // 表冠缩放：以当前位置为中心改相机距离（之后不再自动跟随，点定位按钮恢复）
+            guard let c = session.track.last ?? session.route?.points.first else { return }
+            position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: c.lat, longitude: c.lon),
+                                         distance: d, heading: 0, pitch: 0))
+            following = false
+        }
         .overlay(alignment: .topLeading) {
-            Button { mapStyleIndex = (mapStyleIndex + 1) % 3 } label: { Image(systemName: "square.3.layers.3d") }
-                .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.mini)
+            HStack(spacing: 4) {
+                Button { mapStyleIndex = (mapStyleIndex + 1) % 3 } label: { Image(systemName: "square.3.layers.3d") }
+                if !following {
+                    Button {
+                        position = .userLocation(followsHeading: true, fallback: .automatic)
+                        following = true
+                    } label: { Image(systemName: "location.north.line.fill") }
+                    .accessibilityLabel("回到当前位置并跟随朝向")
+                }
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.mini)
         }
         .overlay(alignment: .topTrailing) {
-            HeartRateBadge(bpm: session.heartRate).padding(4).background(.black.opacity(0.5), in: Capsule())
+            HStack(spacing: 3) {
+                HeartRateBadge(bpm: session.heartRate)
+                if let z = zone { Text("Z\(z)").font(.caption2.bold()).foregroundStyle(Color.brand) }
+            }
+            .padding(4).background(.black.opacity(0.5), in: Capsule())
         }
-        .overlay(alignment: .bottomLeading) {
-            TimelineView(.periodic(from: .now, by: 2)) { ctx in
-                SatelliteSignalView(signal: session.signal(at: ctx.date)).padding(4).background(.black.opacity(0.5), in: Capsule())
+        .overlay(alignment: .bottom) {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in mapInfo(now: ctx.date) }
+        }
+    }
+
+    /// 地图底部一行：用时、距离、配速 / 速度、爬升，信号弱时提示
+    private func mapInfo(now: Date) -> some View {
+        let cycling = session.mode.primary.contains(.speed)
+        return VStack(spacing: 1) {
+            HStack(spacing: 6) {
+                info(watchClock(session.elapsed(at: now)), "用时")
+                info(String(format: "%.2f", (session.shownDistance ?? 0) / 1000), "公里")
+                info(cycling ? String(format: "%.1f", session.paceSpeed(at: now) * 3.6) : GeoMath.paceText(metersPerSecond: session.paceSpeed(at: now)),
+                     cycling ? "km/h" : "配速")
+                info("\(Int(session.ascent))", "爬升 m")
+            }
+            if session.signal(at: now) == .none || session.signal(at: now) == .weak {
+                Text(session.signal(at: now).title).font(.system(size: 10)).foregroundStyle(.orange)
+            }
+            if let t = session.tracker, t.isOffRoute { Text(session.lastEvent ?? "偏离路线").font(.system(size: 10, weight: .bold)).foregroundStyle(.red) }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func info(_ v: String, _ k: String) -> some View {
+        VStack(spacing: 0) {
+            Text(v).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+            Text(k).font(.system(size: 9)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { ctx in
+            VStack(spacing: 10) {
+                Button { session.togglePause() } label: {
+                    Label(session.isPaused ? "继续" : "暂停", systemImage: session.isPaused ? "play.fill" : "pause.fill").frame(maxWidth: .infinity)
+                }
+                .tint(.yellow)
+                Button { Task { await store.finishOutdoor() } } label: {
+                    Label("结束", systemImage: "stop.fill").frame(maxWidth: .infinity)
+                }
+                .tint(.red)
+                if session.canSwitch(at: ctx.date) {
+                    // 开始后一分钟内还能换变体（例如选错了室内 / 户外）
+                    ForEach(session.profile.variants.filter { $0 != session.variant }) { v in
+                        Button { session.choose(v) } label: {
+                            Label("改为" + (v.name ?? session.profile.name), systemImage: v.indoor ? "house" : "sun.max")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .tint(.gray)
+                        .disabled(session.switching)
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// 结束提交：用时、消耗、自动距离（GPS / 估算，仅供参考），选填项（起始为空，不给建议值）
+struct WatchCardioFinishView: View {
+    let store: WatchStore
+    let session: WatchOutdoorSession
+    @State private var texts: [CardioField: String] = [:]
+    @State private var saving = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(session.route?.name ?? session.displayName, systemImage: session.profile.symbol)
+                    .font(.headline).foregroundStyle(Color.brand).lineLimit(2)
+                Text("用时 \(watchClock(session.elapsed()))").monospacedDigit()
+                if session.activeEnergy > 0 { Text("活动能量 \(Int(session.activeEnergy)) 千卡") }
+                if let d = session.shownDistance, d > 0 {
+                    Text(String(format: "%.2f km", d / 1000) + (session.distanceSource?.label.map { "（\($0)）" } ?? ""))
+                        .font(.title3.bold()).monospacedDigit()
+                }
+                ForEach(session.mode.fields) { f in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(fieldTitle(f)).font(.caption2).foregroundStyle(.secondary)
+                        TextField("可选", text: Binding(get: { texts[f] ?? "" }, set: { texts[f] = $0 }))
+                        if let t = texts[f], !t.trimmingCharacters(in: .whitespaces).isEmpty, f.parse(t) == nil {
+                            Text("不是有效的数字，不会记录").font(.caption2).foregroundStyle(.orange)
+                        }
+                    }
+                }
+                if session.mode.fields.contains(.distance), let d = session.shownDistance, d > 0 {
+                    Text("不填就用手表\(session.distanceSource == .estimated ? "估算" : "记录")的距离；填了以你填的为准。")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Button {
+                    saving = true
+                    let values = Dictionary(uniqueKeysWithValues: session.mode.fields.compactMap { f in
+                        f.parse(texts[f] ?? "").map { (f, $0) }
+                    })
+                    Task { await store.submitOutdoor(manualKm: values[.distance], extras: values) }
+                } label: {
+                    Label("保存", systemImage: "checkmark").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(.brand).disabled(saving).padding(.top, 4)
             }
         }
     }
 
-    private var controls: some View {
-        VStack(spacing: 10) {
-            Button { session.togglePause() } label: {
-                Label(session.isPaused ? "继续" : "暂停", systemImage: session.isPaused ? "play.fill" : "pause.fill").frame(maxWidth: .infinity)
-            }
-            .tint(.yellow)
-            Button { Task { await store.finishOutdoor() } } label: {
-                Label("结束", systemImage: "stop.fill").frame(maxWidth: .infinity)
-            }
-            .tint(.red)
-        }
-        .buttonStyle(.borderedProminent)
+    private func fieldTitle(_ f: CardioField) -> String {
+        if f == .distance && session.mode.distance == .estimated { return "跑步机上显示的距离（公里）" }
+        return "\(f.title)（\(f.unit)）"
     }
 }
 
@@ -401,12 +793,17 @@ struct WatchOutdoorSummaryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Label(result.routeName ?? result.activityName, systemImage: "checkmark.circle.fill").foregroundStyle(Color.brand).font(.headline)
-                Text(String(format: "%.2f km", result.distanceM / 1000)).font(.title2.bold())
+                Label(result.routeName ?? LocationNaming.displayName(result.activityName, indoor: result.indoor),
+                      systemImage: "checkmark.circle.fill").foregroundStyle(Color.brand).font(.headline)
+                if result.distanceM > 0 {
+                    Text(String(format: "%.2f km", result.distanceM / 1000) + (result.distanceSource?.label.map { "（\($0)）" } ?? ""))
+                        .font(.title2.bold())
+                }
                 Text("用时 \(watchClock(result.end.timeIntervalSince(result.start)))")
-                Text("爬升 \(Int(result.ascentM)) m · 下降 \(Int(result.descentM)) m")
+                if result.indoor != true { Text("爬升 \(Int(result.ascentM)) m · 下降 \(Int(result.descentM)) m") }
                 if result.activeEnergyKcal > 0 { Text("活动能量 \(Int(result.activeEnergyKcal)) 千卡") }
                 if let hr = result.averageHeartRate { Text("平均心率 \(Int(hr))") }
+                if let line = CardioDistance.extrasLine(result.extras ?? [:]) { Text(line).font(.footnote) }
                 Text("已保存，会同步到 iPhone").font(.caption2).foregroundStyle(.secondary)
                 Button("完成", action: onDone).buttonStyle(.borderedProminent).tint(.brand).padding(.top, 6)
             }

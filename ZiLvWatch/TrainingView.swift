@@ -127,7 +127,7 @@ private struct SetEntryPage: View {
                 }
                 if ex.recordType == .time || ex.recordType == .distanceTime {
                     Button { showTimer = true } label: {
-                        Image(systemName: "stopwatch").font(.system(size: 15)).foregroundStyle(Color.brand)
+                        Image(systemName: store.setTimer != nil ? "stopwatch.fill" : "stopwatch").font(.system(size: 15)).foregroundStyle(Color.brand)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("计时")
@@ -135,12 +135,16 @@ private struct SetEntryPage: View {
             }
             .sheet(isPresented: $showTimer) {
                 let plan = t.plan.indices.contains(t.current) ? t.plan[t.current] : nil
-                WatchSetTimerView(title: ex.name, target: set.seconds > 0 ? set.seconds : Double(plan?.seconds ?? 0),
-                                  unit: ex.resolvedDuration(plan: plan)) { seconds in
-                    let (e, i) = (t.current, t.currentSet)
-                    store.update { $0.exercises[e].sets[i].seconds = seconds }
-                    if store.training?.exercises[e].sets[i].done == false { store.toggleCurrentSet() }
-                }
+                WatchSetTimerView(store: store, exercise: t.current, set: t.currentSet, setID: set.id, title: ex.name,
+                                  target: set.seconds > 0 ? set.seconds : Double(plan?.seconds ?? 0),
+                                  unit: ex.resolvedDuration(plan: plan))
+            }
+            .onChange(of: store.setTimer?.setID) { _, id in
+                // iPhone 上开始了计时：手表也打开同一个计时
+                guard id != nil, !showTimer, let tm = store.setTimer, let cur = store.training,
+                      let (e, i) = SetTimerRules.locate(tm, in: cur.exercises) else { return }
+                store.select(exercise: e, set: i)
+                showTimer = true
             }
             .sheet(isPresented: $showWristPath) {
                 NavigationStack { WristPathView(store: store, exercise: t.current, set: t.currentSet) }

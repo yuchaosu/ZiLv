@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import HealthKit
 
 struct ExerciseHistoryItem: Identifiable {
     var id: String { session.uid }
@@ -100,6 +101,12 @@ enum SessionStore {
         return FinishSummary(minutes: minutes, sets: s.doneSetCount, volume: s.totalVolume, calories: kcal, prs: prs)
     }
 
+    /// 训练里有氧动作的变体决定的室内 / 户外（第一个有场地之分的动作；没有 = nil）
+    static func variantIndoor(_ exercises: [SessionExercise]) -> Bool? {
+        for e in exercises { if let v = CardioProfiles.indoor(base: e.baseName, variant: e.effectiveVariant) { return v } }
+        return nil
+    }
+
     /// 结束训练：生成一条运动记录（进入日历/热量统计，并同步"健康"）
     static func finish(_ s: WorkoutSession, profile: UserProfile, sessions: [WorkoutSession],
                        context: ModelContext, health: HealthKitManager,
@@ -149,6 +156,17 @@ enum SessionStore {
                                    weightKg: 0,
                                    note: note)
         record.musclesRaw = muscleScore.sorted { $0.value > $1.value }.map(\.key)
+        // 距离：组里填的（用户值）> 手表测的（室内为估算）；都没有就不记（不是 0）
+        let setKm = s.exercises.filter { $0.recordType == .distanceTime }.reduce(0) { $0 + $1.doneSets.reduce(0) { $0 + $1.distanceKm } }
+        if let d = WorkoutMeasurement.distance(setKm: setKm, measured: measured) {
+            record.distanceKm = d.km
+            record.distanceSource = d.source
+        }
+        // 室内 / 户外（跑步、步行、骑车有区分）
+        let activity = s.activityTypeRaw > 0 ? HKWorkoutActivityType(rawValue: UInt(s.activityTypeRaw)) ?? .other
+                                             : FitnessActivities.suggested(for: s.exercises)
+        let vIndoor = variantIndoor(s.exercises)
+        if let v = vIndoor ?? (FitnessActivities.activity(activity).hasLocation ? (measured?.indoor ?? s.indoor) : nil) { record.indoor = v }
         record.sessionUID = s.uid
         s.recordUID = record.sessionUID
         record.heartRateZones = zones

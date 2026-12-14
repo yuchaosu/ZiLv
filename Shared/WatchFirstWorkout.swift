@@ -30,6 +30,9 @@ struct WatchWorkoutMetrics: Codable, Sendable, Equatable {
     var activeEnergy: Double
     var isPaused: Bool
     var sentAt: Date
+    /// 跑步 / 步行的距离（米；室内为手表估算；没有 = nil）
+    var distanceM: Double? = nil
+    var indoor: Bool? = nil
 }
 
 /// 手表 → iPhone：这场 iPhone 训练在手表上的测量结果
@@ -49,6 +52,10 @@ struct WatchWorkoutResult: Codable, Sendable, Equatable {
     var discarded: Bool? = nil
     /// 没能开始测量的原因（例如没有「健康」权限）
     var failure: String? = nil
+    /// 跑步 / 步行时手表测得的距离（米；室内为估算）。没测到 = nil（不是 0）
+    var distanceM: Double? = nil
+    /// 测量时的室内 / 户外
+    var indoor: Bool? = nil
 }
 
 extension WatchLiveState {

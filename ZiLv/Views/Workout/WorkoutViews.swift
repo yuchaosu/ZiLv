@@ -229,7 +229,7 @@ struct WorkoutRow: View {
 
     private var detail: String {
         var parts = ["\(Int(record.durationMinutes.rounded())) 分钟"]
-        if record.distanceKm > 0 { parts.append(String(format: "%.2f km", record.distanceKm)) }
+        if let d = record.distanceText { parts.append(d) }
         if record.ascentM > 0 { parts.append("爬升 \(Int(record.ascentM)) m") }
         if record.sets > 0 {
             parts.append("\(record.sets)×\(record.reps)" + (record.weightKg > 0 ? " @" + WeightUnit.forExercise(record.exerciseName).text(record.weightKg, entry: record.weightEntry, space: false) : ""))

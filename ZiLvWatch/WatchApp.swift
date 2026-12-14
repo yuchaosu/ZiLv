@@ -54,7 +54,13 @@ struct WatchRootView: View {
         } else if let o = store.outdoorSummary {
             WatchOutdoorSummaryView(result: o) { store.outdoorSummary = nil }
         } else if let s = store.outdoor {
-            WatchOutdoorView(store: store, session: s)
+            if !s.started {
+                WatchCardioPrepareView(store: store, session: s)
+            } else if s.stopped {
+                WatchCardioFinishView(store: store, session: s)
+            } else {
+                WatchOutdoorView(store: store, session: s)
+            }
         } else if let p = store.phoneOutdoor, let o = p.outdoor {
             WatchPhoneOutdoorView(store: store, state: p, outdoor: o)
         } else if store.training != nil {

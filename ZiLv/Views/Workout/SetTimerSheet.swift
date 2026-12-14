@@ -1,27 +1,39 @@
 import SwiftUI
 import UserNotifications
 
-/// 一组的计时：正计时（做完点结束）或倒计时（到点自动结束），结束后把时长记入这组并完成
+/// 一组的计时：正计时（做完点结束）或倒计时（到点自动结束），结束后把时长记入这组并完成。
+/// 计时状态放在 PhoneSessionBridge（按开始时间计算），和手表同步：两边显示同一个计时，哪边暂停 / 继续 / 结束都跟着变
 struct SetTimerSheet: View {
     let title: String
     let unit: DurationUnit
+    /// 这组的 id（同步给手表；nil = 只在 iPhone 上计时）
+    var setID: UUID?
     var onFinish: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("set_timer_mode") private var modeRaw = SetTimerMode.countUp.rawValue
-    @State private var timer: SetTimerState
+    @State private var local: SetTimerState
     @State private var targetValue: Double
     @State private var finishedFired = false
+    @State private var wasStarted = false
+    private var bridge: PhoneSessionBridge { PhoneSessionBridge.shared }
 
-    init(title: String, target: Double, unit: DurationUnit, onFinish: @escaping (Double) -> Void) {
+    init(title: String, target: Double, unit: DurationUnit, setID: UUID? = nil, onFinish: @escaping (Double) -> Void) {
         self.title = title
         self.unit = unit
+        self.setID = setID
         self.onFinish = onFinish
         let t = target > 0 ? target : (unit == .second ? 60 : 1800)
-        _timer = State(initialValue: SetTimerState(mode: .countUp, target: t))
+        _local = State(initialValue: SetTimerState(mode: .countUp, target: t))
         _targetValue = State(initialValue: unit.value(fromSeconds: t))
     }
 
-    private var mode: SetTimerMode { SetTimerMode(rawValue: modeRaw) ?? .countUp }
+    /// 同步中的这组计时
+    private var synced: SetTimerSync? {
+        guard let setID, let t = bridge.setTimer, t.setID == setID else { return nil }
+        return t
+    }
+    private var timer: SetTimerState { synced?.state ?? local }
+    private var mode: SetTimerMode { synced?.mode ?? SetTimerMode(rawValue: modeRaw) ?? .countUp }
     private var started: Bool { timer.isRunning || timer.accumulated > 0 }
 
     var body: some View {
@@ -77,29 +89,52 @@ struct SetTimerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { cancelNotification(); dismiss() }
+                    Button("取消") {
+                        cancelNotification()
+                        if synced != nil { bridge.updateSetTimer(nil) }
+                        dismiss()
+                    }
                 }
             }
         }
         .interactiveDismissDisabled(started)
+        .onAppear { wasStarted = started }
+        .onChange(of: started) { _, now in
+            // 手表上结束 / 取消了这个计时（手表那边已经记录）：关掉，不重复记录
+            if wasStarted && !now && !finishedFired { cancelNotification(); UIApplication.shared.isIdleTimerDisabled = false; dismiss() }
+            wasStarted = now
+        }
+    }
+
+    private func set(_ st: SetTimerState) {
+        local = st
+        if let setID { bridge.updateSetTimer(SetTimerSync(exercise: -1, set: -1, setID: setID, state: st)) }
     }
 
     private func start() {
-        timer.mode = mode
-        if !started { timer.target = unit.toSeconds(targetValue) }
-        timer.start()
+        var st = timer
+        st.mode = mode
+        if !started { st.target = unit.toSeconds(targetValue) }
+        st.start()
+        set(st)
         UIApplication.shared.isIdleTimerDisabled = true
-        if mode == .countDown { scheduleNotification(after: timer.remaining()) }
+        if mode == .countDown { scheduleNotification(after: st.remaining()) }
     }
 
     private func pause() {
-        timer.pause()
+        var st = timer
+        st.pause()
+        set(st)
         cancelNotification()
     }
 
     private func complete() {
+        finishedFired = true
         let s = timer.recordedSeconds()
-        timer.pause()
+        var st = timer
+        st.pause()
+        local = st
+        if synced != nil { bridge.updateSetTimer(nil) }
         cancelNotification()
         UIApplication.shared.isIdleTimerDisabled = false
         UINotificationFeedbackGenerator().notificationOccurred(.success)

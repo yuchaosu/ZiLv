@@ -17,6 +17,10 @@ struct MeasuredWorkout: Equatable {
     var source: Source
     var averageHeartRate: Double?
     var maxHeartRate: Double? = nil
+    /// 跑步 / 步行时设备测得的距离（米；室内为估算）。没测到 = nil
+    var distanceM: Double? = nil
+    /// 测量时的室内 / 户外
+    var indoor: Bool? = nil
 
     static let watchSourceText = "Apple Watch（紫律）"
 
@@ -124,6 +128,18 @@ enum WorkoutMeasurement {
         return (metKcal, .met)
     }
 
+    // MARK: 距离
+
+    /// 训练结束时运动记录的距离：组里填了距离（用户值）以用户为准；没填用设备测的（室内标估算）；都没有 = nil
+    /// - setKm: 完成的有氧组里填的距离之和（公里）
+    static func distance(setKm: Double, measured: MeasuredWorkout?) -> (km: Double, source: DistanceSource)? {
+        let auto = measured?.distanceM
+        let source: DistanceSource = measured?.indoor == false ? .gps : .estimated
+        let f = CardioDistance.final(autoMeters: auto, autoSource: source, manualKm: setKm > 0 ? setKm : nil)
+        guard let m = f.meters, let s = f.source else { return nil }
+        return (m / 1000, s)
+    }
+
     // MARK: 晚到的手表结果
 
     enum LateAction: Equatable {
@@ -153,6 +169,7 @@ extension WatchWorkoutResult {
         let id = healthWorkoutUUID.flatMap(UUID.init(uuidString:))
         guard id != nil || activeEnergyKcal > 0 else { return nil }
         return MeasuredWorkout(calories: activeEnergyKcal, healthWorkoutID: id, source: .watch,
-                               averageHeartRate: averageHeartRate, maxHeartRate: maxHeartRate)
+                               averageHeartRate: averageHeartRate, maxHeartRate: maxHeartRate,
+                               distanceM: distanceM, indoor: indoor)
     }
 }

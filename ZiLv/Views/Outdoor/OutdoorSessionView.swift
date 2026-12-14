@@ -342,7 +342,33 @@ enum OutdoorSave {
         r.ascentM = ascent
         r.descentM = descent
         r.routeName = routeName
+        if !track.isEmpty, distanceM > 0 { r.distanceSource = .gps }
+        // 有室内 / 户外之分的项目（跑步、快走）：iPhone 户外记录都是户外
+        if CardioProfiles.profile(named: activity)?.hasVariants == true { r.indoor = false; r.variant = "户外" }
         return r
+    }
+
+    /// 手表有氧 / 户外记录的室内户外、距离来源、选填项
+    static func applyCardioDetails(_ r: WorkoutRecord, result o: WatchOutdoorResult) {
+        let profile = CardioProfiles.profile(named: o.activityName)
+        if profile?.hasVariants == true {
+            r.indoor = o.indoor
+            r.variant = o.variant ?? o.indoor.map { $0 ? "室内" : "户外" }
+        }
+        if o.distanceM > 0 {
+            r.distanceSource = o.distanceSource ?? .gps
+        } else {
+            r.distanceKm = 0
+            r.distanceSource = nil
+        }
+        var lines: [String] = []
+        if o.distanceSource == .manual {
+            lines.append("距离：手动填写" + (o.autoDistanceM.map { String(format: "（手表%@ %.2f km）", o.indoor == true ? "估算" : "记录", $0 / 1000) } ?? ""))
+        } else if o.distanceSource == .estimated {
+            lines.append("距离：手表估算")
+        }
+        if let x = CardioDistance.extrasLine(o.extras ?? [:]) { lines.append(x) }
+        if !lines.isEmpty { r.note = ([r.note] + lines).filter { !$0.isEmpty }.joined(separator: "\n") }
     }
 }
 
@@ -363,7 +389,7 @@ struct OutdoorTrackView: View {
                     .frame(height: 300).listRowInsets(EdgeInsets())
             }
             Section {
-                LabeledContent("运动", value: record.exerciseName)
+                LabeledContent("运动", value: record.displayName)
                 if let n = record.routeName { LabeledContent("路线", value: n) }
                 LabeledContent("距离", value: String(format: "%.2f 公里", record.distanceKm))
                 LabeledContent("用时", value: hoursText(record.durationMinutes / 60))

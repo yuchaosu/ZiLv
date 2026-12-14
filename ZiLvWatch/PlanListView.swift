@@ -63,7 +63,7 @@ struct PlanListView: View {
 
     private var outdoorLink: some View {
         NavigationLink { WatchOutdoorStartView(store: store) } label: {
-            Label(store.routes.isEmpty ? "户外" : "户外 · \(store.routes.count) 条路线", systemImage: "mountain.2.fill")
+            Label(store.routes.isEmpty ? "有氧 / 户外" : "有氧 / 户外 · \(store.routes.count) 条路线", systemImage: "figure.run")
                 .foregroundStyle(Color.brand)
         }
     }

@@ -16,6 +16,9 @@ final class WorkoutManager: NSObject {
         var endDate: Date
         /// 训练中的心率（算心率区间用，不保存）
         var heartRateSamples: [HeartRateSample] = []
+        /// 跑步 / 步行的距离（米；室内为手表估算）。没测到 = nil
+        var distanceM: Double? = nil
+        var indoor: Bool? = nil
     }
 
     var heartRate: Double = 0
@@ -26,6 +29,10 @@ final class WorkoutManager: NSObject {
     /// 上次没能开始的原因
     private(set) var lastError: String?
     var activeEnergy: Double = 0
+    /// 跑步 / 步行的距离（米；室内为估算）。没测到 = nil
+    var distance: Double?
+    /// 当前会话是不是室内
+    private(set) var indoor = true
     var isPaused = false
     /// 是否有正在进行的 HealthKit 训练会话
     var isRunning: Bool { session != nil }
@@ -38,8 +45,9 @@ final class WorkoutManager: NSObject {
 
     func requestAuthorization() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        let share: Set<HKSampleType> = [HKObjectType.workoutType()]
-        let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), HKObjectType.workoutType()]
+        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKQuantityType(.distanceWalkingRunning)]
+        let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned),
+                                       HKQuantityType(.distanceWalkingRunning), HKObjectType.workoutType()]
         try? await store.requestAuthorization(toShare: share, read: read)
     }
 
@@ -60,8 +68,14 @@ final class WorkoutManager: NSObject {
         do {
             let s = try HKWorkoutSession(healthStore: store, configuration: config)
             let b = s.associatedWorkoutBuilder()
-            b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            let source = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            // 跑步 / 步行（含室内跑步机）：收集距离（室内由手表估算）
+            if Self.measuresDistance(config.activityType) {
+                source.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil)
+            }
+            b.dataSource = source
             attach(s, b)
+            self.indoor = indoor
             startDate = date
             s.startActivity(with: date)
             try await b.beginCollection(at: date)
@@ -128,6 +142,7 @@ final class WorkoutManager: NSObject {
             try? await Task.sleep(for: .milliseconds(100))
         }
         try? await builder.endCollection(at: now)
+        try? await builder.addMetadata([HKMetadataKeyIndoorWorkout: indoor])
         let workout = try? await builder.finishWorkout()
         readStatistics(from: builder)
         let result = Result(workoutUUID: workout?.uuid,
@@ -136,7 +151,9 @@ final class WorkoutManager: NSObject {
                             maxHeartRate: maxHeartRate > 0 ? maxHeartRate : nil,
                             startDate: workout?.startDate ?? startDate,
                             endDate: workout?.endDate ?? now,
-                            heartRateSamples: samples)
+                            heartRateSamples: samples,
+                            distanceM: distance.flatMap { $0 > 0 ? $0 : nil },
+                            indoor: indoor)
         reset()
         return result
     }
@@ -153,6 +170,7 @@ final class WorkoutManager: NSObject {
         builder = b
         s.delegate = self
         b.delegate = self
+        indoor = s.workoutConfiguration.locationType != .outdoor
         isPaused = s.state == .paused
         readStatistics(from: b)
     }
@@ -165,6 +183,7 @@ final class WorkoutManager: NSObject {
         averageHeartRate = 0
         maxHeartRate = 0
         activeEnergy = 0
+        distance = nil
         startDate = nil
         samples = []
     }
@@ -174,7 +193,10 @@ final class WorkoutManager: NSObject {
         apply(stats)
     }
 
-    private func apply(_ stats: (hr: Double?, avg: Double?, max: Double?, kcal: Double?)) {
+    nonisolated static func measuresDistance(_ t: HKWorkoutActivityType) -> Bool { t == .running || t == .walking }
+
+    private func apply(_ stats: (hr: Double?, avg: Double?, max: Double?, kcal: Double?, meters: Double?)) {
+        if let m = stats.meters { distance = m }
         if let hr = stats.hr {
             heartRate = hr
             if !isPaused, samples.last.map({ Date.now.timeIntervalSince($0.time) >= 1 }) ?? true {
@@ -186,14 +208,16 @@ final class WorkoutManager: NSObject {
         if let kcal = stats.kcal { activeEnergy = kcal }
     }
 
-    nonisolated private static func statistics(from b: HKLiveWorkoutBuilder) -> (hr: Double?, avg: Double?, max: Double?, kcal: Double?) {
+    nonisolated private static func statistics(from b: HKLiveWorkoutBuilder) -> (hr: Double?, avg: Double?, max: Double?, kcal: Double?, meters: Double?) {
         let bpm = HKUnit.count().unitDivided(by: .minute())
         let hr = b.statistics(for: HKQuantityType(.heartRate))
         let energy = b.statistics(for: HKQuantityType(.activeEnergyBurned))
+        let dist = b.statistics(for: HKQuantityType(.distanceWalkingRunning))
         return (hr?.mostRecentQuantity()?.doubleValue(for: bpm),
                 hr?.averageQuantity()?.doubleValue(for: bpm),
                 hr?.maximumQuantity()?.doubleValue(for: bpm),
-                energy?.sumQuantity()?.doubleValue(for: .kilocalorie()))
+                energy?.sumQuantity()?.doubleValue(for: .kilocalorie()),
+                dist?.sumQuantity()?.doubleValue(for: .meter()))
     }
 }
 

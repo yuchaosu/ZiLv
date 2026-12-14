@@ -108,7 +108,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         WKCompanionAppBundleIdentifier: com.ycsu.ZiLv
         WKBackgroundModes: [workout-processing]
-        NSHealthShareUsageDescription: 读取训练中的心率和活动能量，用于显示实时数据和训练总结。
+        NSHealthShareUsageDescription: 读取训练中的心率、活动能量和跑步距离，用于显示实时数据和训练总结。
         NSHealthUpdateUsageDescription: 将在手表上完成的力量训练和户外运动（含 GPS 路线）保存到"健康"App。
         NSLocationWhenInUseUsageDescription: 户外运动时记录轨迹、显示地图和路线进度，偏离路线时提醒。
         NSMotionUsageDescription: 训练时用手表的加速度计和陀螺仪测量手腕（杠铃）的运动轨迹和速度；户外运动时用气压计测量海拔变化和累计爬升。

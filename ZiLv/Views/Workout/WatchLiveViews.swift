@@ -13,7 +13,7 @@ struct WatchLiveBanner: View {
                     HStack(spacing: 10) {
                         Image(systemName: "applewatch.radiowaves.left.and.right").font(.title2).foregroundStyle(Color.brand)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(s.outdoor == nil ? "手表训练" : "手表户外")进行中 · \(s.displayTitle)").font(.subheadline.bold())
+                            Text("\(s.outdoor == nil ? "手表训练" : (s.outdoor?.indoor == true ? "手表有氧" : "手表户外"))进行中 · \(s.displayTitle)").font(.subheadline.bold())
                             Text(subtitle(s, now: ctx.date)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -31,12 +31,18 @@ struct WatchLiveBanner: View {
     private func subtitle(_ s: WatchLiveState, now: Date) -> String {
         var parts = [liveClock(s.elapsed(at: now))]
         if let o = s.outdoor {
-            parts.append(String(format: "%.2f km", o.distanceM / 1000))
-            parts.append("↑\(Int(o.ascentM)) m")
+            if o.indoor != true || o.distanceSource != nil {
+                parts.append(String(format: "%.2f km", o.distanceM / 1000) + (o.distanceSource == .estimated ? "（估算）" : ""))
+            }
+            if o.indoor != true { parts.append("↑\(Int(o.ascentM)) m") }
             if let f = o.fraction { parts.append("\(Int(f * 100))%") }
             if o.isOffRoute { parts.append("已偏离路线") }
         } else {
             parts.append("\(s.doneSetCount)/\(s.totalSetCount) 组")
+            if let tm = s.setTimer {
+                let st = tm.state
+                parts.append("计时 " + SetTimerState.clock(tm.mode == .countDown ? st.remaining(at: now) : st.elapsed(at: now)))
+            }
         }
         if let end = s.restEnd, end > now { parts.append((s.restIsSideSwitch == true ? "换边 " : "休息 ") + "\(Int(end.timeIntervalSince(now))) 秒") }
         if s.heartRate > 0 { parts.append("心率 \(Int(s.heartRate))") }
@@ -82,11 +88,14 @@ struct WatchLiveSessionView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { ctx in
                     List {
                         header(s, now: ctx.date)
+                        if let tm = s.setTimer { timerSection(s, tm, now: ctx.date) }
                         if let end = s.restEnd, end > ctx.date { restSection(s, end: end, now: ctx.date) }
                         ForEach(Array(s.exercises.enumerated()), id: \.offset) { ei, e in
                             Section {
                                 ForEach(Array(e.sets.enumerated()), id: \.offset) { si, set in
                                     setRow(set, unit: unit(e), index: si, isCurrent: ei == s.current && si == s.currentSet,
+                                           timer: (e.recordType == .time || e.recordType == .distanceTime) && !set.done && s.setTimer == nil
+                                               ? { startTimer(exercise: ei, set: si, dto: set) } : nil,
                                            toggle: { sync.sendLiveCommand(.toggleSet(exercise: ei, set: si)) },
                                            edit: { editing = (ei, si); weight = set.weight; weightEntry = set.weightEntry(.left); reps = set.reps })
                                         .swipeActions {
@@ -252,6 +261,42 @@ struct WatchLiveSessionView: View {
         }
     }
 
+    /// 手表上（或从这里）开始的一组计时：和手表显示同一个计时
+    private func timerSection(_ s: WatchLiveState, _ tm: SetTimerSync, now: Date) -> some View {
+        let st = tm.state
+        let name = SetTimerRules.locate(tm, in: s.exercises).map { "\(s.exercises[$0.0].displayName) 第 \($0.1 + 1) 组" } ?? "计时"
+        return Section {
+            VStack(spacing: 8) {
+                Text(name + " · " + tm.mode.title).font(.caption).foregroundStyle(.secondary)
+                Text(SetTimerState.clock(tm.mode == .countDown ? st.remaining(at: now) : st.elapsed(at: now)))
+                    .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(st.isRunning ? Color.brand : .primary)
+                HStack {
+                    Button(st.isRunning ? "暂停" : "继续") {
+                        var n = st
+                        if n.isRunning { n.pause() } else { n.start() }
+                        var t = tm
+                        t.startedAt = n.startedAt; t.accumulated = n.accumulated
+                        sync.sendLiveCommand(.setTimer(t))
+                    }
+                    Spacer()
+                    Button("结束并记录") { sync.sendLiveCommand(.finishTimer) }.bold()
+                    Spacer()
+                    Button("取消", role: .destructive) { sync.sendLiveCommand(.setTimer(nil)) }
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    /// 从 iPhone 给手表上的训练开始一组计时（按计时页上次选的方式；倒计时目标用这组的时长）
+    private func startTimer(exercise e: Int, set i: Int, dto: WatchSetDTO) {
+        let mode = SetTimerMode(rawValue: UserDefaults.standard.string(forKey: "set_timer_mode") ?? "") ?? .countUp
+        var st = SetTimerState(mode: mode, target: dto.seconds > 0 ? dto.seconds : 60)
+        st.start()
+        sync.sendLiveCommand(.setTimer(SetTimerSync(exercise: e, set: i, setID: dto.id, state: st)))
+    }
+
     private func restSection(_ s: WatchLiveState, end: Date, now: Date) -> some View {
         Section {
             VStack(spacing: 8) {
@@ -284,7 +329,8 @@ struct WatchLiveSessionView: View {
         return unit(list[i])
     }
 
-    private func setRow(_ set: WatchSetDTO, unit: WeightUnit, index: Int, isCurrent: Bool, toggle: @escaping () -> Void, edit: @escaping () -> Void) -> some View {
+    private func setRow(_ set: WatchSetDTO, unit: WeightUnit, index: Int, isCurrent: Bool, timer: (() -> Void)? = nil,
+                        toggle: @escaping () -> Void, edit: @escaping () -> Void) -> some View {
         HStack {
             Button(action: toggle) {
                 Image(systemName: set.done ? "checkmark.circle.fill" : "circle").font(.title2)
@@ -295,6 +341,11 @@ struct WatchLiveSessionView: View {
             Text("第 \(index + 1) 组").foregroundStyle(isCurrent ? Color.brand : .primary).bold(isCurrent)
             if set.kind != .working { Text(set.kind.title).font(.caption).foregroundStyle(.secondary) }
             Spacer()
+            if let timer {
+                Button(action: timer) { Image(systemName: "stopwatch") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("计时")
+            }
             Button(action: edit) {
                 Text((set.weight > 0 ? set.weightText(in: unit) + " × " : "") + "\(set.reps) 次").monospacedDigit()
             }
@@ -320,9 +371,11 @@ struct OutdoorLivePanel: View {
     var body: some View {
         let planned = routes.first?.expanded.points ?? []
         VStack(spacing: 0) {
+            if outdoor.indoor != true {
             OutdoorMapPanel(planned: planned, track: outdoor.track,
                             markers: outdoor.track.last.map { [OutdoorMarker(id: "now", kind: .cursor, point: $0, title: "手表")] } ?? [],
                             fitKey: state.uid)
+            }
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 VStack(spacing: 10) {
                     if let f = outdoor.fraction {
@@ -341,13 +394,27 @@ struct OutdoorLivePanel: View {
                     Grid(horizontalSpacing: 12, verticalSpacing: 8) {
                         GridRow {
                             cell("用时", liveClock(state.elapsed(at: ctx.date)))
-                            cell("距离", String(format: "%.2f km", outdoor.distanceM / 1000))
-                            cell("配速", GeoMath.paceText(metersPerSecond: outdoor.speed))
+                            if outdoor.indoor == true && outdoor.distanceSource == nil {
+                                // 室内、没有自动距离（椭圆机、动感单车等）：以计时为主
+                                cell("心率", state.heartRate > 0 ? "\(Int(state.heartRate))" : "--")
+                                cell("消耗", "\(Int(state.activeEnergy)) 千卡")
+                            } else {
+                                cell(outdoor.distanceSource == .estimated ? "距离（估算）" : "距离", String(format: "%.2f km", outdoor.distanceM / 1000))
+                                cell(outdoor.indoor == true ? "平均配速" : "配速", GeoMath.paceText(metersPerSecond: outdoor.speed))
+                            }
                         }
-                        GridRow {
-                            cell("海拔", outdoor.altitude.map { "\(Int($0)) m" } ?? "--")
-                            cell("爬升", "\(Int(outdoor.ascentM)) m")
-                            cell("消耗", "\(Int(state.activeEnergy)) 千卡")
+                        if outdoor.indoor != true {
+                            GridRow {
+                                cell("海拔", outdoor.altitude.map { "\(Int($0)) m" } ?? "--")
+                                cell("爬升", "\(Int(outdoor.ascentM)) m")
+                                cell("消耗", "\(Int(state.activeEnergy)) 千卡")
+                            }
+                        } else if outdoor.distanceSource != nil {
+                            GridRow {
+                                cell("心率", state.heartRate > 0 ? "\(Int(state.heartRate))" : "--")
+                                cell("消耗", "\(Int(state.activeEnergy)) 千卡")
+                                cell("场地", "室内")
+                            }
                         }
                     }
                     if WatchSync.shared.liveIsStale(now: ctx.date) {

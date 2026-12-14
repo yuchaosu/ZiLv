@@ -700,9 +700,21 @@ struct WorkoutEditView: View {
                         LabeledContent("重量", value: record.weightKg > 0 ? unit.text(record.weightKg, entry: record.weightEntry) : "自重")
                     }
                 }
-                LabeledContent("距离（km）") {
-                    TextField("无", value: $record.distanceKm.emptyWhenZero, format: .number)
+                LabeledContent(record.distanceSource?.label.map { "距离（km，\($0)）" } ?? "距离（km）") {
+                    TextField("无", value: Binding(get: { record.distanceKm > 0 ? record.distanceKm : nil },
+                                                  set: { v in
+                                                      record.distanceKm = max(0, v ?? 0)
+                                                      // 用户改了距离：以用户为准；清空 = 没有距离
+                                                      record.distanceSource = record.distanceKm > 0 ? .manual : nil
+                                                  }),
+                              format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                }
+                if record.indoor != nil {
+                    Picker("场地", selection: Binding(get: { record.indoor ?? true }, set: { record.indoor = $0 })) {
+                        Text("室内").tag(true)
+                        Text("户外").tag(false)
+                    }
                 }
             }
             Section {

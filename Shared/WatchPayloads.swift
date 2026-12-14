@@ -190,8 +190,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                 case .time:
                     if p.seconds > 0 { s.seconds = p.seconds }
                 case .distanceTime:
-                    // 有氧按计划时长，只带入上次的距离
-                    s.distanceKm = p.distanceKm
+                    // 有氧以计时为主：按计划时长；距离不按上次预填（结束时选填，不给建议值）
+                    break
                 }
                 // 分左右的动作带入上次的右侧成绩（连同输入原值）；双手各一个只带右手重量
                 let mode = resolvedSideMode
@@ -441,6 +441,8 @@ struct WatchLiveState: Codable, Sendable, Equatable {
     /// 测量用的体能训练类别（HKWorkoutActivityType 原始值）和是否室内
     var activityTypeRaw: UInt? = nil
     var indoor: Bool? = nil
+    /// 进行中的一组计时（正计时 / 倒计时；没有 = nil）
+    var setTimer: SetTimerSync? = nil
 
     var doneSetCount: Int { exercises.reduce(0) { $0 + $1.sets.filter(\.done).count } }
     var totalSetCount: Int { exercises.reduce(0) { $0 + $1.sets.count } }
@@ -465,6 +467,10 @@ struct OutdoorLive: Codable, Sendable, Equatable {
     var lastEvent: String?
     /// 轨迹（抽稀到 300 点以内）
     var track: [GeoPoint]
+    /// 室内（距离为手表估算或没有距离；旧版本没有 = 户外）
+    var indoor: Bool? = nil
+    /// 距离来源（估算时界面标「估算」）
+    var distanceSource: DistanceSource? = nil
 }
 
 enum LiveOrigin: String, Codable, Sendable { case watch, phone }
@@ -504,6 +510,10 @@ enum WatchLiveCommand: Codable, Sendable, Equatable {
     case syncTraining(exercises: [WatchFinishedExercise], current: Int, currentSet: Int)
     /// sideSwitch：逐边动作的「换边」倒计时（旧版本没有 = 组间休息）
     case startRest(seconds: Int, sideSwitch: Bool? = nil)
+    /// 一组的计时开始 / 暂停 / 继续 / 取消（nil = 取消）：两台设备显示同一个计时
+    case setTimer(SetTimerSync?)
+    /// 结束计时并把用时记入这组（由训练所在的设备执行）
+    case finishTimer
 }
 
 /// 进行中训练的结构调整（手表、iPhone 共用，便于测试）

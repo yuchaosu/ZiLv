@@ -34,6 +34,7 @@ enum MuscleMap {
         "散步": [.calves, .quads],
         "徒步登山": [.quads, .glutes, .hamstrings, .calves],
         "骑行（户外）": [.quads, .glutes, .calves],
+        "骑行": [.quads, .glutes, .calves],
         "动感单车": [.quads, .glutes, .calves],
         "通勤骑车": [.quads, .calves],
         "椭圆机": [.quads, .glutes, .hamstrings, .shoulders],

@@ -91,6 +91,7 @@ final class LiveWorkoutManager {
     private(set) var sessionUID: String?
     private(set) var activity: HKWorkoutActivityType = .traditionalStrengthTraining
     private(set) var startDate: Date?
+    private(set) var location: HKWorkoutSessionLocationType = .indoor
     var activeEnergy: Double = 0
     var heartRate: Double?
     var lastError: String?
@@ -115,14 +116,18 @@ final class LiveWorkoutManager {
         let store = HealthKitManager.shared.store
         do {
             try await store.requestAuthorization(
-                toShare: [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned)],
-                read: [HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate)])
+                toShare: [HKObjectType.workoutType(), HKQuantityType(.activeEnergyBurned), HKQuantityType(.distanceWalkingRunning)],
+                read: [HKQuantityType(.activeEnergyBurned), HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning)])
             let config = HKWorkoutConfiguration()
             config.activityType = activity
             config.locationType = location
             let s = try HKWorkoutSession(healthStore: store, configuration: config)
             let b = s.associatedWorkoutBuilder()
-            b.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            let source = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
+            if activity == .running || activity == .walking {
+                source.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil)
+            }
+            b.dataSource = source
             let d = LiveWorkoutDelegate(manager: self)
             s.delegate = d
             b.delegate = d
@@ -133,6 +138,7 @@ final class LiveWorkoutManager {
             hkSession = s; builder = b; delegate = d
             sessionUID = uid
             self.activity = activity
+            self.location = location
             startDate = now
             activeEnergy = 0
             heartRate = nil
@@ -153,12 +159,15 @@ final class LiveWorkoutManager {
             let kcal = b.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) ?? 0
             let hrStats = b.statistics(for: HKQuantityType(.heartRate))
             let bpm = HKUnit.count().unitDivided(by: .minute())
+            let meters = b.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter())
+            try? await b.addMetadata([HKMetadataKeyIndoorWorkout: location != .outdoor])
             let workout = try await b.finishWorkout()
             s.end()
             guard let workout, kcal > 0 else { return nil }
             return MeasuredWorkout(calories: kcal, healthWorkoutID: workout.uuid, source: .iPhoneLive,
                                    averageHeartRate: hrStats?.averageQuantity()?.doubleValue(for: bpm),
-                                   maxHeartRate: hrStats?.maximumQuantity()?.doubleValue(for: bpm))
+                                   maxHeartRate: hrStats?.maximumQuantity()?.doubleValue(for: bpm),
+                                   distanceM: meters.flatMap { $0 > 0 ? $0 : nil }, indoor: location != .outdoor)
         } catch {
             lastError = "保存实时记录失败：\(error.localizedDescription)"
             s.end()

@@ -161,6 +161,7 @@ enum ExerciseLibrary {
         C("快走", .cardio, 4.3, .walking, distance: true, speed: .walking),
         C("散步", .cardio, 3.0, .walking, distance: true, speed: .walking),
         C("徒步登山", .cardio, 6.0, .hiking, distance: true),
+        C("骑行", .cardio, 7.5, .cycling, distance: true, speed: .cycling),
         C("骑行（户外）", .cardio, 7.5, .cycling, distance: true, speed: .cycling),
         C("动感单车", .cardio, 8.5, .cycling),
         C("椭圆机", .cardio, 5.0, .elliptical),

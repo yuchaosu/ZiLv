@@ -111,7 +111,10 @@ final class WatchStore {
             let r = WatchSampleData.route()
             routes = [r]
             if UserDefaults.standard.bool(forKey: "watchOutdoorStart") {
-                Task { @MainActor in self.startOutdoor(.hiking, route: r) }
+                Task { @MainActor in
+                    self.startOutdoor(CardioProfiles.profile(activityRaw: CardioActivityRaw.hiking)!, route: r)
+                    await self.beginOutdoor()
+                }
             }
         }
         #endif
@@ -131,17 +134,40 @@ final class WatchStore {
         UserDefaults.standard.set(WatchCoding.encode(routes), forKey: Self.routesKey)
     }
 
-    func startOutdoor(_ activity: WatchOutdoorActivity, route: OutdoorRoutePayload?) {
+    /// 选了项目 / 路线：进入准备开始（开始看定位判断室内 / 户外），点「开始」才计时
+    func startOutdoor(_ profile: CardioProfile, route: OutdoorRoutePayload?) {
         guard outdoor == nil, training == nil else { return }
-        let s = WatchOutdoorSession(activity: activity, route: route)
+        let s = WatchOutdoorSession(profile: profile, route: route)
         outdoor = s
-        Task { await s.start() }
+        s.prepare()
+    }
+
+    /// 准备页点「开始」
+    func beginOutdoor() async {
+        guard let s = outdoor, !s.started else { return }
+        await s.start()
         startLiveUpdates()
     }
 
-    func finishOutdoor() async {
-        guard let s = outdoor else { return }
-        let result = await s.finish()
+    /// 准备页点「取消」
+    func cancelOutdoor() {
+        guard let s = outdoor, !s.started else { return }
+        s.discard()
+        outdoor = nil
+    }
+
+    /// 结束：停止计时，进入结束提交表单。fromPhone = iPhone 上点的结束（手表上没人填表，直接按自动数据保存）
+    func finishOutdoor(fromPhone: Bool = false) async {
+        guard let s = outdoor, s.started else { return }
+        await s.stop()
+        publishLive()
+        if fromPhone { await submitOutdoor(manualKm: nil, extras: [:]) }
+    }
+
+    /// 结束提交表单点「保存」：写入「健康」，结果发给 iPhone
+    func submitOutdoor(manualKm: Double?, extras: [CardioField: Double]) async {
+        guard let s = outdoor, s.started else { return }
+        let result = await s.save(manualKm: manualKm, extras: extras)
         PhoneConnector.shared.sendOutdoor(result)
         outdoor = nil
         stopLiveUpdates(uid: s.uid)
@@ -297,6 +323,8 @@ final class WatchStore {
         dismissAutoLog()
         autoSet.stop()
         skipRest()
+        setTimerTask?.cancel()
+        setTimer = nil
         let result = await workout.end()
         let exercises = t.exercises.compactMap { e -> WatchFinishedExercise? in
             var e = e
@@ -339,6 +367,8 @@ final class WatchStore {
         dismissAutoLog(learn: false)
         autoSet.stop()
         skipRest()
+        setTimerTask?.cancel()
+        setTimer = nil
         workout.discard()
         training = nil
         clearSaved()
@@ -770,6 +800,56 @@ final class WatchStore {
         refreshAutoSet()
     }
 
+    // MARK: 一组的计时（和 iPhone 同步）
+
+    /// 进行中的一组计时（手表自己的训练由手表做主；为 iPhone 训练显示时以 iPhone 为准）
+    private(set) var setTimer: SetTimerSync?
+    @ObservationIgnored private var setTimerTask: Task<Void, Never>?
+
+    /// 手表上开始 / 暂停 / 继续 / 取消计时（nil = 取消）
+    func updateSetTimer(_ t: SetTimerSync?) {
+        setTimer = t
+        scheduleSetTimerEnd()
+        if mirroringPhone {
+            if !applyingRemote { PhoneConnector.shared.sendPhoneCommand(.setTimer(t)) }
+            return
+        }
+        publishLive()
+    }
+
+    /// 结束计时并把用时记入那一组（完成这组）
+    func completeSetTimer() {
+        guard let tm = setTimer else { return }
+        let seconds = tm.state.recordedSeconds()
+        updateSetTimer(nil)
+        guard let t = training, let (e, i) = SetTimerRules.locate(tm, in: t.exercises), seconds > 0 else { return }
+        update { $0.exercises[e].sets[i].seconds = seconds }
+        if training?.exercises[e].sets[i].done == false {
+            select(exercise: e, set: i)
+            toggleCurrentSet()
+        }
+    }
+
+    /// 倒计时到点：振动并记入这组（锁屏时训练会话让 App 保持运行）
+    private func scheduleSetTimerEnd() {
+        setTimerTask?.cancel()
+        guard let tm = setTimer, tm.mode == .countDown, tm.startedAt != nil else { return }
+        let wait = tm.state.remaining()
+        setTimerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, wait)))
+            guard !Task.isCancelled, let self, self.setTimer == tm else { return }
+            WKInterfaceDevice.current().play(.notification)
+            self.completeSetTimer()
+        }
+    }
+
+    /// 收到对方的计时状态
+    private func applyRemoteSetTimer(_ t: SetTimerSync?) {
+        guard setTimer != t else { return }
+        setTimer = t
+        scheduleSetTimerEnd()
+    }
+
     // MARK: 组间休息
 
     func startRest(_ seconds: Int, sideSwitch: Bool = false) {
@@ -819,14 +899,15 @@ final class WatchStore {
 
     /// 当前状态（没有进行中的训练时为 nil）
     func liveState(now: Date = .now) -> WatchLiveState? {
-        if let o = outdoor { return o.liveState(now: now) }
+        if let o = outdoor { return o.started ? o.liveState(now: now) : nil }
         guard let t = training else { return nil }
         return WatchLiveState(uid: t.uid, title: t.title, startedAt: t.startedAt,
                               elapsed: workout.elapsed(at: now) ?? now.timeIntervalSince(t.startedAt), sentAt: now,
                               heartRate: workout.heartRate, activeEnergy: workout.activeEnergy,
                               exercises: t.exercises, current: t.current, currentSet: t.currentSet,
                               restEnd: restEnd, restTotal: restTotal, isPaused: workout.isPaused,
-                              restIsSideSwitch: restIsSideSwitch && restEnd != nil ? true : nil)
+                              restIsSideSwitch: restIsSideSwitch && restEnd != nil ? true : nil,
+                              setTimer: setTimer)
     }
 
     func publishLive() {
@@ -858,7 +939,7 @@ final class WatchStore {
         if let o = outdoor {
             switch c {
             case .togglePause: o.togglePause(); publishLive()
-            case .finish: await finishOutdoor()
+            case .finish: await finishOutdoor(fromPhone: true)
             default: break
             }
             return
@@ -932,6 +1013,11 @@ final class WatchStore {
                 guard t.exercises.indices.contains(e) else { return }
                 t.exercises[e].restSeconds = max(0, s)
             }
+        case .setTimer(let tm):
+            applyRemoteSetTimer(tm)
+            publishLive()
+        case .finishTimer:
+            completeSetTimer()
         case .syncTraining, .startRest:
             break   // 只用于手表 → iPhone
         }
@@ -973,6 +1059,7 @@ final class WatchStore {
             restEnd = s.restEnd
             if s.restEnd != nil { restTotal = max(s.restTotal, 1); scheduleRestEnd() } else { restTask?.cancel() }
         }
+        applyRemoteSetTimer(s.setTimer)
         if isNew { WKInterfaceDevice.current().play(.start) }
     }
 
@@ -994,6 +1081,8 @@ final class WatchStore {
         guard mirroringPhone, uid == nil || training?.uid == uid else { return }
         restTask?.cancel()
         restEnd = nil
+        setTimerTask?.cancel()
+        setTimer = nil
         training = nil
         mirroringPhone = false
     }
@@ -1102,7 +1191,8 @@ final class WatchStore {
         guard let uid = phoneWorkoutUID, workout.isRunning else { return }
         PhoneConnector.shared.sendWorkoutMetrics(WatchWorkoutMetrics(uid: uid, heartRate: workout.heartRate,
                                                                      activeEnergy: workout.activeEnergy,
-                                                                     isPaused: workout.isPaused, sentAt: .now))
+                                                                     isPaused: workout.isPaused, sentAt: .now,
+                                                                     distanceM: workout.distance, indoor: workout.indoor))
     }
 
     /// iPhone 的控制：结束 / 放弃 / 暂停 / 继续
@@ -1133,7 +1223,8 @@ final class WatchStore {
                                                                        activeEnergyKcal: r.activeEnergyKcal,
                                                                        averageHeartRate: r.averageHeartRate,
                                                                        maxHeartRate: r.maxHeartRate,
-                                                                       startedAt: r.startDate ?? r.endDate, endedAt: r.endDate))
+                                                                       startedAt: r.startDate ?? r.endDate, endedAt: r.endDate,
+                                                                       distanceM: r.distanceM, indoor: r.indoor))
         }
     }
 

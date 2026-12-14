@@ -1,29 +1,40 @@
 import SwiftUI
 import WatchKit
 
-/// 手表上一组的计时：正计时或倒计时，结束后记入这组并完成
+/// 手表上一组的计时：正计时或倒计时，结束后记入这组并完成。
+/// 计时状态放在 WatchStore（按开始时间计算），和 iPhone 同步：两边显示同一个计时，哪边暂停 / 继续 / 结束都跟着变
 struct WatchSetTimerView: View {
+    let store: WatchStore
+    let exercise: Int
+    let set: Int
+    let setID: UUID
     let title: String
     let unit: DurationUnit
-    var onFinish: (Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("set_timer_mode") private var modeRaw = SetTimerMode.countUp.rawValue
-    @State private var timer: SetTimerState
     @State private var targetValue: Double
-    @State private var fired = false
+    @State private var wasStarted = false
     @FocusState private var crownFocused: Bool
 
-    init(title: String, target: Double, unit: DurationUnit, onFinish: @escaping (Double) -> Void) {
+    init(store: WatchStore, exercise: Int, set: Int, setID: UUID, title: String, target: Double, unit: DurationUnit) {
+        self.store = store
+        self.exercise = exercise
+        self.set = set
+        self.setID = setID
         self.title = title
         self.unit = unit
-        self.onFinish = onFinish
         let t = target > 0 ? target : (unit == .second ? 60 : 1800)
-        _timer = State(initialValue: SetTimerState(mode: .countUp, target: t))
         _targetValue = State(initialValue: unit.value(fromSeconds: t))
     }
 
-    private var mode: SetTimerMode { SetTimerMode(rawValue: modeRaw) ?? .countUp }
-    private var started: Bool { timer.isRunning || timer.accumulated > 0 }
+    /// 这组正在进行的计时（另一组的计时不算）
+    private var synced: SetTimerSync? {
+        guard let t = store.setTimer, t.matches(exercise: exercise, set: set, setID: setID) else { return nil }
+        return t
+    }
+    private var timer: SetTimerState { synced?.state ?? SetTimerState(mode: mode, target: unit.toSeconds(targetValue)) }
+    private var mode: SetTimerMode { synced?.mode ?? SetTimerMode(rawValue: modeRaw) ?? .countUp }
+    private var started: Bool { synced?.started ?? false }
 
     var body: some View {
         ScrollView {
@@ -57,39 +68,36 @@ struct WatchSetTimerView: View {
                 Text(SetTimerState.clock(shown))
                     .font(.system(size: started ? 40 : 30, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(timer.isRunning ? Color.brand : .primary)
-                    .onChange(of: timer.finished(at: ctx.date)) { _, done in
-                        if done && !fired {
-                            fired = true
-                            WKInterfaceDevice.current().play(.notification)
-                            complete()
-                        }
-                    }
             }
             HStack(spacing: 6) {
                 Button {
-                    if timer.isRunning { timer.pause() } else {
-                        if !started { timer.mode = mode; timer.target = unit.toSeconds(targetValue) }
-                        timer.start()
+                    var st = timer
+                    if st.isRunning { st.pause() } else {
+                        if !started { st.mode = mode; st.target = unit.toSeconds(targetValue) }
+                        st.start()
                     }
+                    store.updateSetTimer(SetTimerSync(exercise: exercise, set: set, setID: setID, state: st))
                     WKInterfaceDevice.current().play(.click)
                 } label: {
                     Image(systemName: timer.isRunning ? "pause.fill" : "play.fill")
                 }
                 .tint(.brand)
-                Button { complete() } label: { Image(systemName: "checkmark") }
+                Button { store.completeSetTimer(); dismiss() } label: { Image(systemName: "checkmark") }
                     .disabled(!started)
+            }
+            if started {
+                Button("取消计时", role: .destructive) { store.updateSetTimer(nil); dismiss() }
+                    .font(.footnote).buttonStyle(.plain).foregroundStyle(.secondary)
             }
         }
         }
         .navigationTitle(title)
-        .onAppear { if mode == .countDown { crownFocused = true } }
+        .onAppear { wasStarted = started; if mode == .countDown { crownFocused = true } }
         .onChange(of: modeRaw) { if mode == .countDown { crownFocused = true } }
-    }
-
-    private func complete() {
-        let s = timer.recordedSeconds()
-        timer.pause()
-        if s > 0 { onFinish(s) }
-        dismiss()
+        .onChange(of: started) { _, now in
+            // 计时结束了（到点自动记录 / iPhone 上结束或取消）：关掉界面
+            if wasStarted && !now { dismiss() }
+            wasStarted = now
+        }
     }
 }

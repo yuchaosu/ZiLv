@@ -23,7 +23,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>读取训练中的心率和活动能量，用于显示实时数据和训练总结。</string>
+	<string>读取训练中的心率、活动能量和跑步距离，用于显示实时数据和训练总结。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>将在手表上完成的力量训练和户外运动（含 GPS 路线）保存到"健康"App。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

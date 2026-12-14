@@ -19,6 +19,40 @@ final class PhoneSessionBridge {
     /// 训练页的倒计时是不是逐边动作的「换边」
     @ObservationIgnored var restIsSideSwitch = false
     @ObservationIgnored private var lastSent: Date = .distantPast
+    /// 进行中的一组计时（和手表同步：两边显示同一个计时）
+    private(set) var setTimer: SetTimerSync?
+    /// 训练页打开时：计时变了马上把训练状态推给手表
+    @ObservationIgnored var republish: (() -> Void)?
+
+    /// iPhone 上开始 / 暂停 / 继续 / 取消计时（nil = 取消）
+    func updateSetTimer(_ t: SetTimerSync?) {
+        guard setTimer != t else { return }
+        setTimer = t
+        republish?()
+    }
+
+    /// 计时结束：把用时记入那一组（完成这组，需要时开始组间休息）。返回记入的动作、组下标
+    @discardableResult
+    static func recordTimer(_ t: SetTimerSync, seconds: Double, in ex: inout [SessionExercise],
+                            restEnd: inout Date?, restTotal: inout Double, sideSwitch: inout Bool) -> (Int, Int)? {
+        guard seconds > 0 else { return nil }
+        var hit: (Int, Int)?
+        if let id = t.setID {
+            for e in ex.indices { if let i = ex[e].sets.firstIndex(where: { $0.id == id }) { hit = (e, i); break } }
+        } else if ex.indices.contains(t.exercise), ex[t.exercise].sets.indices.contains(t.set) {
+            hit = (t.exercise, t.set)
+        }
+        guard let (e, i) = hit else { return nil }
+        ex[e].sets[i].seconds = seconds
+        if !ex[e].sets[i].done {
+            ex[e].sets[i].done = true
+            ex[e].sets[i].leftDone = nil
+            if ex[e].restSeconds > 0 {
+                restTotal = Double(ex[e].restSeconds); restEnd = .now.addingTimeInterval(restTotal); sideSwitch = false
+            }
+        }
+        return (e, i)
+    }
 
     // MARK: 映射
 
@@ -75,7 +109,8 @@ final class PhoneSessionBridge {
 
     static func state(session: WorkoutSession, exercises: [SessionExercise], restEnd: Date?, restTotal: Double,
                       heartRate: Double, energy: Double, previous: [String: [WatchSetDTO]], now: Date = .now,
-                      watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil, sideSwitch: Bool = false) -> WatchLiveState {
+                      watchMeasure: (activityRaw: UInt, indoor: Bool)? = nil, sideSwitch: Bool = false,
+                      setTimer: SetTimerSync? = nil) -> WatchLiveState {
         let (c, cs) = current(exercises)
         var s = WatchLiveState(uid: session.uid, title: session.displayTitle, startedAt: session.startedAt,
                                elapsed: now.timeIntervalSince(session.startedAt), sentAt: now, heartRate: heartRate,
@@ -83,6 +118,7 @@ final class PhoneSessionBridge {
                                restEnd: restEnd.flatMap { $0 > now ? $0 : nil }, restTotal: restTotal, isPaused: false,
                                origin: .phone, previousSets: previous)
         if sideSwitch, s.restEnd != nil { s.restIsSideSwitch = true }
+        s.setTimer = setTimer
         s.applyWatchMeasure(watchMeasure)
         return s
     }
@@ -145,13 +181,20 @@ final class PhoneSessionBridge {
             if ex.indices.contains(e), ex[e].sets.indices.contains(i), ex[e].sets.count > 1 { ex[e].sets.remove(at: i) }
         case .setRest(let e, let s):
             if ex.indices.contains(e) { ex[e].restSeconds = max(0, s) }
-        case .togglePause, .finish:
-            break
+        case .finishTimer:
+            // 手表上点了「结束并记录」（训练在 iPhone 上，由 iPhone 记录）
+            let bridge = PhoneSessionBridge.shared
+            guard let tm = bridge.setTimer else { return }
+            bridge.setTimer = nil
+            recordTimer(tm, seconds: tm.state.recordedSeconds(), in: &ex, restEnd: &restEnd, restTotal: &restTotal, sideSwitch: &sideSwitch)
+        case .setTimer, .togglePause, .finish:
+            break   // 计时状态在 handle 里更新
         }
     }
 
     /// 手表发来的操作：训练页打开时交给训练页，否则直接改数据库里进行中的训练
     func handle(_ c: WatchLiveCommand) -> WatchLiveState? {
+        if case .setTimer(let t) = c { setTimer = t }
         if let outdoorHandler {
             outdoorHandler(c)
             return nil
@@ -191,8 +234,11 @@ final class PhoneSessionBridge {
         WatchSync.shared.sendPhoneLive(Self.state(session: session, exercises: exercises, restEnd: restEnd, restTotal: restTotal,
                                                   heartRate: heartRate, energy: energy, previous: prev,
                                                   watchMeasure: WatchWorkoutCoordinator.shared.measureRequest(session.uid),
-                                                  sideSwitch: restIsSideSwitch))
+                                                  sideSwitch: restIsSideSwitch, setTimer: setTimer))
     }
 
-    func ended(uid: String) { WatchSync.shared.sendPhoneLiveEnded(uid: uid) }
+    func ended(uid: String) {
+        setTimer = nil
+        WatchSync.shared.sendPhoneLiveEnded(uid: uid)
+    }
 }

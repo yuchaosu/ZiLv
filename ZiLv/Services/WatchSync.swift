@@ -468,6 +468,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
         let r = OutdoorSave.record(activity: o.activityName, start: o.start, minutes: minutes, distanceM: o.distanceM,
                                    ascent: o.ascentM, descent: o.descentM, track: o.track, routeName: o.routeName, profile: profile)
         if o.activeEnergyKcal > 0 { r.calories = o.activeEnergyKcal }
+        OutdoorSave.applyCardioDetails(r, result: o)
         r.sessionUID = o.uid
         if let hid = o.healthWorkoutID {
             // 手表已写入「健康」（含路线）：只引用

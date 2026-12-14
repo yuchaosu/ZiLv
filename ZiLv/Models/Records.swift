@@ -222,6 +222,26 @@ final class WorkoutRecord {
     var weightEntryUnitRaw: String? = nil
     /// 心率区间汇总（HeartRateZoneSummary JSON，见 HeartRateAnalysis）；旧数据没有 = nil
     var heartRateZoneData: Data? = nil
+    /// 室内 / 户外（跑步、快走、骑行等有区分；没有区分或旧数据 = nil）
+    var indoor: Bool? = nil
+    /// 有氧的变体（「室内」「户外」「越野」；没有 = nil）
+    var variant: String? = nil
+    /// 距离来源（DistanceSource.rawValue：GPS / 手表估算 / 手动填写；旧数据或没有距离 = nil）
+    var distanceSourceRaw: String? = nil
+
+    var distanceSource: DistanceSource? {
+        get { distanceSourceRaw.flatMap(DistanceSource.init(rawValue:)) }
+        set { distanceSourceRaw = newValue?.rawValue }
+    }
+
+    /// 显示名：按变体区分室内 / 户外（「跑步 · 室内」「跑步 · 户外」）
+    var displayName: String { LocationNaming.displayName(exerciseName, variant: variant, indoor: indoor) }
+
+    /// 距离文字（带「估算」等来源；没有距离 = nil）
+    var distanceText: String? {
+        guard distanceKm > 0 else { return nil }
+        return String(format: "%.2f km", distanceKm) + (distanceSource == .estimated ? "（估算）" : "")
+    }
 
     var weightEntry: WeightAmount? {
         get { WeightEntryStorage.get(weightEntryValue, weightEntryUnitRaw, kg: weightKg) }

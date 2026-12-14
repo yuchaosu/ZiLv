@@ -156,6 +156,8 @@ struct HealthSettingsView: View {
             .disabled(TutorialCenter.isActive)
         } header: {
             Text("Apple Watch")
+        } footer: {
+            Text("手表上的「有氧 / 户外」：室内 / 户外是项目的变体（跑步 · 室内 / 户外 / 越野，快走、骑行 · 室内 / 户外；徒步只有户外），开始前选，默认上次选的，开始后一分钟内还能改。户外变体用 GPS 记录距离和轨迹，手表上有地图页；室内跑步 / 快走的距离由手表估算（标「估算」），结束时可改为跑步机上的实际里程，填了以你填的为准。椭圆机、划船机、动感单车等以计时为主，距离、阻力等在结束时选填。一组的正计时 / 倒计时在 iPhone 和手表之间同步。")
         }
         }
         .navigationTitle("Apple 健康")

@@ -71,6 +71,18 @@ struct WatchOutdoorResult: Codable, Identifiable, Sendable {
     var averageHeartRate: Double?
     var track: [GeoPoint]
     var healthWorkoutID: String?
+    /// 室内 / 户外（旧版本没有 = nil，按户外）
+    var indoor: Bool? = nil
+    /// 距离来源（nil = 没有距离 / 旧版本按 GPS）
+    var distanceSource: DistanceSource? = nil
+    /// 用户改了距离时，手表原来估算 / GPS 的距离（米），留作参考
+    var autoDistanceM: Double? = nil
+    /// 结束时选填的其他项（CardioField.rawValue → 数值；没填的不在里面）
+    var extras: [String: Double]? = nil
+    /// HKWorkoutActivityType 原始值（旧版本没有）
+    var activityRaw: UInt? = nil
+    /// 变体（「室内」「户外」「越野」；只有一种做法 / 旧版本 = nil）
+    var variant: String? = nil
 }
 
 /// 路线上的位置

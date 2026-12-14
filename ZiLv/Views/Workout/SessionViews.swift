@@ -175,6 +175,7 @@ struct SessionView: View {
                     // 自建动作的变体也发给手表（手表上可以换）
                     PhoneSessionBridge.customVariants = Dictionary(customs.map { ($0.name, $0.variants) }, uniquingKeysWith: { a, _ in a })
                     PhoneSessionBridge.shared.handler = { c in applyRemote(c) }
+                    PhoneSessionBridge.shared.republish = { publishToWatch(force: true) }
                     // 手表优先：同时在 Apple Watch 上开始体能训练，测量心率和消耗（设置里可关）
                     startWatch(manual: false)
                     publishToWatch(force: true)
@@ -183,6 +184,7 @@ struct SessionView: View {
             .onDisappear {
                 guard !isDemo else { return }
                 PhoneSessionBridge.shared.handler = nil
+                PhoneSessionBridge.shared.republish = nil
                 PhoneSessionBridge.shared.restEnd = restEnd
                 PhoneSessionBridge.shared.restTotal = restTotal
                 PhoneSessionBridge.shared.restIsSideSwitch = restIsSwitch
@@ -276,8 +278,11 @@ struct SessionView: View {
             : FitnessActivities.suggested(for: exercises)
     }
 
-    /// 测量位置（有室内 / 户外之分的类别按选择，其余按室内）
-    private var indoor: Bool { FitnessActivities.activity(activity).hasLocation ? session.indoor : true }
+    /// 动作的变体决定的室内 / 户外（「跑步 · 户外」等；没有 = nil）
+    private var variantIndoor: Bool? { SessionStore.variantIndoor(exercises) }
+
+    /// 测量位置：动作选了室内 / 户外变体的按变体；否则有室内 / 户外之分的类别按选择，其余按室内
+    private var indoor: Bool { variantIndoor ?? (FitnessActivities.activity(activity).hasLocation ? session.indoor : true) }
 
     /// 实时测量：优先由 Apple Watch 测量（iPhone 开始训练时自动启动）；没有手表时可用 iPhone「健身」实时记录（iOS 26+）
     private var liveCard: some View {
@@ -304,7 +309,7 @@ struct SessionView: View {
                 }
                 .disabled(recording || byWatch)
             }
-            if current.hasLocation && !recording && !byWatch {
+            if current.hasLocation && !recording && !byWatch && variantIndoor == nil {
                 Picker("", selection: $session.indoor) {
                     Text("室内").tag(true)
                     Text("户外").tag(false)
@@ -316,6 +321,9 @@ struct SessionView: View {
                 HStack {
                     stat(m.map { "\(Int($0.activeEnergy))" } ?? "--", "活动千卡")
                     stat(m.map { $0.heartRate > 0 ? "\(Int($0.heartRate))" : "--" } ?? "--", "心率")
+                    if let d = m?.distanceM, d > 0 {
+                        stat(String(format: "%.2f", d / 1000), m?.indoor == false ? "公里" : "公里（估算）")
+                    }
                 }
                 if let m {
                     Button {
@@ -451,7 +459,8 @@ struct SessionView: View {
                 case .time:
                     if p.seconds > 0 && s.seconds == 0 { exercises[e].sets[i].seconds = p.seconds }
                 case .distanceTime:
-                    if s.distanceKm == 0 { exercises[e].sets[i].distanceKm = p.distanceKm }
+                    // 有氧以计时为主：距离不按上次预填（结束时选填，不给建议值）
+                    continue
                 }
                 // 分左右的动作：右侧也按上次（重量连同输入原值）；双手各一个只带右手重量
                 let mode = exercises[e].sideMode
@@ -753,8 +762,9 @@ struct ExerciseCard: View {
                     durationMenu.frame(width: 64)
                     Color.clear.frame(width: 30)
                 case .distanceTime:
-                    distanceMenu.frame(width: 64)
+                    // 有氧以计时为主：时长在前，距离选填
                     durationMenu.frame(width: 64)
+                    VStack(spacing: 0) { distanceMenu; Text("选填").font(.caption2) }.frame(width: 64)
                     Color.clear.frame(width: 30)
                 case .weightReps:
                     VStack(spacing: 0) {
@@ -965,7 +975,7 @@ struct ExerciseCard: View {
         case .weightReps: return [exercise.weightUnit.symbol, "次"]
         case .reps: return ["次"]
         case .time: return ["秒"]
-        case .distanceTime: return ["km", "分钟"]
+        case .distanceTime: return ["分钟", "km"]
         }
     }
 
@@ -1079,9 +1089,10 @@ struct SetRow: View {
             field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
             timerButton
         case .distanceTime:
-            field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
-                  placeholder: previous.map { distanceUnit.value(fromKm: $0.distanceKm) })
+            // 时长在前；距离选填，输入框起始为空，不显示上次的距离作建议
             field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
+            field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
+                  placeholder: nil, emptyHint: "选填")
             timerButton
         }
     }
@@ -1192,9 +1203,13 @@ struct SetRow: View {
         .buttonStyle(.borderless)
         .frame(width: 30)
         .accessibilityLabel("计时")
+        .onChange(of: PhoneSessionBridge.shared.setTimer?.setID) { _, id in
+            // 手表上开始了这组的计时：iPhone 也打开同一个计时
+            if id == set.id, !showTimer { showTimer = true }
+        }
         .sheet(isPresented: $showTimer) {
             SetTimerSheet(title: exerciseName, target: set.seconds > 0 ? set.seconds : (previous?.seconds ?? 0),
-                          unit: durationUnit) { seconds in
+                          unit: durationUnit, setID: set.id) { seconds in
                 set.seconds = seconds
                 if !set.done {
                     set.done = true
@@ -1219,7 +1234,7 @@ struct SetRow: View {
         case .weightReps: return set.reps == 0
         case .reps: return set.reps == 0
         case .time: return set.seconds == 0
-        case .distanceTime: return set.distanceKm == 0
+        case .distanceTime: return set.seconds == 0
         }
     }
 
@@ -1232,11 +1247,11 @@ struct SetRow: View {
             if mode.recordsSides { set.rightReps = p.rightReps; set.rightSeconds = p.rightSeconds }
         }
         if set.seconds == 0 { set.seconds = p.seconds }
-        if set.distanceKm == 0 { set.distanceKm = p.distanceKm }
+        // 有氧距离不按上次补（没填 = 没有，不是上次的值）
     }
 
-    private func field(_ v: Binding<Double>, placeholder: Double?) -> some View {
-        TextField(placeholder.map { $0.cleanString } ?? "0",
+    private func field(_ v: Binding<Double>, placeholder: Double?, emptyHint: String = "0") -> some View {
+        TextField(placeholder.map { $0.cleanString } ?? emptyHint,
                   value: Binding(get: { v.wrappedValue == 0 ? nil : v.wrappedValue }, set: { v.wrappedValue = $0 ?? 0 }),
                   format: .number)
             .keyboardType(.decimalPad)
