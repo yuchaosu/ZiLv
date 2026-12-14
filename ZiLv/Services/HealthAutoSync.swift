@@ -71,13 +71,26 @@ enum HealthAutoSync {
             let ex = ExerciseLibrary.fromHealth(s.type)
             // 设备记录了消耗就用设备值（通常基于心率，更准）；否则按 MET 与身体数据推算
             let kcal = s.calories ?? CalorieCalculator.exerciseCalories(met: ex.met, minutes: s.durationMinutes, body: profile.body)
-            context.insert(WorkoutRecord(date: s.start, exerciseName: ex.name, category: ex.category,
-                                         durationMinutes: s.durationMinutes, met: ex.met, calories: kcal,
-                                         distanceKm: s.distanceKm ?? 0, note: "来自 \(s.sourceName)",
-                                         healthWorkoutID: s.id.uuidString, importedFromHealth: true))
+            context.insert(record(from: s, exercise: ex, calories: kcal))
             count += 1
         }
         UserDefaults.standard.set(Date.now, forKey: workoutKey)
         return count
+    }
+
+    /// 「健康」里的一条体能训练 → 运动记录：距离按项目取（标「来自健康」），没有距离 = 0（不显示）；室内 / 户外按训练的标记
+    static func record(from s: HealthWorkoutSummary, exercise ex: Exercise, calories kcal: Double) -> WorkoutRecord {
+        let km = (s.distanceKm ?? 0) > 0 ? s.distanceKm! : 0
+        let r = WorkoutRecord(date: s.start, exerciseName: ex.name, category: ex.category,
+                              durationMinutes: s.durationMinutes, met: ex.met, calories: kcal,
+                              distanceKm: km, note: "来自 \(s.sourceName)",
+                              healthWorkoutID: s.id.uuidString, importedFromHealth: true)
+        if km > 0 { r.distanceSource = .health }
+        if let indoor = s.indoor, let p = CardioProfiles.profile(named: ex.name), p.hasVariants,
+           p.variant(named: indoor ? "室内" : "户外") != nil {
+            r.indoor = indoor
+            r.variant = indoor ? "室内" : "户外"
+        }
+        return r
     }
 }

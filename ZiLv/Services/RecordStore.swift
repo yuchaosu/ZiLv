@@ -30,22 +30,33 @@ enum RecordStore {
         if !ids.isEmpty { Task { await health.deleteSamples(ids: ids) } }
     }
 
-    static func addWorkout(_ record: WorkoutRecord, exercise: Exercise?, context: ModelContext, health: HealthKitManager) {
-        addWorkout(record, healthType: exercise?.healthType ?? .other, context: context, health: health)
+    static func addWorkout(_ record: WorkoutRecord, exercise: Exercise?, context: ModelContext, health: HealthKitManager,
+                           healthDistance: HealthDistance.Request? = nil) {
+        addWorkout(record, healthType: exercise?.healthType ?? .other, context: context, health: health, healthDistance: healthDistance)
     }
 
-    static func addWorkout(_ record: WorkoutRecord, healthType type: HKWorkoutActivityType, context: ModelContext, health: HealthKitManager) {
+    /// - healthDistance: 事后补记（快速记录、计划登记）：记录还没有距离时，先按这段时间从「健康」取距离（标「来自健康」）再写入
+    static func addWorkout(_ record: WorkoutRecord, healthType type: HKWorkoutActivityType, context: ModelContext, health: HealthKitManager,
+                           healthDistance: HealthDistance.Request? = nil) {
         guard !TutorialCenter.isActive else { return }
         context.insert(record)
+        let lookup = record.distanceKm <= 0 ? healthDistance : nil
         // 已有对应的「健康」体能训练（实时记录或 Apple Watch 记录）时不重复写入
-        guard health.autoSync, !record.importedFromHealth, record.healthWorkoutID == nil else { return }
+        let write = health.autoSync && !record.importedFromHealth && record.healthWorkoutID == nil
+        guard lookup != nil || write else { return }
         Task {
-            guard !record.importedFromHealth, record.healthWorkoutID == nil else { return }
+            if let lookup { await HealthDistance.fill(record, request: lookup, provider: health) }
+            guard write, !record.importedFromHealth, record.healthWorkoutID == nil else { return }
             if let id = try? await health.saveWorkout(type: type, start: record.date, minutes: record.durationMinutes,
-                                                     calories: record.calories, distanceKm: record.distanceKm) {
+                                                     calories: record.calories, distanceKm: healthWrittenKm(record)) {
                 record.healthWorkoutID = id.uuidString
             }
         }
+    }
+
+    /// 写入「健康」的距离：本来就是从「健康」取的不再写（否则同一段距离在「健康」里算两次）
+    static func healthWrittenKm(_ record: WorkoutRecord) -> Double {
+        record.distanceSource == .health ? 0 : record.distanceKm
     }
 
     static func deleteWorkout(_ record: WorkoutRecord, context: ModelContext, health: HealthKitManager) {

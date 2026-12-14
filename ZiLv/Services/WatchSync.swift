@@ -492,6 +492,12 @@ final class WatchSync: NSObject, WCSessionDelegate {
         }
         context.insert(r)
         try? context.save()
+        // 没有距离（室内骑行、手表没测到等）：从「健康」取这段时间的距离（取不到保持空）
+        if r.distanceKm <= 0, let req = HealthDistance.request(for: r) {
+            Task { @MainActor in
+                if await HealthDistance.fill(r, request: req, provider: HealthKitManager.shared) != nil { try? context.save() }
+            }
+        }
         Self.log.info("收到手表户外记录 \(o.uid, privacy: .public)：\(Int(o.distanceM)) 米")
     }
 
@@ -539,6 +545,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
                                     heartRateKcal: HeartRateAnalysis.energyFallback(f.heartRateZones, measured: false, body: profile.body))
         }
         // 手表没算区间（旧版本 / 没有计划）：打开这条记录时从「健康」补算（手表的心率样本同步到 iPhone 要一会儿）
+        // 跑步等没填距离：从「健康」取这次训练时间段的距离（手表的体能训练 / 距离样本），填进组和运动记录
+        SessionStore.backfillDistanceSoon(sessionUID: s.uid, context: context, provider: health)
 
         // 标记计划中这一天已完成（滚动计划：按计划日 id，旧版手表按循环位置）
         if let plan = PlanLibrary.active(in: context) {

@@ -226,7 +226,7 @@ final class WorkoutRecord {
     var indoor: Bool? = nil
     /// 有氧的变体（「室内」「户外」「越野」；没有 = nil）
     var variant: String? = nil
-    /// 距离来源（DistanceSource.rawValue：GPS / 手表估算 / 手动填写；旧数据或没有距离 = nil）
+    /// 距离来源（DistanceSource.rawValue：GPS / 手表估算 / 手动填写 / 来自健康；旧数据或没有距离 = nil）
     var distanceSourceRaw: String? = nil
 
     var distanceSource: DistanceSource? {
@@ -240,7 +240,8 @@ final class WorkoutRecord {
     /// 距离文字（带「估算」等来源；没有距离 = nil）
     var distanceText: String? {
         guard distanceKm > 0 else { return nil }
-        return String(format: "%.2f km", distanceKm) + (distanceSource == .estimated ? "（估算）" : "")
+        let tag = distanceSource == .estimated || distanceSource == .health ? distanceSource?.label.map { "（\($0)）" } : nil
+        return String(format: "%.2f km", distanceKm) + (tag ?? "")
     }
 
     var weightEntry: WeightAmount? {

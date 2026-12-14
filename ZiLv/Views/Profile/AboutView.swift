@@ -77,7 +77,7 @@ struct AboutView: View {
                 permission("位置", "location", location, "户外模式记录轨迹、显示位置和路线进度、查询当地天气（只发送大致位置）。轨迹只保存在本机。")
                 permission("运动与健身", "figure.walk.motion", motion, "用气压计测户外海拔变化和累计爬升；录轨迹分析视频时用陀螺仪 / 加速度计显示水平仪。")
                 permission("通知", "bell", notifications, "生理周期提醒、断食窗口和饮食模式提醒。")
-                permission("健康", "heart", nil, "读取步数、活动能量、心率、体重、身高、体能训练和经期；写入你记录的运动、饮食、体重和经期。具体读写哪些项目在「健康」App →「共享」→「App」→「紫律」里查看和修改。")
+                permission("健康", "heart", nil, "读取步数、活动能量、心率、体重、身高、体能训练、运动距离（用来自动填写跑步、骑行等的距离）和经期；写入你记录的运动、饮食、体重和经期。具体读写哪些项目在「健康」App →「共享」→「App」→「紫律」里查看和修改。")
                 Button("打开系统设置修改权限") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }

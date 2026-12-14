@@ -674,6 +674,9 @@ struct WorkoutEditView: View {
     @Bindable var record: WorkoutRecord
     @Bindable var profile: UserProfile
     @State private var showTrack = false
+    @Environment(HealthKitManager.self) private var health
+    /// 这次打开时从「健康」取到的距离（显示说明用）
+    @State private var healthFound: HealthDistance.Found?
 
     var body: some View {
         Form {
@@ -703,12 +706,16 @@ struct WorkoutEditView: View {
                 LabeledContent(record.distanceSource?.label.map { "距离（km，\($0)）" } ?? "距离（km）") {
                     TextField("无", value: Binding(get: { record.distanceKm > 0 ? record.distanceKm : nil },
                                                   set: { v in
+                                                      guard v != (record.distanceKm > 0 ? record.distanceKm : nil) else { return }
                                                       record.distanceKm = max(0, v ?? 0)
                                                       // 用户改了距离：以用户为准；清空 = 没有距离
                                                       record.distanceSource = record.distanceKm > 0 ? .manual : nil
                                                   }),
                               format: .number)
                         .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                }
+                if let f = healthFound, record.distanceSource == .health {
+                    Text(f.note + "，可以修改").font(.caption2).foregroundStyle(.secondary)
                 }
                 if record.indoor != nil {
                     Picker("场地", selection: Binding(get: { record.indoor ?? true }, set: { record.indoor = $0 })) {
@@ -747,6 +754,29 @@ struct WorkoutEditView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: record.durationMinutes) { _, _ in recalc() }
         .onChange(of: record.distanceKm) { _, _ in recalc() }
+        .task(id: "\(record.date.timeIntervalSince1970)|\(record.durationMinutes)") { await lookupDistance() }
+    }
+
+    /// 跑步等还没有距离（或距离本来就是从「健康」取的、改了时间）：按开始时间 + 时长从「健康」取。
+    /// 用户填的、GPS、手表估算的不动；从「健康」导入的训练本身带距离，不再查
+    private func lookupDistance() async {
+        // 训练生成的记录：距离在结束训练时按各组的时间段取过了，这里不按整段时间重取（会把组间走动算进去）
+        guard !TutorialCenter.isActive, !record.importedFromHealth, record.trackData == nil, record.sessionUID == nil,
+              record.distanceKm <= 0 || record.distanceSource == .health,
+              let req = HealthDistance.request(for: record) else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        let f = await HealthDistance.lookup(req, provider: health)
+        guard !Task.isCancelled, record.distanceKm <= 0 || record.distanceSource == .health else { return }
+        if let f {
+            record.distanceKm = f.km
+            record.distanceSource = .health
+        } else if record.distanceSource == .health {
+            // 改了时间后这段时间「健康」里没有距离：清掉之前自动填的（不猜）
+            record.distanceKm = 0
+            record.distanceSource = nil
+        }
+        healthFound = f
     }
 
     private func recalc() {

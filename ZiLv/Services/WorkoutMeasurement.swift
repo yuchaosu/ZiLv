@@ -132,12 +132,17 @@ enum WorkoutMeasurement {
 
     /// 训练结束时运动记录的距离：组里填了距离（用户值）以用户为准；没填用设备测的（室内标估算）；都没有 = nil
     /// - setKm: 完成的有氧组里填的距离之和（公里）
-    static func distance(setKm: Double, measured: MeasuredWorkout?) -> (km: Double, source: DistanceSource)? {
+    /// - healthKm: 组里从「健康」自动取的距离之和（用户没填的组；见 HealthDistance）
+    /// 顺序：用户填的 > 紫律手表测的（GPS / 估算）> 从「健康」取的 > nil。
+    /// 用户填了一部分组、其余从「健康」取：合计，算用户填写（有用户的值）
+    static func distance(setKm: Double, healthKm: Double = 0, measured: MeasuredWorkout?) -> (km: Double, source: DistanceSource)? {
+        if setKm > 0 { return (setKm + max(0, healthKm), .manual) }
         let auto = measured?.distanceM
         let source: DistanceSource = measured?.indoor == false ? .gps : .estimated
-        let f = CardioDistance.final(autoMeters: auto, autoSource: source, manualKm: setKm > 0 ? setKm : nil)
-        guard let m = f.meters, let s = f.source else { return nil }
-        return (m / 1000, s)
+        let f = CardioDistance.final(autoMeters: auto, autoSource: source, manualKm: nil)
+        if let m = f.meters, let s = f.source { return (m / 1000, s) }
+        if healthKm > 0 { return (healthKm, .health) }
+        return nil
     }
 
     // MARK: 晚到的手表结果

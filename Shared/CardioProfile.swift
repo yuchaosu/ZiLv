@@ -13,6 +13,8 @@ enum DistanceSource: String, Codable, Sendable, Equatable {
     case manual
     /// 泳池游泳：手表按泳池长度和趟数计算（HealthKit distanceSwimming）
     case pool
+    /// 从「健康」自动取的（同时段的体能训练，或这段时间的距离样本）
+    case health
 
     var label: String? {
         switch self {
@@ -20,6 +22,7 @@ enum DistanceSource: String, Codable, Sendable, Equatable {
         case .estimated: return "估算"
         case .manual: return "手动填写"
         case .pool: return nil
+        case .health: return "来自健康"
         }
     }
 }

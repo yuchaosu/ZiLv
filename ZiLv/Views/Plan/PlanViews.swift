@@ -518,7 +518,15 @@ struct PlanDayDetailView: View {
                                    calories: kcal,
                                    note: chosen.map { "\($0.displayName)（\($0.prescription)）" }.joined(separator: "\n"))
         let hkExercise = strength ? ExerciseLibrary.named("力量训练（综合）") : exercise
-        RecordStore.addWorkout(record, exercise: hkExercise, context: context, health: health)
+        // 跑步、骑行等：按这段时间从「健康」取距离（标「来自健康」）。只有一种距离类有氧时才取；
+        // 和力量混在一起、或补登以前的日子（时间是推的）时只认同时段的体能训练，不按时间段汇总样本
+        let kinds = Set(chosen.compactMap { HealthDistance.kind(forName: $0.name) })
+        let distanceRequest = kinds.count == 1 ? kinds.first.map {
+            HealthDistance.Request(kind: $0, start: start, end: start.addingTimeInterval(minutes * 60),
+                                   allowSamples: Calendar.current.isDateInToday(date)
+                                       && chosen.allSatisfy { HealthDistance.kind(forName: $0.name) != nil })
+        } : nil
+        RecordStore.addWorkout(record, exercise: hkExercise, context: context, health: health, healthDistance: distanceRequest)
         plan.recordCompletion(dayID: initialDay.id, date: date)
         WatchSync.shared.pushPlan(context: context)
         dismiss()

@@ -312,7 +312,8 @@ struct WorkoutLogView: View {
     @Environment(HealthKitManager.self) private var health
     @State private var date = Date.now
     @State private var minutes: Double = 30
-    @State private var distance: Double = 0
+    @State private var distanceFill = HealthDistanceAutoFill()
+    private var distance: Double { distanceFill.km ?? 0 }
     @State private var sets = 3
     @State private var reps = 12
     @State private var weight: Double = 0
@@ -358,10 +359,8 @@ struct WorkoutLogView: View {
                     }
                     .tourAnchor("workoutLog.duration")
                     if exercise.usesDistance {
-                        LabeledContent("距离（km）") {
-                            TextField("可选", value: $distance.emptyWhenZero, format: .number)
-                                .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                        }
+                        // 跑步、骑行等：按开始时间 + 时长从「健康」取距离填上（可改）
+                        HealthDistanceField(fill: $distanceFill)
                     }
                 }
                 TextField("备注", text: $note)
@@ -383,6 +382,7 @@ struct WorkoutLogView: View {
         .navigationTitle(exercise.name)
         .keyboardDoneButton()
         .tourScreen("workoutLog")
+        .task(id: "\(date.timeIntervalSince1970)|\(minutes)") { await lookupDistance() }
         .toolbar {
             Button("保存") {
                 // 使用指南进行中只演示，不保存
@@ -391,6 +391,7 @@ struct WorkoutLogView: View {
                                       durationMinutes: effectiveMinutes, met: met, calories: calories,
                                       sets: exercise.isStrength ? sets : 0, reps: exercise.isStrength ? reps : 0,
                                       weightKg: weight, distanceKm: distance, note: note)
+                if !exercise.isStrength { r.distanceSource = distanceFill.source }
                 if exercise.isStrength { r.weightEntry = weightEntry }
                 if let c = exercise.custom { r.musclesRaw = c.musclesRaw }
                 RecordStore.addWorkout(r, exercise: exercise, context: context, health: health)
@@ -398,6 +399,20 @@ struct WorkoutLogView: View {
             }
             .tourAnchor("workoutLog.save")
         }
+    }
+}
+
+extension WorkoutLogView {
+    /// 这段时间（开始时间 + 时长）「健康」里的距离；用户改过不动，取不到保持空
+    fileprivate func lookupDistance() async {
+        guard exercise.usesDistance, !exercise.isStrength, distanceFill.wantsLookup, !TutorialCenter.isActive,
+              let k = HealthDistance.kind(forName: exercise.name) else { return }
+        try? await Task.sleep(for: .milliseconds(400))   // 连续调时间时只查最后一次
+        guard !Task.isCancelled else { return }
+        let req = HealthDistance.Request(kind: k, start: date, end: date.addingTimeInterval(minutes * 60))
+        let f = await HealthDistance.lookup(req, provider: health)
+        guard !Task.isCancelled else { return }
+        distanceFill.apply(f)
     }
 }
 

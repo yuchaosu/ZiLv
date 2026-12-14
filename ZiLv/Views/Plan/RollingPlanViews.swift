@@ -345,6 +345,14 @@ struct QuickWorkoutSheet: View {
     /// 不预填建议值：只带上次填的，没有就空着
     @State private var minutes: Int?
     @State private var intensity: QuickIntensity?
+    /// 跑步、骑行等的距离：按「现在往前 时长」从「健康」取（可改；取不到保持空）
+    @State private var distanceFill = HealthDistanceAutoFill()
+
+    /// 距离类有氧项目（跑步、步行、骑行、游泳…）的距离种类；其他 = nil
+    private var distanceKind: HealthDistance.Kind? {
+        guard type == .cardio, let a = activity else { return nil }
+        return HealthDistance.kind(forName: a.name)
+    }
 
     var body: some View {
         NavigationStack {
@@ -392,6 +400,9 @@ struct QuickWorkoutSheet: View {
                     }
                     .pickerStyle(.segmented)
                     Text(PlanHints.text(.intensity(intensity ?? .moderate))).font(.caption).foregroundStyle(.secondary)
+                    if distanceKind != nil {
+                        HealthDistanceField(fill: $distanceFill)
+                    }
                 } footer: {
                     Text(mode == .travel ? "出行期间循环暂停、不占休息预算；这次训练只记录消耗，不推进循环。"
                                          : "今天只做有氧：循环顺延，不占休息预算。")
@@ -408,6 +419,7 @@ struct QuickWorkoutSheet: View {
             }
             .onAppear { loadPrevious() }
             .onChange(of: type) { loadPrevious() }
+            .task(id: "\(activity?.name ?? "")|\(minutes ?? 0)|\(type.rawValue)") { await lookupDistance() }
             .navigationDestination(isPresented: $pickingActivity) {
                 CardioPickerList(profile: profile) { e in
                     activity = e
@@ -444,12 +456,28 @@ struct QuickWorkoutSheet: View {
         let record = WorkoutRecord(date: Date.now.addingTimeInterval(-Double(m) * 60), exerciseName: name,
                                    category: type.category, durationMinutes: Double(m), met: met, calories: kcal,
                                    note: "强度：\(i.title)")
+        if distanceKind != nil, let km = distanceFill.km, km > 0 {
+            record.distanceKm = km
+            record.distanceSource = distanceFill.source
+        }
         let hk: Exercise? = type == .cardio ? (activity ?? CardioPick.placeholder(.cardio)) : ExerciseLibrary.named("力量训练（综合）")
         RecordStore.addWorkout(record, exercise: hk, context: context, health: health)
         plan.logEvent(mode == .travel ? .extra : .cardioOnly, note: name)
         try? context.save()
         WatchSync.shared.pushPlan(context: context)
         dismiss()
+    }
+
+    /// 事后补记：这段时间（现在往前「时长」分钟）「健康」里的距离；和某个跑步训练明显重叠时用那个训练的距离
+    private func lookupDistance() async {
+        guard let k = distanceKind, let m = minutes, m > 0, distanceFill.wantsLookup, !TutorialCenter.isActive else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        let end = Date.now
+        let f = await HealthDistance.lookup(HealthDistance.Request(kind: k, start: end.addingTimeInterval(-Double(m) * 60), end: end),
+                                            provider: health)
+        guard !Task.isCancelled else { return }
+        distanceFill.apply(f)
     }
 }
 

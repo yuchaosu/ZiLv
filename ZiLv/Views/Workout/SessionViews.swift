@@ -579,12 +579,23 @@ struct SessionView: View {
                 let zones = await HeartRateAnalysis.zones(start: session.startedAt, end: end, uid: session.uid,
                                                           profile: profile, health: health)
                 HeartRateLiveBuffer.shared.clear(uid: session.uid)
+                // 距离：跑步 / 步行 / 骑行 / 游泳没填距离的组，从「健康」取这段时间的距离（紫律手表已测到距离的不再取）
+                if (measured?.distanceM ?? 0) <= 0 {
+                    var ex = session.exercises
+                    if await HealthDistance.fill(&ex, sessionStart: session.startedAt, sessionEnd: end, provider: health) {
+                        session.exercises = ex
+                    }
+                }
                 session.endedAt = end
                 summary = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
                                               measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID, zones: zones,
                                               heartRateKcal: HeartRateAnalysis.energyFallback(zones, measured: measured != nil,
                                                                                               body: profile.body))
                 watch.clear(uid: session.uid)
+                // 手表 / Apple Watch 的距离同步到 iPhone 要一会儿：现在没取到的，过一会儿再补一次
+                if (measured?.distanceM ?? 0) <= 0, SessionStore.needsHealthDistance(session) {
+                    SessionStore.backfillDistanceSoon(sessionUID: session.uid, context: context, provider: health, delays: [.seconds(90)])
+                }
                 // 手表下次训练也带出这次的成绩
                 WatchSync.shared.pushPlan(context: context)
             }
@@ -1128,8 +1139,21 @@ struct SetRow: View {
         case .distanceTime:
             // 时长在前；距离选填，输入框起始为空，不显示上次的距离作建议
             field(durationBinding, placeholder: previous.map { durationUnit.value(fromSeconds: $0.seconds) })
-            field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) }, set: { set.distanceKm = distanceUnit.toKm($0) }),
+            // 用户改了距离：以用户为准（不再标「来自健康」）
+            field(Binding(get: { distanceUnit.value(fromKm: set.distanceKm) },
+                          set: { v in
+                              let km = distanceUnit.toKm(v)
+                              guard abs(km - set.distanceKm) > 0.0005 else { return }
+                              set.distanceKm = km
+                              set.distanceSource = nil
+                          }),
                   placeholder: nil, emptyHint: "选填")
+                .overlay(alignment: .bottomTrailing) {
+                    if set.distanceFromHealth {
+                        Text("健康").font(.system(size: 8)).foregroundStyle(.secondary).offset(y: 9)
+                            .accessibilityLabel("距离来自健康")
+                    }
+                }
             timerButton
         }
     }

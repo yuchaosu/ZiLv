@@ -156,9 +156,11 @@ enum SessionStore {
                                    weightKg: 0,
                                    note: note)
         record.musclesRaw = muscleScore.sorted { $0.value > $1.value }.map(\.key)
-        // 距离：组里填的（用户值）> 手表测的（室内为估算）；都没有就不记（不是 0）
-        let setKm = s.exercises.filter { $0.recordType == .distanceTime }.reduce(0) { $0 + $1.doneSets.reduce(0) { $0 + $1.distanceKm } }
-        if let d = WorkoutMeasurement.distance(setKm: setKm, measured: measured) {
+        // 距离：组里填的（用户值）> 手表测的（室内为估算）> 从「健康」取的；都没有就不记（不是 0）
+        let cardioSets = s.exercises.filter { $0.recordType == .distanceTime }.flatMap(\.doneSets)
+        let setKm = cardioSets.filter { !$0.distanceFromHealth }.reduce(0) { $0 + $1.distanceKm }
+        let healthKm = cardioSets.filter(\.distanceFromHealth).reduce(0) { $0 + $1.distanceKm }
+        if let d = WorkoutMeasurement.distance(setKm: setKm, healthKm: healthKm, measured: measured) {
             record.distanceKm = d.km
             record.distanceSource = d.source
         }
@@ -192,6 +194,44 @@ enum SessionStore {
         // 「健康」里的类别：手动选过的优先；否则力量为传统 / 功能性力量训练，有氧为实际项目（跑步、骑车…）
         RecordStore.addWorkout(record, healthType: FitnessActivities.forSession(s), context: context, health: health)
         return sum
+    }
+
+    /// 训练已经保存后再从「健康」补距离（手表训练同步过来时）：填没填距离的组，记录还没有距离时一起更新（标「来自健康」）。
+    /// 用户填过的、手表测到的距离不动。返回是否补上了
+    @discardableResult
+    static func backfillDistance(_ s: WorkoutSession, record: WorkoutRecord?, provider: HealthDistanceProvider) async -> Bool {
+        var ex = s.exercises
+        guard await HealthDistance.fill(&ex, sessionStart: s.startedAt, sessionEnd: s.endedAt ?? s.startedAt, provider: provider) else { return false }
+        s.exercises = ex
+        let healthKm = ex.filter { $0.recordType == .distanceTime }.flatMap(\.doneSets).filter(\.distanceFromHealth)
+            .reduce(0) { $0 + $1.distanceKm }
+        if let r = record, r.distanceKm <= 0, healthKm > 0 {
+            r.distanceKm = healthKm
+            r.distanceSource = .health
+        }
+        return true
+    }
+
+    /// 手表的数据同步到 iPhone 的「健康」要一会儿：先补一次，没补上过一会儿再补一次
+    static func backfillDistanceSoon(sessionUID uid: String, context: ModelContext, provider: HealthDistanceProvider,
+                                     delays: [Duration] = [.zero, .seconds(90)]) {
+        Task { @MainActor in
+            for d in delays {
+                if d > .zero { try? await Task.sleep(for: d) }
+                guard let s = (try? context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.uid == uid })))?.first,
+                      needsHealthDistance(s) else { return }
+                let rec = (try? context.fetch(FetchDescriptor<WorkoutRecord>()))?.first { $0.sessionUID == uid }
+                if await backfillDistance(s, record: rec, provider: provider) { try? context.save(); return }
+            }
+        }
+    }
+
+    /// 还有没填距离的距离类有氧组（跑步、步行、骑行、游泳）
+    static func needsHealthDistance(_ s: WorkoutSession) -> Bool {
+        s.exercises.contains { e in
+            e.recordType == .distanceTime && HealthDistance.kind(forName: e.baseName) != nil
+                && e.doneSets.contains { $0.distanceKm <= 0 }
+        }
     }
 
     static let sourcePrefix = "消耗来源："

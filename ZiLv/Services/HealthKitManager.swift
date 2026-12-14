@@ -11,6 +11,8 @@ struct HealthWorkoutSummary: Identifiable {
     let calories: Double?
     let distanceKm: Double?
     let sourceName: String
+    /// 室内 / 户外（HKMetadataKeyIndoorWorkout；没标 = nil）
+    var indoor: Bool? = nil
 }
 
 @MainActor
@@ -182,12 +184,12 @@ final class HealthKitManager {
             .filter { $0.sourceRevision.source.bundleIdentifier != myBundle }
             .map { w in
                 let kcal = w.statistics(for: energy)?.sumQuantity()?.doubleValue(for: .kilocalorie())
-                let distance = [distanceWalkRun, distanceCycling, distanceSwimming]
-                    .compactMap { w.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .meterUnit(with: .kilo)) }
-                    .first
+                // 按项目取对应的距离（跑步取步行跑步距离、骑行取骑行距离…），没有再用 totalDistance
+                let distance = Self.distanceMeters(of: w).map { $0 / 1000 }
                 return HealthWorkoutSummary(id: w.uuid, type: w.workoutActivityType, start: w.startDate,
                                             durationMinutes: w.duration / 60, calories: kcal,
-                                            distanceKm: distance, sourceName: w.sourceRevision.source.name)
+                                            distanceKm: distance, sourceName: w.sourceRevision.source.name,
+                                            indoor: w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool)
             }
     }
 

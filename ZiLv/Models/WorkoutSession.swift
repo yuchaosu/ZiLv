@@ -48,6 +48,15 @@ struct WorkoutSet: Codable, Identifiable, Hashable {
     var leftDone: Bool? = nil
     /// 打勾完成的时间（心率区间里算组间心率恢复用；旧数据 / 手表发来的组没有 = nil）
     var doneAt: Date? = nil
+    /// 距离的来源（DistanceSource.rawValue）：nil = 用户填的（旧数据也是）；「健康」自动取的为 health
+    var distanceSourceRaw: String? = nil
+
+    var distanceSource: DistanceSource? {
+        get { distanceSourceRaw.flatMap(DistanceSource.init(rawValue:)) }
+        set { distanceSourceRaw = newValue?.rawValue }
+    }
+    /// 这组的距离是「健康」自动取的
+    var distanceFromHealth: Bool { distanceKm > 0 && distanceSource == .health }
 
     /// 容量（重量 × 次数），热身组不计；单侧组两侧相加。双手各一个按动作的方式算，见 SessionExercise.volume
     var volume: Double { sidedVolume }
