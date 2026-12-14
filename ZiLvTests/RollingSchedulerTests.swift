@@ -433,6 +433,15 @@ extension RollingSchedulerTests {
         XCTAssertEqual(r.projection[2].status, .addOnDay(.cardio), file: file, line: line)
     }
 
+    /// 有氧日当天已经有跑步等有氧记录：算已完成（首页不再提醒去做）
+    func testCardioDayDoneWhenCardioRecordedToday() {
+        let before = run(ppl, separateCardio(), events: marks([9: .trained(push.id)]), today: 10, start: 1)
+        XCTAssertFalse(before.today.isAddOnDayDone)
+        let after = run(ppl, separateCardio(), events: marks([9: .trained(push.id)]), workoutDays: [10], cardio: [10], today: 10, start: 1)
+        XCTAssertEqual(after.today.status, .addOnDay(.cardio))
+        XCTAssertTrue(after.today.isAddOnDayDone, "今天跑过步：有氧日已完成")
+    }
+
     /// 用户的例子：补记昨天是力量日、隔一天有氧 → 今天有氧，明天循环里的下一个力量日
     func testMarkedStrengthYesterdayMakesTodayCardio() {
         // 计划早就开始了

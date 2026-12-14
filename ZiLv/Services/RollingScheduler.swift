@@ -55,6 +55,8 @@ struct ScheduledDay: Hashable, Identifiable {
     var note: String? = nil
 
     var isRest: Bool { if case .rest = status { return true }; return false }
+    /// 单独一天的附加项目日（如有氧日），今天已经做过了（跑步记录等）
+    var isAddOnDayDone: Bool { if case .addOnDay(let k) = status { return doneAddOns.contains(k) }; return false }
 }
 
 struct RollingInput {

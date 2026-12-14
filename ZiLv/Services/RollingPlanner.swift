@@ -33,37 +33,72 @@ enum RollingPlanner {
         plan.cycleDays.map { TrainingCycleDay(id: $0.id, title: $0.title, kind: $0.kind, muscles: muscles(of: $0)) }
     }
 
-    /// 实际做过附加项目的日期：有氧记录 / 训练里的有氧动作；标题带 HIIT 的；柔韧记录
-    static func addOnDates(records: [WorkoutRecord], sessions: [WorkoutSession]) -> [AddOnKind: [Date]] {
+    /// 一次有氧算「做了」的最少时长（分钟）：计划里给有氧填了时长按它，没填按 45 分钟（排除日常走路等）
+    static let defaultCardioMinimum = 45.0
+    static func cardioMinimum(_ settings: RollingSettings) -> Double {
+        settings.rule(.cardio).minutes.map(Double.init).flatMap { $0 > 0 ? $0 : nil } ?? defaultCardioMinimum
+    }
+
+    /// 每天最长的一次有氧（分钟）：单次训练算，不累加（零碎的走路不算有氧日）。训练生成的记录按训练算，不重复
+    static func longestCardioByDay(records: [WorkoutRecord], sessions: [WorkoutSession]) -> [Date: Double] {
+        let cal = Calendar.current
+        var out: [Date: Double] = [:]
+        func put(_ d: Date, _ m: Double) { let k = cal.startOfDay(for: d); out[k] = max(out[k] ?? 0, m) }
+        let sessionUIDs = Set(sessions.map(\.uid))
+        for r in records where r.category == .cardio {
+            if let uid = r.sessionUID, sessionUIDs.contains(uid) { continue }
+            put(r.date, r.durationMinutes)
+        }
+        for s in sessions where !s.isActive {
+            let done = s.exercises.filter { !$0.doneSets.isEmpty }
+            let cardio = done.filter { ExerciseLibrary.named($0.name)?.category == .cardio }
+            guard !cardio.isEmpty else { continue }
+            // 一次训练里的有氧：按做完的组记的时长；组没记时长、整场都是有氧时按训练时长
+            var minutes = cardio.flatMap(\.doneSets).reduce(0) { $0 + $1.seconds } / 60
+            if minutes <= 0, cardio.count == done.count { minutes = s.duration / 60 }
+            put(s.startedAt, minutes)
+        }
+        return out
+    }
+
+    /// 实际做过附加项目的日期：有氧（单次达到 cardioMinimum 分钟才算，nil = 不限）；标题带 HIIT 的；柔韧记录
+    static func addOnDates(records: [WorkoutRecord], sessions: [WorkoutSession], cardioMinimum: Double? = nil) -> [AddOnKind: [Date]] {
         var out: [AddOnKind: [Date]] = [:]
         for r in records {
-            if r.category == .cardio { out[.cardio, default: []].append(r.date) }
+            if cardioMinimum == nil, r.category == .cardio { out[.cardio, default: []].append(r.date) }
             if r.category == .flexibility { out[.mobility, default: []].append(r.date) }
             if r.exerciseName.uppercased().contains("HIIT") { out[.hiit, default: []].append(r.date) }
         }
         for s in sessions where !s.isActive {
             let done = s.exercises.filter { !$0.doneSets.isEmpty }
-            if done.contains(where: { ExerciseLibrary.named($0.name)?.category == .cardio }) {
+            if cardioMinimum == nil, done.contains(where: { ExerciseLibrary.named($0.name)?.category == .cardio }) {
                 out[.cardio, default: []].append(s.startedAt)
             }
             if s.title.uppercased().contains("HIIT") { out[.hiit, default: []].append(s.startedAt) }
+        }
+        if let min = cardioMinimum {
+            for (day, m) in longestCardioByDay(records: records, sessions: sessions) where m + 0.5 >= min {
+                out[.cardio, default: []].append(day)
+            }
         }
         return out
     }
 
     static func input(plan: WorkoutPlan, records allRecords: [WorkoutRecord], sessions allSessions: [WorkoutSession], today: Date) -> RollingInput {
         let cal = Calendar.mondayFirst
-        // 随时练不参与排程（不算当天练过、不算附加项目、不问「算作完成」），见 QuickWorkout
+        // 随时练不参与排程（不算当天练过、不算附加项目、不算完成今天的安排），见 QuickWorkout
         let (records, sessions) = QuickWorkout.excluding(records: allRecords, sessions: allSessions)
         let days = Set(records.filter { $0.category != .daily }.map { cal.startOfDay(for: $0.date) })
             .union(sessions.filter { !$0.isActive && $0.doneSetCount > 0 }.map { cal.startOfDay(for: $0.startedAt) })
         return RollingInput(cycle: cycleInfos(plan), settings: plan.rollingSettings, events: plan.cycleEvents,
-                            workoutDays: days, addOnDates: addOnDates(records: records, sessions: sessions),
+                            workoutDays: days, addOnDates: addOnDates(records: records, sessions: sessions, cardioMinimum: cardioMinimum(plan.rollingSettings)),
                             start: plan.createdAt, today: today)
     }
 
-    /// 这天做过的运动类型（不含随时练、日常活动）
-    static func kindsDone(records allRecords: [WorkoutRecord], sessions allSessions: [WorkoutSession], on day: Date) -> Set<DayKind> {
+    /// 这天做过的运动类型（含从「健康」导入的；不含随时练、日常活动）
+    /// cardioMinimum：单次有氧达到这么多分钟才算（nil = 不限）
+    static func kindsDone(records allRecords: [WorkoutRecord], sessions allSessions: [WorkoutSession], on day: Date,
+                          cardioMinimum: Double? = nil) -> Set<DayKind> {
         let cal = Calendar.current
         let (records, sessions) = QuickWorkout.excluding(records: allRecords, sessions: allSessions)
         var out = Set<DayKind>()
@@ -80,16 +115,49 @@ enum RollingPlanner {
         for s in sessions where !s.isActive && cal.isDate(s.startedAt, inSameDayAs: day) {
             for e in s.exercises where !e.doneSets.isEmpty { add(ExerciseLibrary.named(e.name)?.category, name: s.title) }
         }
+        // 没有一次有氧达到时长：不算
+        if let min = cardioMinimum, out.contains(.cardio),
+           (longestCardioByDay(records: records, sessions: sessions)[cal.startOfDay(for: day)] ?? 0) + 0.5 < min {
+            out.remove(.cardio)
+        }
         return out
     }
 
-    /// 今天练了和计划同类型的（力量日练了力量、有氧日练了有氧…）：直接算完成，不再问「算作完成」。
-    /// 类型不同（力量日只做了有氧等）仍然问
+    /// 今天有安排、并且做了同类型的运动（力量日练了力量、有氧日练了有氧…，「健康」导入的也算，随时练不算）：直接算完成，不再问。
+    /// 计划休息的日子练了同类型的：按原来的提示问过后才算（needsMatchPrompt）。类型不同仍然问
     static func autoCompletion(_ r: RollingResult, plan: WorkoutPlan, records: [WorkoutRecord], sessions: [WorkoutSession],
                                today: Date = .now) -> PlanDay? {
-        guard r.needsMatchPrompt, let id = r.today.dayID ?? r.nextDayID,
-              let d = plan.cycleDays.first(where: { $0.id == id }) else { return nil }
-        return kindsDone(records: records, sessions: sessions, on: today).contains(d.kind) ? d : nil
+        let id: UUID?
+        switch r.today.status {
+        case .train: id = r.today.dayID
+        case .rest(.planned): id = r.needsMatchPrompt ? r.nextDayID : nil
+        default: id = nil
+        }
+        guard let id, let d = plan.cycleDays.first(where: { $0.id == id }) else { return nil }
+        guard kindsDone(records: records, sessions: sessions, on: today,
+                        cardioMinimum: cardioMinimum(plan.rollingSettings)).contains(d.kind) else { return nil }
+        // 力量日：做的力量动作要和当天计划完全一样（每个都做了、没有计划外的）才不问
+        if d.kind == .strength, !strengthMatchesPlan(d, sessions: sessions, on: today) { return nil }
+        return d
+    }
+
+    /// 动作的比较键：规范名 + 变体（「哑铃卧推 · 上斜」和「哑铃卧推」算不同）
+    private static func key(_ name: String, _ variant: String?) -> String {
+        ExerciseLibrary.canonicalName(name) + "|" + (variant ?? "")
+    }
+
+    /// 这天做完的力量动作和计划这一天的力量动作完全一样（有氧等附加项目不比）。
+    /// 只有记录、看不出做了哪些动作（例如从「健康」导入的力量训练）：算不一样，让用户确认
+    static func strengthMatchesPlan(_ d: PlanDay, sessions allSessions: [WorkoutSession], on day: Date) -> Bool {
+        let isStrength = { (n: String) in ExerciseLibrary.named(n)?.category == .strength }
+        let planned = Set(d.exercises.filter { isStrength($0.name) }.map { key($0.name, $0.effectiveVariant) })
+        guard !planned.isEmpty else { return true }
+        let cal = Calendar.current
+        let (_, sessions) = QuickWorkout.excluding(records: [], sessions: allSessions)
+        let done = Set(sessions.filter { !$0.isActive && cal.isDate($0.startedAt, inSameDayAs: day) }
+            .flatMap(\.exercises).filter { !$0.doneSets.isEmpty && isStrength($0.name) }
+            .map { key($0.name, $0.effectiveVariant) })
+        return done == planned
     }
 
     static func result(plan: WorkoutPlan, records: [WorkoutRecord], sessions: [WorkoutSession], today: Date = .now) -> RollingResult {
@@ -112,7 +180,7 @@ enum RollingPlanner {
         case .travel: return "出行中"
         case .rest(let r): return r == .explicit ? "今天休息" : "休息" + (day.addOns.isEmpty ? "" : " · 低强度" + day.addOns.map(\.title).joined(separator: " / "))
         case .recovery: return "恢复日 · 低强度"
-        case .addOnDay(let k): return k.title + "日"
+        case .addOnDay(let k): return k.title + "日" + (day.isAddOnDayDone ? " · 已完成" : "")
         case .cardioOnly: return "只做有氧"
         case .deferred: return "顺延"
         case .extra: return "额外训练"

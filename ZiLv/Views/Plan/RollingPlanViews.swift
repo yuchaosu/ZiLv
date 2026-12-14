@@ -134,6 +134,16 @@ struct RollingTodayCard: View {
                 }
                 .buttonStyle(.borderless)
             }
+        case .addOnDay where today.isAddOnDayDone:
+            // 有氧日等已经做过（今天有跑步等记录）：显示已完成，不再让去做
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label).font(.headline)
+                    nextLine(r, cycle: cycle)
+                }
+                Spacer()
+                Image(systemName: "checkmark.seal.fill").font(.title).foregroundStyle(Color.brand)
+            }
         case .addOnDay(let k):
             if let pe = RollingPlanner.addOnExercise(k, settings: plan.rollingSettings) {
                 let d = PlanDay(weekdayIndex: 0, title: k.title, focus: PlanHints.text(.addOn(k, low: false)), isRest: false, exercises: [pe])
@@ -200,7 +210,8 @@ struct RollingTodayCard: View {
         let today = r.today
         let marks: Set<CycleEvent.Kind> = [.rest, .skipped, .cardioOnly, .extra]
         let markedToday = plan.cycleEvents.contains { marks.contains($0.kind) && Calendar.current.isDateInToday($0.date) }
-        switch today.status {
+        // 有氧日已经做过：按已完成处理（不再显示「今天休息」等操作）
+        switch today.isAddOnDayDone ? DayStatus.done : today.status {
         case .train, .rest(.planned), .recovery, .addOnDay:
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 Group {

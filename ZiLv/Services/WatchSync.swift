@@ -108,7 +108,7 @@ enum WatchPayloadMapper {
                 let settings = plan.rollingSettings
                 d.exercises += r.today.addOns.compactMap { RollingPlanner.addOnExercise($0, settings: settings) }.compactMap(exercise)
                 today = d
-            } else if case .addOnDay(let k) = r.today.status,
+            } else if case .addOnDay(let k) = r.today.status, !r.today.isAddOnDayDone,
                       let pe = RollingPlanner.addOnExercise(k, settings: plan.rollingSettings), let e = exercise(pe) {
                 // 单独一天的附加项目（如有氧日）：手表上也能直接开始。不对应循环里的日子（序号 -1、没有计划日 id），
                 // 练完不会被当成完成了某个循环日
