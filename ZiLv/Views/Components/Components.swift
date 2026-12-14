@@ -147,12 +147,22 @@ struct NumberField: View {
     var unit: String
     var fractionDigits: Int = 0
     var range: ClosedRange<Double>
+    /// 灰色占位（如上次的值）；nil = 默认（标题或 0）
+    var placeholder: String? = nil
+    /// 清空后离开输入框：true = 恢复成原来的值（设置、个人资料，清空不变 0）；false = 留空（0，如体围：不填就不保存）
+    var restoreWhenCleared: Bool = true
     @FocusState private var focused: Bool
+    /// 获得焦点时的值、这次是不是清空了
+    @State private var original: Double?
+    @State private var cleared = false
 
     var body: some View {
         LabeledContent(title) {
             HStack(spacing: 4) {
-                TextField(range.lowerBound > 0 ? title : "0", value: $value.emptyWhenZero, format: .number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
+                TextField(placeholder ?? (range.lowerBound > 0 ? title : "0"),
+                          value: Binding<Double?>(get: { value == 0 ? nil : value },
+                                                  set: { cleared = $0 == nil; value = $0 ?? 0 }),
+                          format: .number.precision(.fractionLength(0...fractionDigits)).grouping(.never))
                     .keyboardType(fractionDigits > 0 ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
@@ -162,8 +172,41 @@ struct NumberField: View {
             }
         }
         .onChange(of: focused) { _, isFocused in
-            if !isFocused { value = min(max(value, range.lowerBound), range.upperBound) }
+            if isFocused {
+                original = value
+                cleared = false
+                return
+            }
+            if cleared, restoreWhenCleared, let o = original, o != 0 { value = o; cleared = false; return }
+            // 留空（0）且允许留空：不夹到下限
+            if value == 0, !restoreWhenCleared { return }
+            value = min(max(value, range.lowerBound), range.upperBound)
         }
+    }
+}
+
+/// 数字输入框获得焦点时，已有数值就全选（直接输入即覆盖，不会接在后面变成 062）。App 启动时装一次，对所有数字键盘的输入框生效
+@MainActor
+enum NumberFieldSelectAll {
+    private static var token: NSObjectProtocol?
+
+    static func install() {
+        guard token == nil else { return }
+        token = NotificationCenter.default.addObserver(forName: UITextField.textDidBeginEditingNotification,
+                                                       object: nil, queue: .main) { n in
+            guard let tf = n.object as? UITextField else { return }
+            MainActor.assumeIsolated { selectIfNumeric(tf) }
+        }
+    }
+
+    static func shouldSelect(keyboard: UIKeyboardType, text: String?) -> Bool {
+        [.decimalPad, .numberPad].contains(keyboard) && !(text ?? "").isEmpty
+    }
+
+    private static func selectIfNumeric(_ tf: UITextField) {
+        guard shouldSelect(keyboard: tf.keyboardType, text: tf.text) else { return }
+        // 等系统放好光标后再全选
+        DispatchQueue.main.async { tf.selectAll(nil) }
     }
 }
 

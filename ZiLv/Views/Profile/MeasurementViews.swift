@@ -71,6 +71,7 @@ struct MeasurementEditView: View {
     @State private var pick: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var loaded = false
+    @Query(sort: \BodyMeasurement.date, order: .reverse) private var history: [BodyMeasurement]
 
     var body: some View {
         Form {
@@ -78,10 +79,12 @@ struct MeasurementEditView: View {
             Section {
                 ForEach(BodyMeasurement.fields.indices, id: \.self) { i in
                     NumberField(title: BodyMeasurement.fields[i].title, value: $values[i], unit: LengthUnit.symbol, fractionDigits: 1,
-                                range: 0...(LengthUnit.usesInches ? 80 : 200))
+                                range: 0...(LengthUnit.usesInches ? 80 : 200),
+                                placeholder: Self.lastText(BodyMeasurement.fields[i].key, in: history, excluding: item),
+                                restoreWhenCleared: false)
                 }
             } footer: {
-                Text("腰围在肚脐高度、自然呼气时量。不量的项目留 0。")
+                Text("腰围在肚脐高度、自然呼气时量。灰色是上次的数值，只作参考：不量的项目空着，不会保存。")
             }
             Section("体态照片") {
                 if let image { Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260) }
@@ -110,6 +113,13 @@ struct MeasurementEditView: View {
             note = m.note
             image = m.photo
         }
+    }
+
+    /// 某项上次量的数值（灰色参考；没量过 = nil）
+    static func lastText(_ key: ReferenceWritableKeyPath<BodyMeasurement, Double>, in history: [BodyMeasurement],
+                         excluding item: BodyMeasurement?) -> String? {
+        guard let v = history.first(where: { $0 !== item && $0[keyPath: key] > 0 })?[keyPath: key] else { return nil }
+        return String(format: "%.1f", LengthUnit.fromCm(v))
     }
 
     private func save() {

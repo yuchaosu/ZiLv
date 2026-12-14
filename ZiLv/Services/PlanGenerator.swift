@@ -198,8 +198,7 @@ enum PlanGenerator {
             for m in moves {
                 list.append(ex(m, minutes: per, reps: "20 秒全力 / 40 秒休息", note: "全力段 \(zone(0.85, 0.95))"))
             }
-            list.append(PlanExercise(name: "平板支撑", categoryRaw: ExerciseCategory.strength.rawValue, met: 3.8,
-                                     sets: 3, reps: "45 秒", durationMinutes: 3, restSeconds: 30, tip: "核心收紧，身体成一条直线"))
+            list.append(fixed("平板支撑", met: 3.8, sets: 3, seconds: 45, rest: 30, tip: "核心收紧，身体成一条直线"))
             list.append(cooldown)
             return PlanDay(weekdayIndex: weekday, title: "HIIT + 核心", focus: "高强度间歇，提升心肺与后燃效应", isRest: false, exercises: list)
         case .liss:
@@ -210,10 +209,8 @@ enum PlanGenerator {
         case .mobility:
             return PlanDay(weekdayIndex: weekday, title: "柔韧 + 核心", focus: "改善灵活性、体态与核心稳定", isRest: false,
                            exercises: [ex("流瑜伽", minutes: (minutes * 0.6).rounded(), note: "跟随呼吸完成拜日式等序列"),
-                                       PlanExercise(name: "平板支撑", categoryRaw: ExerciseCategory.strength.rawValue, met: 3.8,
-                                                    sets: 3, reps: "30-60 秒", durationMinutes: 3, restSeconds: 30, tip: "避免塌腰"),
-                                       PlanExercise(name: "臀桥", categoryRaw: ExerciseCategory.strength.rawValue, met: 3.5,
-                                                    sets: 3, reps: "15 次", durationMinutes: 3, restSeconds: 30, tip: "顶峰收紧臀部 1 秒"),
+                                       fixed("平板支撑", met: 3.8, sets: 3, seconds: 45, rest: 30, tip: "避免塌腰"),
+                                       fixed("臀桥", met: 3.5, sets: 3, reps: 15, rest: 30, tip: "顶峰收紧臀部 1 秒"),
                                        ex("泡沫轴放松", minutes: 8, note: "大腿前后侧、背部")])
         case .easyRun:
             return PlanDay(weekdayIndex: weekday, title: "轻松跑", focus: "有氧基础，跑量的主体", isRest: false,
@@ -270,37 +267,43 @@ enum PlanGenerator {
         }
     }
 
-    private struct Rx { var sets: Int; var reps: String; var rest: Int }
+    /// 处方：组数 × 每组具体次数（不再给范围）、组间休息
+    private struct Rx { var sets: Int; var reps: Int; var rest: Int }
 
     private static func prescription(goal: FitnessGoal, level: ExperienceLevel, compound: Bool) -> Rx {
         let extra = level == .beginner ? 0 : 1
         switch goal {
         case .gainMuscle:
-            return compound ? Rx(sets: 3 + extra, reps: level == .advanced ? "6-8 次" : "8-10 次", rest: 120)
-                            : Rx(sets: 3, reps: "10-15 次", rest: 75)
+            return compound ? Rx(sets: 3 + extra, reps: level == .advanced ? 6 : 8, rest: 120)
+                            : Rx(sets: 3, reps: 12, rest: 75)
         case .recomp:
-            return compound ? Rx(sets: 3 + extra, reps: "8-10 次", rest: 90) : Rx(sets: 3, reps: "10-12 次", rest: 60)
+            return compound ? Rx(sets: 3 + extra, reps: 8, rest: 90) : Rx(sets: 3, reps: 10, rest: 60)
         case .loseFat:
-            return Rx(sets: 3, reps: "12-15 次", rest: 45)
+            return Rx(sets: 3, reps: 12, rest: 45)
         case .keepFit:
-            return Rx(sets: 3, reps: compound ? "10-12 次" : "12-15 次", rest: 60)
+            return Rx(sets: 3, reps: compound ? 10 : 12, rest: 60)
         case .endurance:
-            return Rx(sets: 2 + extra, reps: "12-15 次", rest: 45)
+            return Rx(sets: 2 + extra, reps: 15, rest: 45)
         }
     }
 
     private static func strengthExercise(_ name: String, rx: Rx, slot: Slot) -> PlanExercise {
         let met = ExerciseLibrary.named(name)?.met ?? 4.5
-        var reps = rx.reps
-        var tip = tips[name] ?? "动作可控，最后 2 次接近力竭"
-        if slot == .core {
-            if name == "平板支撑" { reps = "30-60 秒" }
-            tip = tips[name] ?? tip
+        let tip = tips[name] ?? "动作可控，最后 2 次接近力竭"
+        // 计时的核心动作（平板支撑）每组 45 秒
+        if ExerciseLibrary.named(name)?.recordType == .time {
+            return fixed(name, met: met, sets: rx.sets, seconds: 45, rest: rx.rest, tip: tip)
         }
-        return PlanExercise(name: name, categoryRaw: ExerciseCategory.strength.rawValue, met: met,
-                            sets: rx.sets, reps: reps,
-                            durationMinutes: CalorieCalculator.strengthMinutes(sets: rx.sets, restSeconds: rx.rest).rounded(),
-                            restSeconds: rx.rest, tip: tip)
+        return fixed(name, met: met, sets: rx.sets, reps: rx.reps, rest: rx.rest, tip: tip)
+    }
+
+    /// 力量动作：每组具体的次数或秒数（逐组表，组组相同）
+    private static func fixed(_ name: String, met: Double, sets: Int, reps: Int? = nil, seconds: Double? = nil,
+                              rest: Int, tip: String) -> PlanExercise {
+        var pe = PlanExercise(name: name, categoryRaw: ExerciseCategory.strength.rawValue, met: met,
+                              sets: sets, reps: "", durationMinutes: 0, restSeconds: rest, tip: tip)
+        pe.setPlannedSets(Array(repeating: PlannedSet(reps: reps, seconds: seconds), count: sets))
+        return pe
     }
 
     private static func ex(_ name: String, minutes: Double, reps: String = "持续", note: String) -> PlanExercise {
@@ -312,7 +315,7 @@ enum PlanGenerator {
     private static func progressionAdvice(_ goal: FitnessGoal, level: ExperienceLevel) -> String {
         switch goal {
         case .gainMuscle:
-            return "进阶：采用双重递增——先在重量不变时把次数做到区间上限，再加重 2.5-5%。每 6-8 周安排 1 周减量（组数减半）。每周增重 0.25-0.5% 体重为宜。"
+            return "进阶：采用双重递增——先在重量不变时每组多做 2 次左右，再加重 2.5-5%、次数回到计划数。每 6-8 周安排 1 周减量（组数减半）。每周增重 0.25-0.5% 体重为宜。"
         case .recomp:
             return "进阶：以力量训练为主，用双重递增让力量持续上升；蛋白质每公斤体重约 2 克，热量只留小缺口。体重变化会很慢，主要看腰围下降、力量上升；每 4 周评估一次，力量下滑就把缺口调小。"
         case .loseFat:

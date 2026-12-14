@@ -21,7 +21,9 @@ final class WatchSyncTests: XCTestCase {
         let bench = try XCTUnwrap(WatchPayloadMapper.exercise(planExercise("卧推", sets: 4, reps: "6-8 次", rest: 120)))
         XCTAssertEqual(bench.recordType, .weightReps)
         XCTAssertEqual(bench.sets, 4)
-        XCTAssertEqual(bench.reps, 6)
+        XCTAssertEqual(bench.reps, 7, "旧计划「6-8」取中间值")
+        XCTAssertNil(bench.setPlans, "旧计划不发逐组表")
+        XCTAssertEqual(bench.plannedSets, Array(repeating: PlannedSet(reps: 7), count: 4), "手表换算出同样的表")
         XCTAssertEqual(bench.restSeconds, 120)
         XCTAssertEqual(bench.weightStep, 2.5)
         XCTAssertTrue(bench.isStrength)
@@ -93,17 +95,17 @@ final class WatchSyncTests: XCTestCase {
         let decoded = try XCTUnwrap(WatchCoding.decode(WatchPlanPayload.self, from: WatchCoding.encode(payload)))
         XCTAssertEqual(decoded.days, payload.days)
 
-        // 初始组：按上次实际完成的组（组数、类型、重量、次数），可以再改
+        // 初始组：组数按计划（旧计划「3 组 × 8-10」= 3 组 × 9）；数值是灰色参考值：计划这一组 → 上次同一类型的同一组
         let bench = payload.days[0].exercises[0]
         let sets = bench.initialSets(previous: payload.previousSets["卧推"] ?? [])
-        XCTAssertEqual(sets.count, 2, "组数跟上次完成的组数")
-        XCTAssertEqual(sets[0].kind, .warmup)
-        XCTAssertEqual(sets[0].weight, 40)
-        XCTAssertEqual(sets[1].weight, 60)
-        XCTAssertEqual(sets[1].reps, 8)
+        XCTAssertEqual(sets.count, 3, "组数按计划")
+        XCTAssertEqual(sets.map(\.kind), [.working, .working, .working])
+        XCTAssertEqual(sets.map(\.weight), [0, 0, 0], "不当作已填")
+        XCTAssertEqual(sets.map(\.hint), Array(repeating: SetHint(weight: 60, reps: 9), count: 3),
+                       "重量按上次正式组，次数按计划")
         XCTAssertFalse(sets.contains(where: \.done))
-        // 没有上次记录时用计划次数
-        XCTAssertEqual(bench.initialSets(previous: []).map(\.reps), [8, 8, 8])
+        // 没有上次记录时只按计划
+        XCTAssertEqual(bench.initialSets(previous: []).map(\.hint?.reps), [9, 9, 9])
     }
 
     func testVolumeExcludesWarmupAndUndone() {
@@ -261,7 +263,7 @@ final class TrainingEditsTests: XCTestCase {
         XCTAssertEqual(i, 0)
         XCTAssertEqual(exs.map(\.name), ["哑铃卧推", "划船"])
         XCTAssertEqual(exs[0].sets.count, 3, "保持原来剩余的组数")
-        XCTAssertEqual(exs[0].sets[0].weight, 24, "带出新动作上次的重量")
+        XCTAssertEqual(exs[0].sets[0].hint?.weight, 24, "新动作上次的重量作灰色参考值")
         XCTAssertEqual(exs[0].restSeconds, 60)
         XCTAssertEqual(plan.map(\.name), ["哑铃卧推", "划船"])
     }
@@ -356,20 +358,23 @@ final class PhoneSessionBridgeTests: XCTestCase {
 }
 
 final class FollowLastSessionTests: XCTestCase {
-    func testInitialSetsFollowLastSessionCountKindsAndNumbers() {
-        let pe = WatchPlanExercise(name: "卧推", recordType: .weightReps, sets: 3, reps: 10, seconds: 0, restSeconds: 90, met: 5,
+    func testInitialSetsFollowPlanTableWithLastSessionHints() {
+        var pe = WatchPlanExercise(name: "卧推", recordType: .weightReps, sets: 3, reps: 10, seconds: 0, restSeconds: 90, met: 5,
                                    isStrength: true, healthActivityRaw: 50, prescription: "")
-        // 没有记录：按计划 3 组 × 10 次
-        XCTAssertEqual(pe.initialSets(previous: []).map(\.reps), [10, 10, 10])
-        // 上次做了热身 + 4 组正式 + 1 个递减组
+        // 没有记录：按计划 3 组 × 10 次（参考值）
+        XCTAssertEqual(pe.initialSets(previous: []).map(\.hint?.reps), [10, 10, 10])
+        // 计划：热身 + 2 组正式 + 递减组；上次做了热身 + 4 组正式 + 1 个递减组
+        pe.setPlans = [PlannedSet(kind: .warmup), PlannedSet(reps: 10), PlannedSet(reps: 10), PlannedSet(kind: .drop)]
+        pe.sets = 4
         let prev = [WatchSetDTO(kind: .warmup, weight: 40, reps: 10, done: true)]
             + (0..<4).map { _ in WatchSetDTO(weight: 62.5, reps: 8, done: true) }
             + [WatchSetDTO(kind: .drop, weight: 45, reps: 12, done: true)]
         let next = pe.initialSets(previous: prev)
-        XCTAssertEqual(next.count, 6, "组数跟上次")
-        XCTAssertEqual(next.map(\.kind), [.warmup, .working, .working, .working, .working, .drop])
-        XCTAssertEqual(next.map(\.weight), [40, 62.5, 62.5, 62.5, 62.5, 45])
-        XCTAssertEqual(next[1].reps, 8)
-        XCTAssertTrue(next.allSatisfy { !$0.done })
+        XCTAssertEqual(next.count, 4, "组数按计划")
+        XCTAssertEqual(next.map(\.kind), [.warmup, .working, .working, .drop])
+        XCTAssertEqual(next.map(\.hint?.weight), [40, 62.5, 62.5, 45], "同一类型的同一组")
+        XCTAssertEqual(next.map(\.hint?.reps), [10, 10, 10, 12], "计划填了的次数优先")
+        XCTAssertEqual(next.map(\.weight), [0, 0, 0, 0])
+        XCTAssertTrue(next.allSatisfy { !$0.done && $0.filled == [] })
     }
 }

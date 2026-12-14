@@ -8,7 +8,8 @@ final class PlanEditTests: XCTestCase {
         let squat = try XCTUnwrap(ExerciseLibrary.named("深蹲"))
         let s = PlanExercise(from: squat)
         XCTAssertEqual(s.sets, 3)
-        XCTAssertEqual(s.reps, "8-12")
+        XCTAssertEqual(s.reps, "10", "默认 3 组 × 10 次（逐组表）")
+        XCTAssertEqual(s.plannedSets, Array(repeating: PlannedSet(reps: 10), count: 3))
         XCTAssertEqual(s.restSeconds, 90)
         XCTAssertEqual(s.durationMinutes, CalorieCalculator.strengthMinutes(sets: 3, restSeconds: 90).rounded())
 

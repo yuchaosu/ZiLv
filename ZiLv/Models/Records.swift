@@ -447,6 +447,9 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var weightEntry: WeightAmount? = nil
     /// 滚动计划附加的有氧 / HIIT：不预设具体项目，开始前选（见 CardioPick）。普通动作和旧数据都是 nil
     var addOnPick: AddOnKind? = nil
+    /// 逐组安排（每组类型、重量、次数 / 时长）。nil = 旧数据：按 sets / reps / weightKg 换算（见 plannedSets）。
+    /// 设了它时 sets、reps、weightKg 同步写成对应的旧格式，旧版本仍能读
+    var setPlans: [PlannedSet]? = nil
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .strength }
     /// 实际的变体：选过的；没选过看名字本身是不是变体全名
@@ -485,21 +488,59 @@ struct PlanExercise: Codable, Identifiable, Hashable {
     var plannedWeightEntry: WeightAmount? {
         plannedWeightKg.flatMap { WeightAmount.valid(weightEntry, for: $0) }
     }
-    /// 设置计划重量（公斤 + 输入原值）；nil / 0 = 没填
+    /// 设置计划重量（公斤 + 输入原值）；nil / 0 = 没填。有逐组表时同时改正式组 / 力竭组的重量
     mutating func setPlannedWeight(kg: Double?, entry: WeightAmount?) {
+        setLegacyWeight(kg: kg, entry: entry)
+        guard var list = setPlans else { return }
+        for i in list.indices where list[i].kind == .working || list[i].kind == .failure {
+            list[i].setWeight(kg: kg, entry: entry)
+        }
+        setPlans = list
+    }
+    /// 只写旧字段 weightKg / weightEntry
+    private mutating func setLegacyWeight(kg: Double?, entry: WeightAmount?) {
         guard let kg, kg > 0 else { weightKg = nil; weightEntry = nil; return }
         weightKg = kg
         weightEntry = WeightAmount.valid(entry, for: kg)
     }
     /// 计划重量的显示单位（按动作 → 器械 → 训练单位）
     var weightUnit: WeightUnit { WeightUnit.forExercise(name) }
-    /// 计划原文：「3 组 × 每边 12 次 · 休息 60 秒」「3 组 × 10 次 · 每手 12.5 kg」
+    /// 每组记录什么（按动作库；找不到按「重量 × 次数」）
+    var setRecordType: WatchRecordType {
+        ExerciseLibrary.named(name).flatMap { WatchRecordType(rawValue: $0.recordType.rawValue) } ?? .weightReps
+    }
+    /// 逐组安排：设过的原样；旧数据按「组数 × 每组文字」换算（范围取中间值向下取整，重量用原来的计划重量）
+    var plannedSets: [PlannedSet] {
+        guard sets > 0 else { return [] }   // 按时长的动作
+        if let setPlans, let last = setPlans.last {
+            // 只改了旧字段「组数」的代码（旧版本、旧逻辑）：多的去掉，少的按最后一组补
+            return setPlans.count >= sets ? Array(setPlans.prefix(sets))
+                : setPlans + Array(repeating: last, count: sets - setPlans.count)
+        }
+        let type = setRecordType
+        return PlannedSet.legacy(count: sets, repsText: reps, type: type,
+                                 weightKg: type == .weightReps ? weightKg.flatMap { $0 > 0 ? $0 : nil } : nil,
+                                 entry: weightEntry)
+    }
+    /// 设逐组安排：组数由表决定；旧字段（组数、每组文字、计划重量）同步成对应的值，旧版本 / 旧代码照样能读
+    mutating func setPlannedSets(_ list: [PlannedSet]) {
+        let type = setRecordType
+        var list = list
+        if type != .weightReps { for i in list.indices { list[i].setWeight(kg: nil, entry: nil) } }
+        setPlans = list
+        sets = list.count
+        reps = PlannedSet.legacyRepsText(list, type: type)
+        let w = (list.first { $0.kind == .working && $0.plannedWeight != nil } ?? list.first { $0.plannedWeight != nil })
+        setLegacyWeight(kg: w?.plannedWeight, entry: w?.weightEntry)
+        if sets > 0 { durationMinutes = CalorieCalculator.strengthMinutes(sets: sets, restSeconds: restSeconds).rounded() }
+    }
+    /// 计划原文：「3 × 60kg×10 · 休息 90 秒」「60kg×10 · 65kg×8 · 70kg×6 · 休息 90 秒」「3 × 12次（每边） · 休息 60 秒」
     var prescription: String {
         if sets > 0 {
             let mode = sideMode
-            let w = plannedWeightKg.map { " · " + (mode.perHand ? "每手 " : "") + weightUnit.text($0, entry: plannedWeightEntry) } ?? ""
-            let r = mode.perSide && !reps.isEmpty ? "每边 " + reps : reps
-            return (scheme == .straight ? "" : scheme.title + " · ") + "\(sets) 组 × \(r)\(w)  · 休息 \(restSeconds) 秒"
+            let body = PlannedSet.summary(plannedSets, type: setRecordType, unit: weightUnit,
+                                          perHand: mode.perHand, perSide: mode.perSide)
+            return (scheme == .straight ? "" : scheme.title + " · ") + body + " · 休息 \(restSeconds) 秒"
         }
         return "\(Int(durationMinutes)) 分钟 · \(reps)"
     }

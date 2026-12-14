@@ -44,11 +44,11 @@ extension PlanExercise {
         return e
     }
 
-    /// 只比较安排（组数、次数、重量、时长、休息、训练方式、单侧、变体、备注），不比较 id 和关联
+    /// 只比较安排（组数、次数、重量、逐组安排、时长、休息、训练方式、单侧、变体、备注），不比较 id 和关联
     var prescriptionSignature: [String] {
         [name, variant ?? "", "\(sets)", reps, "\(durationMinutes)", "\(restSeconds)", schemeRaw ?? "",
          sideModeRaw ?? SideMode.legacy(unilateralRaw)?.rawValue ?? "", tip, weightKg.map { "\($0)" } ?? "",
-         weightEntry.map { "\($0.value)\($0.unit.rawValue)" } ?? ""]
+         weightEntry.map { "\($0.value)\($0.unit.rawValue)" } ?? "", "\(plannedSets)"]
     }
 
     /// 同步时用来对应同一个动作：标准动作名 + 变体

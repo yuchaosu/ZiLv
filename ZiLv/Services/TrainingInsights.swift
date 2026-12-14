@@ -190,6 +190,12 @@ enum DeloadPlanner {
                 let w = ProgressionAdvisor.round(s.weight * 0.9, group: group, unit: unit)
                 s.setWeight(kg: w, entry: unit.snapped(w))
             }
+            // 计划带入的灰色参考重量同样按 90%
+            if let hw = s.hint?.weight, hw > 0, s.kind != .warmup {
+                let w = ProgressionAdvisor.round(hw * 0.9, group: group, unit: unit)
+                s.hint?.weight = w
+                s.hint?.weightEntry = unit.snapped(w)
+            }
             return s
         }
     }

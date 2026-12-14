@@ -2,14 +2,14 @@ import SwiftUI
 import SwiftData
 
 extension PlanExercise {
-    /// 从动作库添加到计划时的默认安排：力量 3 组 × 8-12 次、休息 90 秒；其余按时长 20 分钟
+    /// 从动作库添加到计划时的默认安排：力量 3 组 × 10 次（计时 45 秒）、休息 90 秒；其余按时长 20 分钟
     init(from e: Exercise) {
         if e.isStrength {
-            let isTime = e.recordType == .time
+            let type = WatchRecordType(rawValue: e.recordType.rawValue) ?? .weightReps
             self.init(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: 3,
-                      reps: isTime ? "30-60 秒" : "8-12", durationMinutes: 0, restSeconds: 90, tip: "")
+                      reps: "", durationMinutes: 0, restSeconds: 90, tip: "")
             variant = e.pickedVariant
-            recomputeStrengthMinutes()
+            setPlannedSets(Array(repeating: PlannedSet.libraryDefault(type), count: 3))
         } else {
             self.init(name: e.name, categoryRaw: e.category.rawValue, met: e.met, sets: 0,
                       reps: "持续", durationMinutes: 20, restSeconds: 0, tip: "")
@@ -232,7 +232,14 @@ extension PlanDay {
     @discardableResult
     mutating func appendExercise(_ e: Exercise, lastWeight: PrefillWeight? = nil) -> UUID {
         var pe = PlanExercise(from: e)
-        if pe.usesWeight { pe.setPlannedWeight(kg: lastWeight?.kg, entry: lastWeight?.entry) }
+        if pe.usesWeight, let w = lastWeight {
+            // 正式组 / 力竭组的重量按上次的
+            pe.setPlannedSets(pe.plannedSets.map { s in
+                var s = s
+                if s.kind == .working || s.kind == .failure { s.setWeight(kg: w.kg, entry: w.entry) }
+                return s
+            })
+        }
         exercises.append(pe)
         if kind == .rest {
             let k: DayKind = e.isStrength ? .strength : .cardio
@@ -248,11 +255,18 @@ extension PlanDay {
     }
 }
 
-/// 编辑单个动作：力量动作改组数 / 次数 / 休息；有氧等改时长 / 强度；都可写备注
+/// 编辑单个动作：力量动作逐组改重量 / 次数（或时长）、休息；有氧等改时长 / 强度；都可写备注
 struct PlanExerciseEditView: View {
     @Binding var exercise: PlanExercise
+    @Environment(\.modelContext) private var context
+    /// 这个动作上次完成的组（每组参考值用）
+    @State private var previous: [WorkoutSet] = []
 
     private var isStrength: Bool { exercise.sets > 0 }
+    private var type: WatchRecordType { exercise.setRecordType }
+    private var references: [SetHint] {
+        PlanSetReference.references(for: exercise.plannedSets, previous: previous, type: type)
+    }
 
     var body: some View {
         Form {
@@ -261,12 +275,13 @@ struct PlanExerciseEditView: View {
                     get: { isStrength },
                     set: { strength in
                         if strength {
-                            exercise.sets = max(exercise.sets, 3)
-                            if exercise.reps == "持续" { exercise.reps = "8-12" }
                             if exercise.restSeconds == 0 { exercise.restSeconds = 90 }
-                            exercise.recomputeStrengthMinutes()
+                            if exercise.reps == "持续" { exercise.reps = "" }
+                            exercise.setPlans = nil
+                            exercise.setPlannedSets(Array(repeating: PlannedSet.libraryDefault(type), count: 3))
                         } else {
                             exercise.sets = 0
+                            exercise.setPlans = nil
                             exercise.restSeconds = 0
                             exercise.reps = "持续"
                             exercise.durationMinutes = max(exercise.durationMinutes, 10)
@@ -292,30 +307,35 @@ struct PlanExerciseEditView: View {
             }
             if isStrength {
                 Section {
+                    PlanSetsEditor(sets: Binding(get: { exercise.plannedSets }, set: { exercise.setPlannedSets($0) }),
+                                   name: exercise.name, type: type, perHand: exercise.sideMode.perHand,
+                                   perSide: exercise.sideMode.perSide, references: references)
+                } header: {
+                    Text("每组（\(exercise.sets) 组）")
+                } footer: {
+                    Text("灰色是参考值（上次同一组的成绩，没有就按默认），不填就按它。重量不填，开始训练时按上次同一组。左滑或点组号可删除、改成热身 / 递减 / 力竭组。")
+                }
+                Section {
                     Picker("训练方式", selection: $exercise.scheme) {
                         ForEach(TrainingScheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                     }
+                    if exercise.scheme != .straight, type == .weightReps {
+                        Button("按训练方式重排各组") { arrangeByScheme() }
+                            .disabled(baseWeight == nil)
+                    }
                 } footer: {
-                    Text(exercise.scheme.detail + (exercise.scheme == .straight ? "" : "。开始训练时按历史成绩预测各组重量，可以再改。"))
+                    Text(exercise.scheme.detail + (exercise.scheme == .straight || type != .weightReps ? ""
+                        : "。「按训练方式重排各组」按第一个正式组的重量和次数排出各组；各组都没填重量时，开始训练按历史成绩预测各组重量。"))
                 }
                 Section {
-                    Stepper("\(exercise.sets) 组", value: Binding(
-                        get: { exercise.sets },
-                        set: { exercise.sets = $0; exercise.recomputeStrengthMinutes() }), in: 1...10)
-                    LabeledContent("每组") {
-                        TextField("8-12", text: $exercise.reps).multilineTextAlignment(.trailing)
-                    }
-                    if exercise.usesWeight {
-                        PlanWeightRow(weightKg: $exercise.weightKg, entry: $exercise.weightEntry, name: exercise.name,
-                                      perHand: exercise.sideMode.perHand)
-                    }
                     Stepper("组间休息 \(exercise.restSeconds) 秒", value: Binding(
                         get: { exercise.restSeconds },
                         set: { exercise.restSeconds = $0; exercise.recomputeStrengthMinutes() }), in: 15...300, step: 15)
                     SideModePicker(title: "左右记录", mode: Binding(get: { exercise.sideMode }, set: { exercise.changeSideMode($0) }),
                                    recordType: ExerciseLibrary.named(exercise.name)?.recordType ?? .weightReps)
                 } footer: {
-                    Text("每组可写次数（8-12）或时间（30-60 秒）。重量可不填，开始训练时按上次的。" + Self.sideModeFooter(exercise.sideMode))
+                    let f = Self.sideModeFooter(exercise.sideMode)
+                    if !f.isEmpty { Text(f) }
                 }
             } else {
                 Section {
@@ -334,6 +354,35 @@ struct PlanExerciseEditView: View {
         .navigationTitle(exercise.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .keyboardDoneButton()
+        .onAppear { previous = PlanSetReference.previousSets(name: exercise.name, variant: exercise.effectiveVariant, context: context) }
+        .onDisappear {
+            // 没填的次数 / 时长按灰色参考值记下
+            guard isStrength else { return }
+            exercise.setPlannedSets(PlanSetReference.resolved(exercise.plannedSets, references: references, type: type))
+        }
+    }
+
+    /// 重排用的基准重量：第一个正式组填的 → 它的参考值
+    private var baseWeight: Double? {
+        let list = exercise.plannedSets
+        let i = list.firstIndex { $0.kind == .working } ?? 0
+        guard list.indices.contains(i) else { return nil }
+        return list[i].plannedWeight ?? (i < references.count ? references[i].weight : nil)
+    }
+
+    private func arrangeByScheme() {
+        guard let w = baseWeight else { return }
+        let list = exercise.plannedSets
+        let i = list.firstIndex { $0.kind == .working } ?? 0
+        let r = list.indices.contains(i) ? (list[i].plannedReps ?? references[i].reps ?? 10) : 10
+        let n = max(1, list.filter { $0.kind == .working }.count)
+        let ex = ExerciseLibrary.named(exercise.name)
+        let group = ex.flatMap { WeightEquipmentGroup.of($0.equipment.rawValue) }
+        let unit = exercise.weightUnit
+        let warmups = list.filter { $0.kind == .warmup }
+        let arranged = exercise.scheme.sets(baseWeight: w, reps: r, sets: n) { ProgressionAdvisor.round($0, group: group, unit: unit) }
+            .map { PlannedSet(kind: $0.kind, weightKg: $0.weight, weightEntry: unit.snapped($0.weight), reps: $0.reps) }
+        exercise.setPlannedSets(warmups + arranged)
     }
 
     /// 左右记录方式的说明（计划、动作组共用）

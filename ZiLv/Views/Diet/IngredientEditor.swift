@@ -46,6 +46,8 @@ struct IngredientListEditor: View {
 
 struct IngredientRow: View {
     @Binding var item: Ingredient
+    /// 数量空着时的灰色参考值（不填就按它，见 FoodAmountReference）；nil = 没有参考
+    var placeholderAmount: Double? = nil
     @FocusState private var focused: Bool
     @Query private var customFoods: [CustomFood]
 
@@ -71,13 +73,14 @@ struct IngredientRow: View {
                     Text(item.variant).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("\(Int(item.nutrition.calories)) 千卡").font(.subheadline.monospacedDigit())
+                Text("\(Int(shown.nutrition.calories)) 千卡").font(.subheadline.monospacedDigit())
                 if let t = FoodInfoResolver.resolve(item, customFoods: customFoods) { FoodInfoButton(target: t) }
             }
             HStack(spacing: 8) {
                 Button { step(-1) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                TextField("数量", value: $item.amount.emptyWhenZero, format: .number)
+                TextField(placeholderAmount.map { $0.cleanString } ?? "数量", value: $item.amount.emptyWhenZero, format: .number)
                     .keyboardType(.decimalPad)
+                    .accessibilityIdentifier("ingredient.amount")
                     .focused($focused)
                     .multilineTextAlignment(.center)
                     .frame(width: 64)
@@ -96,7 +99,7 @@ struct IngredientRow: View {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Text("蛋白 \(item.nutrition.protein, specifier: "%.1f") · 碳水 \(item.nutrition.carbs, specifier: "%.1f") · 脂肪 \(item.nutrition.fat, specifier: "%.1f") 克")
+            Text("蛋白 \(shown.nutrition.protein, specifier: "%.1f") · 碳水 \(shown.nutrition.carbs, specifier: "%.1f") · 脂肪 \(shown.nutrition.fat, specifier: "%.1f") 克")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
@@ -143,8 +146,18 @@ struct IngredientRow: View {
         return "≈\(Int(item.grams)) 克"
     }
 
+    /// 显示用：数量空着时按参考值算热量和营养素
+    private var shown: Ingredient {
+        guard item.amount <= 0, let p = placeholderAmount else { return item }
+        var i = item
+        i.amount = p
+        return i
+    }
+
     private func step(_ dir: Double) {
-        item.amount = Ingredient.stepped(item.amount, unit: item.unit, up: dir > 0)
+        // 空着时从参考值开始加减
+        let cur = item.amount > 0 ? item.amount : (placeholderAmount ?? 0)
+        item.amount = Ingredient.stepped(cur, unit: item.unit, up: dir > 0)
     }
 
     private func apply(_ v: FoodVariant, of food: FoodItem) {

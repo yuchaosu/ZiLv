@@ -139,7 +139,7 @@ struct GroupDraftItem: Identifiable, Hashable {
     }
 
     var isComplete: Bool {
-        bySets ? pe.sets > 0 && !pe.reps.trimmingCharacters(in: .whitespaces).isEmpty : pe.durationMinutes > 0
+        bySets ? !pe.plannedSets.isEmpty : pe.durationMinutes > 0
     }
 
     /// 这个动作填不填重量：按组的「重量 × 次数」动作
@@ -150,9 +150,17 @@ struct GroupDraftItem: Identifiable, Hashable {
         var e = pe
         if (e.weightKg ?? 0) <= 0 || !usesWeight { e.weightKg = nil; e.weightEntry = nil }
         if bySets {
+            // 没填的次数 / 时长按默认记下
+            let type = e.setRecordType
+            let list = e.plannedSets
+            if !list.isEmpty {
+                e.setPlannedSets(PlanSetReference.resolved(list, references: PlanSetReference.references(for: list, previous: [], type: type),
+                                                           type: type))
+            }
             e.recomputeStrengthMinutes()
         } else {
             e.sets = 0
+            e.setPlans = nil
             e.restSeconds = 0
             e.schemeRaw = nil
             if e.reps.trimmingCharacters(in: .whitespaces).isEmpty { e.reps = "持续" }
@@ -381,23 +389,26 @@ struct GroupItemEditView: View {
                     Text(item.pe.scheme.detail)
                 }
                 Section {
-                    LabeledContent("组数") {
-                        TextField("必填", text: intText($item.pe.sets)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                    }
-                    LabeledContent("每组") {
-                        TextField("次数（如 8-12）或时间（如 30 秒）", text: $item.pe.reps).multilineTextAlignment(.trailing)
-                    }
-                    if item.usesWeight {
-                        PlanWeightRow(weightKg: $item.pe.weightKg, entry: $item.pe.weightEntry, name: item.pe.name,
-                                      perHand: item.pe.sideMode.perHand)
-                    }
+                    PlanSetsEditor(sets: Binding(get: { item.pe.plannedSets }, set: { item.pe.setPlannedSets($0) }),
+                                   name: item.pe.name, type: item.pe.setRecordType, perHand: item.pe.sideMode.perHand,
+                                   perSide: item.pe.sideMode.perSide,
+                                   references: PlanSetReference.references(for: item.pe.plannedSets, previous: [],
+                                                                           type: item.pe.setRecordType),
+                                   firstSet: item.usesWeight ? PlannedSet(weightKg: item.pe.weightKg, weightEntry: item.pe.weightEntry) : nil)
+                } header: {
+                    Text("每组（\(item.pe.sets) 组）")
+                } footer: {
+                    Text("至少一组。灰色是默认值，不填就按它；重量可不填，开始训练时按上次同一组。")
+                }
+                Section {
                     LabeledContent("组间休息（秒）") {
                         TextField("可不填", text: intText($item.pe.restSeconds)).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
                     SideModePicker(title: "左右记录", mode: Binding(get: { item.pe.sideMode }, set: { item.pe.changeSideMode($0) }),
                                    recordType: ExerciseLibrary.named(item.pe.name)?.recordType ?? .weightReps)
                 } footer: {
-                    Text("组数和每组必填，重量可不填。" + PlanExerciseEditView.sideModeFooter(item.pe.sideMode))
+                    let f = PlanExerciseEditView.sideModeFooter(item.pe.sideMode)
+                    if !f.isEmpty { Text(f) }
                 }
             } else {
                 Section {

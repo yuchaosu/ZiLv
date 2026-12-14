@@ -286,6 +286,12 @@ final class WatchStore {
                         // 参考值跟着减量
                         if s.hint?.weight != nil { s.hint?.weight = s.weight; s.hint?.weightEntry = s.weightEntry }
                     }
+                    // 计划带入的灰色参考重量同样按 90%
+                    if s.kind != .warmup, let hw = s.hint?.weight, hw > 0 {
+                        let step = unit.coarseStep(group: pe?.weightGroup ?? .barbell, weightKg: hw * 0.9, custom: pe?.stepCustom)
+                        let v = (unit.fromKg(hw * 0.9) / step).rounded() * step
+                        s.hint?.weight = unit.toKg(v); s.hint?.weightEntry = unit.amount(v)
+                    }
                     return s
                 }
             }

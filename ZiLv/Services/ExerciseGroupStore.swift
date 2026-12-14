@@ -122,9 +122,9 @@ enum ExerciseGroupStore {
         plans.reduce(0) { $0 + $1.days.filter { $0.usesGroup(groupID) }.count }
     }
 
-    /// 安排填完整了没有：按组要有组数和每组次数 / 时间，按时长要有分钟数
+    /// 安排填完整了没有：按组要有组数（逐组表；旧数据还要有每组次数 / 时间），按时长要有分钟数
     static func isComplete(_ e: PlanExercise) -> Bool {
-        e.sets > 0 ? !e.reps.trimmingCharacters(in: .whitespaces).isEmpty : e.durationMinutes > 0
+        e.sets > 0 ? (e.setPlans != nil || !e.reps.trimmingCharacters(in: .whitespaces).isEmpty) : e.durationMinutes > 0
     }
 
     /// 保存动作组（新建时插入）。syncDays = 同步更新用到它的训练日（按 PlanDay.syncGroup 的规则）；返回改了几天
@@ -228,39 +228,38 @@ enum PlanSessionBuilder {
 
     private static func build(_ pe: PlanExercise, _ ex: Exercise, sessions: [WorkoutSession]) -> SessionExercise {
         if pe.sets > 0 {
-            let reps = Int(pe.reps.prefix { $0.isNumber }) ?? 0
-            if pe.scheme != .straight, ex.recordType == .weightReps {
-                // 计划里填了重量：按它排各组；没填按历史预测
-                var se = SessionExercise(exercise: ex, sets: SchemePlanner.sets(for: ex, scheme: pe.scheme, reps: max(reps, 1),
-                                                                                 sets: pe.sets, base: pe.plannedWeightKg,
-                                                                                 baseEntry: pe.plannedWeightEntry, sessions: sessions))
-                se.restSeconds = pe.restSeconds
-                se.scheme = pe.scheme
-                return se
+            let type = WatchRecordType(rawValue: ex.recordType.rawValue) ?? .weightReps
+            var plan = pe.plannedSets
+            // 非常规训练方式：旧计划（没有逐组表）按计划重量排各组；各组都没填重量时按历史预测各组重量。
+            // 逐组表里填了重量就按表
+            if pe.scheme != .straight, ex.recordType == .weightReps,
+               pe.setPlans == nil || !plan.contains(where: { $0.plannedWeight != nil }) {
+                let r = max(plan.first(where: { $0.kind == .working })?.plannedReps ?? 0, 1)
+                let n = max(plan.filter { $0.kind == .working }.count, 1)
+                let base = pe.setPlans == nil ? pe.plannedWeightKg : nil
+                let generated = SchemePlanner.sets(for: ex, scheme: pe.scheme, reps: r, sets: n, base: base,
+                                                   baseEntry: base == nil ? nil : pe.plannedWeightEntry, sessions: sessions)
+                if generated.contains(where: { $0.weight > 0 }) {
+                    plan = generated.map {
+                        PlannedSet(kind: WatchSetKind(rawValue: $0.kind.rawValue) ?? .working,
+                                   weightKg: $0.weight, weightEntry: $0.weightEntry, reps: $0.reps)
+                    }
+                }
             }
-            // 有上次记录：按上次实际做的组（组数、热身 / 递减等类型、重量、次数），可以直接改
-            if let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
-                            ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise {
-                // 每侧的重量连同输入原值（数值 + 单位）一起带入；换成新方式用不上的右侧数据由 sideMode 去掉
-                var se = SessionExercise(exercise: ex, sets: last.doneSets.map { p in
-                    WorkoutSet(kind: p.kind, weight: p.weight, reps: p.reps, seconds: p.seconds, distanceKm: p.distanceKm,
-                               rightWeight: p.rightWeight, rightReps: p.rightReps, rightSeconds: p.rightSeconds,
-                               weightEntry: WeightAmount.valid(p.weightEntry, for: p.weight),
-                               rightWeightEntry: p.rightWeight.flatMap { WeightAmount.valid(p.rightWeightEntry, for: $0) })
-                })
-                // 计划里填了重量：正式组 / 力竭组用计划重量（热身、递减组仍按上次）
-                if let w = pe.plannedWeightKg { applyPlannedWeight(w, entry: pe.plannedWeightEntry, to: &se) }
-                se.restSeconds = pe.restSeconds
-                return se
-            }
-            // 没有上次记录：重量用计划重量，没填就空着
-            var se = SessionExercise(exercise: ex, sets: (0..<pe.sets).map { _ in
-                WorkoutSet(weight: pe.plannedWeightKg ?? 0, reps: reps, weightEntry: pe.plannedWeightEntry)
+            // 上次（同一变体优先）完成的组：计划这一组没填的数值按上次同一组
+            let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
+                        ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise
+            let hints = SetHintBuilder.hints(plan: plan, previous: last?.doneSets ?? [],
+                                             kindOf: { WatchSetKind(rawValue: $0.kind.rawValue) ?? .working }, recordType: type)
+            // 逐组计划原样带入：组数、组类型按计划；数值只作灰色参考值（hint），不当作已填
+            var se = SessionExercise(exercise: ex, sets: plan.indices.map { i in
+                var s = WorkoutSet(kind: SetKind(rawValue: plan[i].kind.rawValue) ?? .working)
+                s.hint = hints[i]
+                s.filled = []
+                return s
             })
             se.restSeconds = pe.restSeconds
-            if ex.recordType == .time {
-                se.sets = se.sets.map { var s = $0; s.reps = 0; s.seconds = Double(reps); return s }
-            }
+            if pe.scheme != .straight, ex.recordType == .weightReps { se.scheme = pe.scheme }
             return se
         }
         // 有氧/拉伸：一组，按计划时长；计划没写时长（滚动计划的附加有氧）就带上次的，没有上次就留空
@@ -269,15 +268,6 @@ enum PlanSessionBuilder {
             return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: last?.seconds ?? 0, distanceKm: last?.distanceKm ?? 0)])
         }
         return SessionExercise(exercise: ex, sets: [WorkoutSet(seconds: pe.durationMinutes * 60)])
-    }
-
-    /// 计划重量覆盖正式组 / 力竭组（单侧组两侧都用计划重量）
-    static func applyPlannedWeight(_ kg: Double, entry: WeightAmount? = nil, to se: inout SessionExercise) {
-        let e = WeightAmount.valid(entry, for: kg)
-        for i in se.sets.indices where se.sets[i].kind == .working || se.sets[i].kind == .failure {
-            se.sets[i].setWeight(kg: kg, entry: e)
-            if se.sets[i].rightWeight != nil { se.sets[i].rightWeight = kg; se.sets[i].rightWeightEntry = e }
-        }
     }
 }
 

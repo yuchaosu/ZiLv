@@ -34,11 +34,12 @@ final class TrainingSchemeTests: XCTestCase {
                                    isStrength: true, weightStep: 2.5, scheme: .pyramidDown, healthActivityRaw: 50, prescription: "")
         let prev = [WatchSetDTO(kind: .warmup, weight: 40, reps: 10, done: true), WatchSetDTO(weight: 100, reps: 5, done: true)]
         let sets = pe.initialSets(previous: prev)
-        XCTAssertEqual(sets.map(\.weight), [87.5, 80, 70])
-        XCTAssertEqual(sets.map(\.reps), [8, 10, 12])
-        // 常规组仍按上次
+        XCTAssertEqual(sets.map(\.hint?.weight), [87.5, 80, 70])
+        XCTAssertEqual(sets.map(\.hint?.reps), [8, 10, 12])
+        XCTAssertEqual(sets.map(\.weight), [0, 0, 0], "只作参考值")
+        // 常规组：组数按计划，重量参考上次同一正式组
         var straight = pe; straight.scheme = nil
-        XCTAssertEqual(straight.initialSets(previous: prev).map(\.weight), [40, 100])
+        XCTAssertEqual(straight.initialSets(previous: prev).map(\.hint?.weight), [100, 100, 100])
     }
 
     @MainActor

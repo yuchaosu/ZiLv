@@ -142,6 +142,8 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
     var pickKind: String? = nil
     /// 力量动作在训练名称里的部位（「胸」「三头」，iPhone 按动作库算好，见 WorkoutTitles）。旧版本 / 有氧没有
     var titlePart: String? = nil
+    /// 逐组计划（每组类型、重量、次数 / 秒数，见 Shared/PlannedSet.swift）。旧版本 iPhone 没有 = 按 sets / reps / seconds / plannedWeight 换算
+    var setPlans: [PlannedSet]? = nil
 
     /// 显示名，如「坐姿划船 · V把」
     var displayName: String { WatchVariant.display(name, variant) }
@@ -153,34 +155,69 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
         autoSetMotion ?? AutoSetMotion.classify(name: name, recordType: recordType)
     }
 
-    /// 开始训练时这个动作的初始组：按计划组数生成，优先带入上次同一组的成绩
+    /// 计划的各组：iPhone 发来的逐组计划；旧版本按组数 × 每组次数 / 秒数 + 计划重量
+    var plannedSets: [PlannedSet] {
+        guard sets > 0 else { return [] }
+        if let setPlans, let last = setPlans.last {
+            // 组数被单独改过（如「随时练」选的组数）：多的去掉，少的按最后一组补
+            return setPlans.count >= sets ? Array(setPlans.prefix(sets))
+                : setPlans + Array(repeating: last, count: sets - setPlans.count)
+        }
+        let timed = recordType == .time || recordType == .distanceTime
+        let one = PlannedSet(weightKg: recordType == .weightReps ? plannedWeight : nil,
+                             weightEntry: recordType == .weightReps ? plannedWeightEntry : nil,
+                             reps: timed ? nil : (reps > 0 ? reps : nil),
+                             seconds: timed && seconds > 0 ? Double(seconds) : nil)
+        return Array(repeating: one, count: sets)
+    }
+
+    /// 开始训练时这个动作的初始组。
+    /// 力量动作：组数和组类型按计划的各组；每组的数值只写进灰色参考值 hint（计划这一组 → 上次同一组，见 SetHintBuilder），不当作已填。
+    /// 有氧等按时长的：一组，按计划时长
     func initialSets(previous: [WatchSetDTO]) -> [WatchSetDTO] {
-        // 非常规训练方式：按上次成绩估算 1RM，预测目标次数下的重量再生成各组（之后可以改）
-        if let scheme, scheme != .straight, recordType == .weightReps, sets > 0 {
-            let e1 = TrainingScheme.e1RM(previous.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
-            let unit = self.unit
-            let round: (Double) -> Double = { kg in
-                let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
-                return unit.toKg((unit.fromKg(kg) / step).rounded() * step)
+        if sets > 0, isStrength || setPlans != nil {
+            var plan = plannedSets
+            // 没有逐组计划、也没有任何计划数值（「随时练」）：组数和组类型按上次实际做的
+            if setPlans == nil, !previous.isEmpty, plan.allSatisfy({ $0 == PlannedSet() }) {
+                plan = previous.map { PlannedSet(kind: $0.kind) }
             }
-            // 计划里填了重量：按它排各组；没填按历史预测
-            let base = plannedWeight.flatMap { $0 > 0 ? $0 : nil } ?? round(TrainingScheme.predictedWeight(e1RM: e1, reps: max(reps, 1)))
-            let baseEntry = plannedWeight == base ? WeightAmount.valid(plannedWeightEntry, for: base) : nil
-            return scheme.sets(baseWeight: base, reps: max(reps, 1), sets: sets, round: round).map {
-                var s = WatchSetDTO(kind: $0.kind, reps: $0.reps)
-                s.setWeight(kg: $0.weight, entry: $0.weight == base ? baseEntry : unit.snapped($0.weight))
+            // 非常规训练方式：旧计划（没有逐组表）按计划重量排各组；各组都没填重量时按上次成绩估算 1RM，预测目标次数下的重量排各组
+            if let scheme, scheme != .straight, recordType == .weightReps,
+               setPlans == nil || !plan.contains(where: { $0.plannedWeight != nil }) {
+                let e1 = TrainingScheme.e1RM(previous.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
+                let unit = self.unit
+                let round: (Double) -> Double = { kg in
+                    let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
+                    return unit.toKg((unit.fromKg(kg) / step).rounded() * step)
+                }
+                let r = max(plan.first(where: { $0.kind == .working })?.plannedReps ?? reps, 1)
+                let n = max(plan.filter { $0.kind == .working }.count, 1)
+                let planned = setPlans == nil ? plannedWeight.flatMap { $0 > 0 ? $0 : nil } : nil
+                let base = planned ?? round(TrainingScheme.predictedWeight(e1RM: e1, reps: r))
+                let baseEntry = planned != nil ? WeightAmount.valid(plannedWeightEntry, for: base) : nil
+                if base > 0 {
+                    plan = scheme.sets(baseWeight: base, reps: r, sets: n, round: round).map {
+                        PlannedSet(kind: $0.kind, weightKg: $0.weight,
+                                   weightEntry: $0.weight == base ? (baseEntry ?? unit.snapped(base)) : unit.snapped($0.weight), reps: $0.reps)
+                    }
+                }
+            }
+            let hints = SetHintBuilder.hints(plan: plan, previous: previous, kindOf: { $0.kind }, recordType: recordType)
+            return plan.indices.map { i in
+                var s = WatchSetDTO(kind: plan[i].kind)
+                s.hint = hints[i]
+                s.filled = []
                 return s
             }
         }
-        // 每次训练按上次实际做的组数和组类型（热身、递减等）开始；没有记录时按计划
+        // 有氧 / 拉伸（按时长）：和以前一样，按上次实际做的组数（没有记录时按计划组数，至少一组），时长按计划；计时动作带上次的秒数
         let count = previous.isEmpty ? max(sets, 1) : previous.count
         return (0..<count).map { i in
             var s = WatchSetDTO()
             if i < previous.count { s.kind = previous[i].kind }
             switch recordType {
             case .weightReps, .reps: s.reps = reps
-            case .time: s.seconds = Double(seconds)
-            case .distanceTime: s.seconds = Double(seconds)
+            case .time, .distanceTime: s.seconds = Double(seconds)
             }
             if !previous.isEmpty {
                 let p = i < previous.count ? previous[i] : previous[previous.count - 1]
@@ -196,20 +233,6 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
                     // 有氧以计时为主：按计划时长；距离不按上次预填（结束时选填，不给建议值）
                     break
                 }
-                // 分左右的动作带入上次的右侧成绩（连同输入原值）；双手各一个只带右手重量
-                let mode = resolvedSideMode
-                if mode != .bilateral, p.hasSides, recordType != .distanceTime {
-                    if recordType == .weightReps { s.copyRightWeight(from: p) }
-                    if mode.recordsSides {
-                        if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
-                    }
-                }
-            }
-            // 计划里填了重量：正式组 / 力竭组按计划（热身、递减组仍按上次）
-            if recordType == .weightReps, let w = plannedWeight, w > 0, s.kind == .working || s.kind == .failure {
-                let e = WeightAmount.valid(plannedWeightEntry, for: w)
-                s.setWeight(kg: w, entry: e)
-                if s.rightWeight != nil { s.rightWeight = w; s.rightWeightEntry = e }
             }
             return s
         }

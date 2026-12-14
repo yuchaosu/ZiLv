@@ -12,6 +12,8 @@ struct ZiLvApp: App {
         HealthStandard.migrateIfNeeded()
         // 有氧时长提示可以换成智能建议
         CoachAdvice.installPlanHints()
+        // 数字输入框获得焦点时全选已有的数
+        NumberFieldSelectAll.install()
     }
 
     // 所有数据保存在本机 App 沙盒中的 SwiftData 数据库，不上云

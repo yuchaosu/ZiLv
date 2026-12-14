@@ -27,6 +27,17 @@ struct FoodAmountView: View {
     @Environment(\.modelContext) private var context
     @Environment(HealthKitManager.self) private var health
     @Environment(\.dismiss) private var dismiss
+    /// 数量空着时的参考值（上次吃这个食物的量，没有就一份）；不填就按它记
+    @State private var reference: Double?
+    @State private var referenceLoaded = false
+
+    /// 实际要记的：数量空着时用参考值
+    private var effective: Ingredient {
+        guard ingredient.amount <= 0, let r = reference else { return ingredient }
+        var i = ingredient
+        i.amount = r
+        return i
+    }
 
     var body: some View {
         NavigationStack {
@@ -34,18 +45,19 @@ struct FoodAmountView: View {
                 Picker("餐次", selection: $meal) {
                     ForEach(MealType.allCases) { Text($0.title).tag($0) }
                 }
-                Section { IngredientRow(item: $ingredient) }
+                Section { IngredientRow(item: $ingredient, placeholderAmount: reference) }
                     .tourAnchor("foodAmount.amount")
                 Section {
-                    LabeledContent("热量", value: "\(Int(ingredient.nutrition.calories)) 千卡")
-                    NutritionLine(n: ingredient.nutrition)
+                    LabeledContent("热量", value: "\(Int(effective.nutrition.calories)) 千卡")
+                    NutritionLine(n: effective.nutrition)
                 }
                 Section("营养素") {
-                    GlycemicRows(ingredients: [ingredient])
-                    MicroNutrientRows(micros: ingredient.micros, only: Micro.highlights)
+                    GlycemicRows(ingredients: [effective])
+                    MicroNutrientRows(micros: effective.micros, only: Micro.highlights)
                 }
-                FoodNutritionAnalysisSection(input: FoodAnalysisInput.of(ingredient))
+                FoodNutritionAnalysisSection(input: FoodAnalysisInput.of(effective))
             }
+            .onAppear(perform: loadReference)
             .navigationTitle(ingredient.name)
             .keyboardDoneButton()
             .navigationBarTitleDisplayMode(.inline)
@@ -55,17 +67,27 @@ struct FoodAmountView: View {
                     Button("保存") {
                         // 使用指南进行中只演示，不记录
                         guard !TutorialCenter.isActive,
-                              let entry = FoodEntry.logging(ingredient, date: date, meal: meal) else { return }
+                              let entry = FoodEntry.logging(effective, date: date, meal: meal) else { return }
                         RecordStore.addFood(entry, context: context, health: health)
                         onSaved()
                         dismiss()
                     }
-                    .disabled(!ingredient.hasAmount)
+                    .disabled(!effective.hasAmount)
                     .tourAnchor("foodAmount.save")
                 }
             }
         }
         .tourScreen("foodAmount")
+    }
+
+    /// 还没填数量：单位换成上次用的，参考值为上次的量（没有就一份）
+    private func loadReference() {
+        guard !referenceLoaded else { return }
+        referenceLoaded = true
+        guard ingredient.amount <= 0 else { return }
+        let ref = FoodAmountReference.reference(for: ingredient, last: FoodAmountReference.last(for: ingredient, context: context))
+        if ref.unit != ingredient.unit { ingredient.unit = ref.unit }
+        reference = ref.amount
     }
 }
 

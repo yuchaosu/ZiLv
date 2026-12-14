@@ -225,7 +225,7 @@ final class ShowcaseUITests: XCTestCase {
                     unit.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); pause(2)
                     if let g = find("克 (g)", contains: false, timeout: 2) { g.tap(); pause(1.5) }
                 }
-                let qty = app.textFields.matching(NSPredicate(format: "placeholderValue == '数量'")).firstMatch
+                let qty = app.textFields.matching(NSPredicate(format: "identifier == 'ingredient.amount'")).firstMatch
                 typeInto(qty.exists ? qty : nil, "150", after: 1.5)
                 let plus = app.buttons.matching(identifier: "plus.circle").allElementsBoundByIndex.first(where: \.isHittable)
                 plus?.tap(); pause(1); plus?.tap(); pause(1.5)

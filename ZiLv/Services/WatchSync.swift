@@ -21,8 +21,11 @@ enum WatchPayloadMapper {
             return w
         }
         guard let ex = ExerciseLibrary.named(pe.name) else { return nil }
-        let lower = WatchPlanExercise.leadingNumber(pe.reps)
         let strengthLike = pe.sets > 0
+        // 逐组计划（旧计划按「组数 × 每组文字」换算）；旧版手表只认 reps / seconds：取第一个正式组的数
+        let planned = strengthLike ? pe.plannedSets : []
+        let firstWorking = planned.first { $0.kind == .working } ?? planned.first
+        let lower = ex.recordType == .time ? Int(firstWorking?.plannedSeconds ?? 0) : (firstWorking?.plannedReps ?? 0)
         let defaultRest = ex.isStrength ? (ex.equipment == .bodyweight ? 60 : 90) : 60
         let seconds: Int
         if strengthLike {
@@ -55,6 +58,8 @@ enum WatchPayloadMapper {
             variantOptions: ex.variants.isEmpty ? nil : ex.variants)
         w.plannedWeight = pe.plannedWeightKg
         w.plannedWeightEntry = pe.plannedWeightEntry
+        // 逐组表：设过的才发（旧计划不发，手表按 sets / reps / plannedWeight 换算出同样的表，训练方式的排法也和 iPhone 一致）
+        if strengthLike, pe.setPlans != nil { w.setPlans = planned }
         // 手表自动记组：按动作库的部位 / 器械判断手腕会不会动
         w.autoSetMotion = AutoSetMotion.classify(name: ex.name, recordType: w.recordType,
                                                  bodyPart: ex.bodyPart.rawValue, equipment: ex.equipment.rawValue)
@@ -158,7 +163,7 @@ enum WatchPayloadMapper {
             w.seconds = 0
             w.scheme = nil
             w.prescription = ""
-            w.plannedWeight = nil; w.plannedWeightEntry = nil
+            w.plannedWeight = nil; w.plannedWeightEntry = nil; w.setPlans = nil
             w.adviceTitle = nil; w.adviceReason = nil; w.adviceWeight = nil; w.adviceReps = nil; w.adviceExtraSets = nil
             out.append(w)
         }

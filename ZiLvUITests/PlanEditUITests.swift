@@ -106,4 +106,56 @@ final class PlanEditUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label CONTAINS ' 创建'")).count, before)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '我的训练计划'")).firstMatch.exists)
     }
+
+    /// 逐组编辑：加一组（复制上一组）、改一组的重量和次数，返回列表后显示逐组文字
+    func testEditSetsPerRow() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-startTab", "3", "-training_segment", "1"]
+        app.launch()
+
+        let active = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "使用中")).firstMatch
+        XCTAssertTrue(active.waitForExistence(timeout: 15))
+        active.tap()
+        let monday = app.staticTexts["周一"].firstMatch
+        XCTAssertTrue(monday.waitForExistence(timeout: 5))
+        monday.tap()
+        let edit = app.navigationBars.buttons["编辑"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+
+        // 加一个深蹲（加在最后），打开它
+        let add = app.buttons.matching(NSPredicate(format: "label CONTAINS '添加动作'")).firstMatch
+        for _ in 0..<6 where !add.isHittable { app.swipeUp() }
+        add.tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("深蹲")
+        let squat = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '深蹲'")).firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5))
+        squat.tap()
+        sleep(1)
+        for _ in 0..<6 { app.swipeUp() }
+        let rows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '深蹲'")).allElementsBoundByIndex
+        let row = try XCTUnwrap(rows.last(where: \.isHittable), "列表里没有新加的深蹲")
+        row.tap()
+
+        // 默认 3 组；加一组（复制上一组）→ 4 组
+        XCTAssertTrue(app.staticTexts["每组（3 组）"].waitForExistence(timeout: 5), "没有逐组编辑")
+        app.buttons["planSets.add"].tap()
+        XCTAssertTrue(app.staticTexts["每组（4 组）"].waitForExistence(timeout: 3))
+        // 第 1 组改成 60 × 8（已有数值时获得焦点全选，直接输入即覆盖）
+        let w = app.textFields["planSets.weight.0"]
+        XCTAssertTrue(w.waitForExistence(timeout: 3))
+        w.tap(); sleep(1); w.typeText("60")
+        let r = app.textFields["planSets.reps.0"]
+        r.tap(); sleep(1); r.typeText("8")
+        XCTAssertEqual(r.value as? String, "8", "获得焦点没有全选")
+        app.buttons["完成"].firstMatch.tap()
+
+        // 回到编辑页：逐组文字
+        app.navigationBars.buttons.firstMatch.tap()
+        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '60kg×8 · '")).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "列表没有逐组显示")
+    }
 }
