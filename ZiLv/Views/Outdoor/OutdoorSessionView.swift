@@ -368,6 +368,7 @@ enum OutdoorSave {
             lines.append("距离：手表估算")
         }
         if let x = CardioDistance.extrasLine(o.extras ?? [:]) { lines.append(x) }
+        if let sw = o.swim { lines.append(contentsOf: sw.noteLines) }
         if !lines.isEmpty { r.note = ([r.note] + lines).filter { !$0.isEmpty }.joined(separator: "\n") }
     }
 }

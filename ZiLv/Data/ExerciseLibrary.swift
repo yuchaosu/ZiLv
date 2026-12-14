@@ -168,6 +168,7 @@ enum ExerciseLibrary {
         C("划船机", .cardio, 7.0, .rowing, distance: true),
         C("爬楼梯 / 楼梯机", .cardio, 9.0, .stairClimbing),
         C("跳绳", .cardio, 11.0, .jumpRope),
+        C("游泳", .cardio, 7.0, .swimming, distance: true),
         C("游泳（自由泳）", .cardio, 8.3, .swimming, distance: true),
         C("游泳（蛙泳）", .cardio, 5.3, .swimming, distance: true),
         C("HIIT", .cardio, 8.0, .highIntensityIntervalTraining),

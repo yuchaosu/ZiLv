@@ -44,6 +44,19 @@ final class WatchOutdoorSession: NSObject {
     private(set) var lastFix: Date?
     /// 倒计时目标（秒；nil = 正计时）。到点不自动结束，继续记超出的时间
     private(set) var targetSeconds: Double?
+    // 游泳（数据都取 HealthKit 给的：distanceSwimming、swimmingStrokeCount、lap 事件和泳姿元数据）
+    /// 泳池长度（开始前填，记住上次的值）
+    var poolLength = PoolLength.last()
+    private(set) var swimDistance: Double?
+    private(set) var strokes: Double?
+    private(set) var laps = 0
+    private(set) var strokeLaps: [Int: Int] = [:]
+    var isSwim: Bool { profile.activityRaw == CardioActivityRaw.swimming }
+    var isPool: Bool { isSwim && indoor }
+    var swimSummary: SwimSummary {
+        SwimSummary(pool: isPool, poolLength: isPool ? poolLength : nil, distanceM: swimDistance, laps: isPool ? laps : nil,
+                    strokes: strokes, strokeLaps: strokeLaps, seconds: elapsed())
+    }
     @ObservationIgnored private var goalTask: Task<Void, Never>?
     static let lastTargetKey = "cardioLastTargetMinutes"
 
@@ -75,6 +88,7 @@ final class WatchOutdoorSession: NSObject {
         case .none: return nil
         case .gps: return distance
         case .estimated: return estimatedDistance
+        case .swim: return swimDistance
         }
     }
     /// 还能不能换变体：开始前随时；开始后一分钟内（按路线走时不能改）
@@ -157,6 +171,7 @@ final class WatchOutdoorSession: NSObject {
         started = true
         startDate = .now
         if route == nil { CardioProfiles.remember(variant, of: profile) }
+        if isPool { PoolLength.remember(poolLength) }
         scheduleGoalAlerts()
         if !indoor {
             startLocation()
@@ -169,22 +184,36 @@ final class WatchOutdoorSession: NSObject {
         #endif
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let distanceType = HKQuantityType(.distanceWalkingRunning)
-        let share: Set<HKSampleType> = [HKObjectType.workoutType(), HKSeriesType.workoutRoute(), distanceType]
-        let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), distanceType, HKObjectType.workoutType()]
+        let swimTypes: Set<HKQuantityType> = [HKQuantityType(.distanceSwimming), HKQuantityType(.swimmingStrokeCount)]
+        let share: Set<HKSampleType> = Set([HKObjectType.workoutType(), HKSeriesType.workoutRoute(), distanceType]).union(swimTypes)
+        let read: Set<HKObjectType> = Set([HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), distanceType,
+                                           HKObjectType.workoutType()]).union(swimTypes)
         try? await store.requestAuthorization(toShare: share, read: read)
         await beginHealthSession()
+        // 游泳：开防水锁（水中只靠数码表冠和按钮；结束时转表冠排水解锁）
+        if isSwim { WKInterfaceDevice.current().enableWaterLock() }
     }
 
     private func beginHealthSession() async {
         let config = HKWorkoutConfiguration()
         config.activityType = HKWorkoutActivityType(rawValue: profile.activityRaw) ?? .other
         config.locationType = indoor ? .indoor : .outdoor
+        if isSwim {
+            // 和「体能训练」App 一样：泳池按泳池长度计趟数和距离，开放水域用 GPS
+            config.locationType = indoor ? .unknown : .outdoor
+            config.swimmingLocationType = indoor ? .pool : .openWater
+            if indoor { config.lapLength = HKQuantity(unit: poolLength.unit == .meter ? .meter() : .yard(), doubleValue: poolLength.value) }
+        }
         do {
             let s = try HKWorkoutSession(healthStore: store, configuration: config)
             let b = s.associatedWorkoutBuilder()
             let source = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)
             // 室内跑步 / 快走：确保收集手表估算的距离
             if variant.distance == .estimated { source.enableCollection(for: HKQuantityType(.distanceWalkingRunning), predicate: nil) }
+            if isSwim {
+                source.enableCollection(for: HKQuantityType(.distanceSwimming), predicate: nil)
+                source.enableCollection(for: HKQuantityType(.swimmingStrokeCount), predicate: nil)
+            }
             b.dataSource = source
             b.delegate = self
             session = s
@@ -286,7 +315,7 @@ final class WatchOutdoorSession: NSObject {
     /// 平均配速用的速度（米/秒）：户外按 GPS 当前速度，室内按估算距离 / 用时
     func paceSpeed(at now: Date = .now) -> Double {
         if variant.distance == .gps { return speed }
-        guard let d = estimatedDistance, d > 0 else { return 0 }
+        guard let d = shownDistance, d > 0 else { return 0 }
         let e = elapsed(at: now)
         return e > 0 ? d / e : 0
     }
@@ -363,6 +392,7 @@ final class WatchOutdoorSession: NSObject {
         r.extras = ex.isEmpty ? nil : ex
         r.activityRaw = profile.activityRaw
         r.variant = variant.name
+        if isSwim { r.swim = swimSummary }
         session = nil; builder = nil; routeBuilder = nil
         return r
     }
@@ -439,6 +469,18 @@ final class WatchOutdoorSession: NSObject {
         if let kcal = b.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) {
             activeEnergy = kcal
         }
+        if isSwim {
+            if let m = b.statistics(for: HKQuantityType(.distanceSwimming))?.sumQuantity()?.doubleValue(for: .meter()) { swimDistance = m }
+            if let n = b.statistics(for: HKQuantityType(.swimmingStrokeCount))?.sumQuantity()?.doubleValue(for: .count()) { strokes = n }
+            // 趟数和泳姿：HealthKit 的 lap 事件（泳池），泳姿在事件元数据 HKMetadataKeySwimmingStrokeStyle
+            let lapEvents = b.workoutEvents.filter { $0.type == .lap }
+            laps = lapEvents.count
+            var styles: [Int: Int] = [:]
+            for e in lapEvents {
+                if let n = e.metadata?[HKMetadataKeySwimmingStrokeStyle] as? NSNumber { styles[n.intValue, default: 0] += 1 }
+            }
+            strokeLaps = styles
+        }
         if variant.distance == .estimated,
            let m = b.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()) {
             estimatedDistance = m
@@ -453,7 +495,10 @@ extension WatchOutdoorSession: CLLocationManagerDelegate, HKLiveWorkoutBuilderDe
     nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
         Task { @MainActor in self.readStatistics(workoutBuilder) }
     }
-    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
+        // 游泳的趟（lap）和分段事件
+        Task { @MainActor in self.readStatistics(workoutBuilder) }
+    }
 }
 
 // MARK: - 界面
@@ -532,6 +577,7 @@ struct WatchCardioPrepareView: View {
                     }
                 }
                 Text(modeHint).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if session.isPool { poolPicker }
                 goalPicker
                 Button { Task { await store.beginOutdoor() } } label: {
                     Label("开始", systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity)
@@ -540,6 +586,29 @@ struct WatchCardioPrepareView: View {
                 Button("取消", role: .cancel) { store.cancelOutdoor() }.font(.footnote)
             }
         }
+    }
+
+    /// 泳池长度（默认上次的）：常用长度 + 微调；单位米 / 码
+    @ViewBuilder
+    private var poolPicker: some View {
+        Text("泳池长度 \(session.poolLength.text)").font(.headline.monospacedDigit())
+        HStack(spacing: 3) {
+            ForEach(PoolLength.common, id: \.text) { p in
+                Button(p.text) { session.poolLength = p }
+                    .font(.system(size: 12, weight: .semibold))
+                    .tint(session.poolLength == p ? .brand : .gray)
+            }
+        }
+        .buttonStyle(.bordered).controlSize(.mini)
+        HStack {
+            Button("−1") { session.poolLength.value = max(PoolLength.range.lowerBound, session.poolLength.value - 1) }
+            Button(session.poolLength.unit == .meter ? "改为码" : "改为米") {
+                session.poolLength.unit = session.poolLength.unit == .meter ? .yard : .meter
+            }
+            Button("+1") { session.poolLength.value = min(PoolLength.range.upperBound, session.poolLength.value + 1) }
+        }
+        .buttonStyle(.bordered).controlSize(.mini).font(.system(size: 12))
+        Text("开始后自动开防水锁；结束时转动数码表冠排水解锁").font(.caption2).foregroundStyle(.secondary)
     }
 
     /// 正计时 / 倒计时（分钟，默认上次的）
@@ -569,6 +638,7 @@ struct WatchCardioPrepareView: View {
     private var modeHint: String {
         switch session.variant.distance {
         case .gps: return "户外：GPS 记录距离、轨迹和地图"
+        case .swim: return session.indoor ? "泳池：手表按泳池长度计趟数、距离和泳姿" : "开放水域：GPS 记录距离和轨迹，出发前在岸上等定位"
         case .estimated: return "室内：不开 GPS，距离由手表估算，结束时可改为跑步机上的里程"
         case .none:
             let f = session.variant.fields.map(\.title).joined(separator: "、")
@@ -643,7 +713,7 @@ struct WatchOutdoorView: View {
                     if !(i == 0 && m == .distance) { metricRow(m, now: ctx.date) }
                 }
                 // 户外都显示海拔和爬升（项目主指标里没有时）
-                if !session.indoor && !primary.contains(.ascent) { metricRow(.ascent, now: ctx.date) }
+                if !session.indoor && !session.isSwim && !primary.contains(.ascent) { metricRow(.ascent, now: ctx.date) }
                 if let e = session.lastEvent {
                     Text(e).font(.caption2.bold()).foregroundStyle(session.tracker?.isOffRoute == true ? .red : .orange)
                 }
@@ -698,6 +768,10 @@ struct WatchOutdoorView: View {
         case .ascent:
             row("海拔", session.altitude.map { "\(Int($0)) m" } ?? "--")
             row("爬升", "↑\(Int(session.ascent)) ↓\(Int(session.descent)) m")
+        case .laps:
+            row("趟数", "\(session.laps)")
+        case .swimPace:
+            row("配速", session.swimSummary.paceText ?? "--")
         }
     }
 
@@ -859,6 +933,9 @@ struct WatchCardioFinishView: View {
                     Text(String(format: "%.2f km", d / 1000) + (session.distanceSource?.label.map { "（\($0)）" } ?? ""))
                         .font(.title3.bold()).monospacedDigit()
                 }
+                if session.isSwim {
+                    ForEach(session.swimSummary.noteLines, id: \.self) { Text($0).font(.footnote) }
+                }
                 ForEach(session.mode.fields) { f in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(fieldTitle(f)).font(.caption2).foregroundStyle(.secondary)
@@ -899,7 +976,7 @@ struct WatchOutdoorSummaryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
-                Label(result.routeName ?? LocationNaming.displayName(result.activityName, indoor: result.indoor),
+                Label(result.routeName ?? LocationNaming.displayName(result.activityName, variant: result.variant, indoor: result.indoor),
                       systemImage: "checkmark.circle.fill").foregroundStyle(Color.brand).font(.headline)
                 if result.distanceM > 0 {
                     Text(String(format: "%.2f km", result.distanceM / 1000) + (result.distanceSource?.label.map { "（\($0)）" } ?? ""))
@@ -910,6 +987,7 @@ struct WatchOutdoorSummaryView: View {
                 if result.activeEnergyKcal > 0 { Text("活动能量 \(Int(result.activeEnergyKcal)) 千卡") }
                 if let hr = result.averageHeartRate { Text("平均心率 \(Int(hr))") }
                 if let line = CardioDistance.extrasLine(result.extras ?? [:]) { Text(line).font(.footnote) }
+                if let sw = result.swim { ForEach(sw.noteLines, id: \.self) { Text($0).font(.footnote) } }
                 Text("已保存，会同步到 iPhone").font(.caption2).foregroundStyle(.secondary)
                 Button("完成", action: onDone).buttonStyle(.borderedProminent).tint(.brand).padding(.top, 6)
             }

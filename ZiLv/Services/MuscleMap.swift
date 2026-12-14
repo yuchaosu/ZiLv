@@ -42,6 +42,7 @@ enum MuscleMap {
         "爬楼梯 / 楼梯机": [.glutes, .quads, .calves],
         "跳绳": [.calves, .quads, .shoulders],
         "游泳（自由泳）": [.lats, .shoulders, .triceps, .chest, .abs],
+        "游泳": [.lats, .shoulders, .triceps, .chest, .abs],
         "游泳（蛙泳）": [.chest, .quads, .glutes, .shoulders],
         "HIIT": [.quads, .glutes, .abs, .shoulders, .chest, .calves],
         "有氧操 / 跳操": [.quads, .calves, .glutes, .abs],

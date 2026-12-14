@@ -50,7 +50,6 @@ final class CardioTests: XCTestCase {
             XCTAssertEqual(p.variants[0].distance, .none, "\(p.name) 手表没有可靠距离")
             XCTAssertEqual(p.variants[0].primary.first, .time, "\(p.name) 以计时为主")
         }
-        XCTAssertNil(CardioProfiles.profile(activityRaw: CardioActivityRaw.swimming), "游泳暂不在手表上直接记录")
         // 项目名都在动作库里；变体都在动作库的变体表里（和力量训练同一套变体机制）
         for p in CardioProfiles.all {
             XCTAssertNotNil(ExerciseLibrary.named(p.name), p.name)
@@ -376,6 +375,78 @@ final class CardioTests: XCTestCase {
         st.adjust(by: 60)
         let t = SetTimerSync(exercise: 0, set: 0, setID: UUID(), state: st)
         XCTAssertEqual(t.state.remaining(at: Date(timeIntervalSince1970: 90)), 30)
+    }
+
+    // MARK: 游泳
+
+    func testSwimProfileAndHealthKitValues() throws {
+        let swim = try XCTUnwrap(CardioProfiles.profile(activityRaw: CardioActivityRaw.swimming))
+        XCTAssertEqual(swim.name, "游泳")
+        XCTAssertEqual(swim.variants.map(\.name), ["泳池", "开放水域"])
+        XCTAssertEqual(swim.variant(named: "泳池")?.distance, .swim)
+        XCTAssertTrue(swim.variant(named: "泳池")!.indoor, "泳池不开 GPS")
+        XCTAssertFalse(swim.variant(named: "开放水域")!.indoor, "开放水域用 GPS")
+        XCTAssertEqual(CardioDistance.autoSource(indoor: true, mode: .swim), .pool)
+        XCTAssertEqual(CardioDistance.autoSource(indoor: false, mode: .swim), .gps)
+        XCTAssertEqual(ExerciseLibrary.resolve("泳池游泳"), ExerciseRef(base: "游泳", variant: "泳池"))
+        // 泳姿原始值与 HealthKit 一致
+        XCTAssertEqual(SwimStroke.freestyle.rawValue, HKSwimmingStrokeStyle.freestyle.rawValue)
+        XCTAssertEqual(SwimStroke.backstroke.rawValue, HKSwimmingStrokeStyle.backstroke.rawValue)
+        XCTAssertEqual(SwimStroke.breaststroke.rawValue, HKSwimmingStrokeStyle.breaststroke.rawValue)
+        XCTAssertEqual(SwimStroke.butterfly.rawValue, HKSwimmingStrokeStyle.butterfly.rawValue)
+        XCTAssertEqual(SwimStroke.mixed.rawValue, HKSwimmingStrokeStyle.mixed.rawValue)
+        XCTAssertEqual(SwimStroke.kickboard.rawValue, HKSwimmingStrokeStyle.kickboard.rawValue)
+        XCTAssertEqual(PoolUnit.yard.meters, HKQuantity(unit: .yard(), doubleValue: 1).doubleValue(for: .meter()), accuracy: 1e-9)
+    }
+
+    func testPoolLengthRememberAndValidate() throws {
+        let d = try XCTUnwrap(UserDefaults(suiteName: "swim-test-\(UUID().uuidString)"))
+        XCTAssertEqual(PoolLength.last(d), PoolLength(value: 25, unit: .meter), "没填过：25 米")
+        PoolLength.remember(PoolLength(value: 25, unit: .yard), d)
+        XCTAssertEqual(PoolLength.last(d), PoolLength(value: 25, unit: .yard))
+        PoolLength.remember(PoolLength(value: 500, unit: .meter), d)
+        XCTAssertEqual(PoolLength.last(d).value, 25, "无效长度不记")
+        XCTAssertEqual(PoolLength(value: 25, unit: .yard).meters, 22.86, accuracy: 0.001)
+    }
+
+    func testSwimSummaryPaceSwolfAndStrokes() {
+        let s = SwimSummary(pool: true, poolLength: PoolLength(value: 25, unit: .meter), distanceM: 1000, laps: 40, strokes: 720,
+                            strokeLaps: [SwimStroke.freestyle.rawValue: 30, SwimStroke.breaststroke.rawValue: 10], seconds: 1200)
+        XCTAssertEqual(s.pacePer100, 120, "1000 米 20 分钟 = 2:00 /100 米")
+        XCTAssertEqual(s.paceText, "2:00 /100 米")
+        XCTAssertEqual(s.swolf, 48, "每趟 30 秒 + 每趟 18 次划水")
+        XCTAssertEqual(s.strokeText, "自由泳 30 趟，蛙泳 10 趟")
+        XCTAssertTrue(s.noteLines.contains("趟数 40"))
+        XCTAssertTrue(s.noteLines.first!.contains("泳池 25 米"))
+        // 码泳池：配速按 100 码
+        let y = SwimSummary(pool: true, poolLength: PoolLength(value: 25, unit: .yard), distanceM: 914.4, laps: 40, strokes: nil, seconds: 1000)
+        XCTAssertEqual(y.pacePer100!, 100, accuracy: 0.01)
+        XCTAssertNil(y.swolf, "没有划水次数算不了 SWOLF")
+        // 开放水域：没有趟数和 SWOLF
+        let o = SwimSummary(pool: false, poolLength: nil, distanceM: 1500, laps: nil, strokes: 900, seconds: 1800)
+        XCTAssertNil(o.swolf)
+        XCTAssertEqual(o.noteLines.first, "开放水域游泳")
+        let empty = SwimSummary(pool: true, poolLength: PoolLength(value: 25, unit: .meter), distanceM: nil, laps: 0, strokes: nil, seconds: 60)
+        XCTAssertNil(empty.pacePer100, "没有距离 = 没有配速（不是 0）")
+    }
+
+    func testReceivePoolSwim() throws {
+        let c = try container()
+        let ctx = c.mainContext
+        ctx.insert(UserProfile())
+        var o = result(uid: "sw1", distance: 1000, source: .pool, indoor: true, name: "游泳", variant: "泳池")
+        o.swim = SwimSummary(pool: true, poolLength: PoolLength(value: 25, unit: .meter), distanceM: 1000, laps: 40, strokes: 720,
+                             strokeLaps: [2: 40], seconds: 1200)
+        let decoded = try XCTUnwrap(WatchCoding.decode(WatchOutdoorResult.self, from: WatchCoding.encode(o)))
+        WatchSync.shared.receiveOutdoor(decoded, context: ctx)
+        let r = try XCTUnwrap(try ctx.fetch(FetchDescriptor<WorkoutRecord>()).first { $0.sessionUID == "sw1" })
+        XCTAssertEqual(r.displayName, "游泳 · 泳池")
+        XCTAssertEqual(r.distanceKm, 1, accuracy: 0.001)
+        XCTAssertEqual(r.distanceSource, .pool)
+        XCTAssertEqual(r.distanceText, "1.00 km", "泳池距离不标估算")
+        XCTAssertTrue(r.note.contains("趟数 40"))
+        XCTAssertTrue(r.note.contains("自由泳 40 趟"))
+        XCTAssertTrue(r.note.contains("SWOLF"))
     }
 
     override func tearDown() {

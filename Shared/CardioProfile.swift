@@ -11,12 +11,15 @@ enum DistanceSource: String, Codable, Sendable, Equatable {
     case estimated
     /// 用户结束时自己填的（例如跑步机上显示的里程）
     case manual
+    /// 泳池游泳：手表按泳池长度和趟数计算（HealthKit distanceSwimming）
+    case pool
 
     var label: String? {
         switch self {
         case .gps: return nil
         case .estimated: return "估算"
         case .manual: return "手动填写"
+        case .pool: return nil
         }
     }
 }
@@ -24,6 +27,8 @@ enum DistanceSource: String, Codable, Sendable, Equatable {
 /// 进行中界面主显示的指标
 enum CardioMetric: String, Sendable {
     case time, distance, pace, speed, heartRate, energy, ascent
+    /// 游泳：趟数、每 100 米配速
+    case laps, swimPace
 }
 
 /// 结束提交时可选填的项（输入框起始为空，不给建议值；不填 = 不记录，不是 0）
@@ -94,6 +99,8 @@ struct CardioProfile: Identifiable, Sendable, Equatable {
         case gps
         /// 手表估算（室内跑步 / 快走：加速度计，户外跑步时自动校准步幅）
         case estimated
+        /// 游泳：HealthKit distanceSwimming（泳池按泳池长度和趟数，开放水域按 GPS）
+        case swim
     }
 
     /// 一个变体（只有一种做法的项目：name = nil）
@@ -171,6 +178,10 @@ enum CardioProfiles {
             V(name: "户外", indoor: false, distance: .gps, primary: [.distance, .speed, .time, .heartRate], fields: []),
             V(name: "室内", indoor: true, distance: .none, primary: timeFirst, fields: [.distance, .resistance]),
         ]),
+        CardioProfile(activityRaw: CardioActivityRaw.swimming, name: "游泳", symbol: "figure.pool.swim", variants: [
+            V(name: "泳池", indoor: true, distance: .swim, primary: [.distance, .laps, .time, .swimPace], fields: []),
+            V(name: "开放水域", indoor: false, distance: .swim, primary: [.distance, .time, .swimPace, .heartRate], fields: []),
+        ]),
         CardioProfile(activityRaw: CardioActivityRaw.elliptical, name: "椭圆机", symbol: "figure.elliptical", variants: [
             V(name: nil, indoor: true, distance: .none, primary: timeFirst, fields: [.distance, .resistance]),
         ]),
@@ -191,8 +202,6 @@ enum CardioProfiles {
         ]),
     ]
 
-    /// 游泳：泳池 / 开放水域需要另做（泳池长度、防水锁、划水识别），暂不在手表上直接记录
-    static let swimmingNote = "游泳需要按泳池（设泳池长度、手表计圈）和开放水域（GPS）分别处理，暂不在手表上直接记录；可以在 iPhone 上按时长记录，距离、圈数结束时选填。"
 
     static func profile(activityRaw: UInt) -> CardioProfile? { all.first { $0.activityRaw == activityRaw } }
     static func profile(named name: String) -> CardioProfile? { all.first { $0.name == name } }
@@ -268,6 +277,7 @@ enum CardioDistance {
         case .none: return nil
         case .gps: return indoor ? .estimated : .gps
         case .estimated: return .estimated
+        case .swim: return indoor ? .pool : .gps
         }
     }
 

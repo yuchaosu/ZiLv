@@ -83,6 +83,8 @@ struct WatchOutdoorResult: Codable, Identifiable, Sendable {
     var activityRaw: UInt? = nil
     /// 变体（「室内」「户外」「越野」；只有一种做法 / 旧版本 = nil）
     var variant: String? = nil
+    /// 游泳的汇总（趟数、划水、泳姿、配速、SWOLF；不是游泳 = nil）
+    var swim: SwimSummary? = nil
 }
 
 /// 路线上的位置
