@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import Charts
 
 // MARK: - 日视图
@@ -77,7 +78,8 @@ struct ExercisePart: View {
             if kind == .day {
                 let workouts = engine.day(interval.start).workouts
                 ForEach(workouts) { w in
-                    WorkoutRow(record: w)
+                    // 点开看具体项目、心率、区间分析（同训练页的记录）
+                    WorkoutRecordLink(record: w, profile: engine.profile)
                     Divider()
                 }
             } else {
@@ -351,5 +353,41 @@ struct IntakeChart: View {
             }
             .frame(height: 140)
         }
+    }
+}
+
+/// 一条运动记录，点开看详情：训练生成的打开那次训练（项目、组、心率、区间分析），其余打开记录编辑页（也有心率分析）
+struct WorkoutRecordLink: View {
+    let record: WorkoutRecord
+    let profile: UserProfile
+    @Environment(\.modelContext) private var context
+    @State private var openSession: WorkoutSession?
+
+    var body: some View {
+        Group {
+            if let s = session {
+                Button { openSession = s } label: { row }
+            } else {
+                NavigationLink { WorkoutEditView(record: record, profile: profile) } label: { row }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("calendar-workout-row")
+        .fullScreenCover(item: $openSession) { s in SessionView(session: s, profile: profile) }
+    }
+
+    private var row: some View {
+        HStack {
+            WorkoutRow(record: record)
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var session: WorkoutSession? {
+        guard let uid = record.sessionUID else { return nil }
+        var d = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.uid == uid })
+        d.fetchLimit = 1
+        return try? context.fetch(d).first
     }
 }
