@@ -21,7 +21,7 @@ final class WatchWorkoutCoordinator {
     }
 
     /// 自动启动只在训练刚开始时进行（之后打开训练页不再自动启动，可以手动点）
-    static let autoStartWindow: TimeInterval = 10 * 60
+    nonisolated static let autoStartWindow: TimeInterval = 10 * 60
 
     // MARK: 决定是否启动
 

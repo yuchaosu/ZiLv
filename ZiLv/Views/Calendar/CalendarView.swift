@@ -98,11 +98,7 @@ struct CalendarView: View {
             .id(ringPalette)
             .navigationTitle("日历")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !isCurrent {
-                    Button("回到今天") { anchor = .now }
-                }
-            }
+            .tabRootChrome()
         }
     }
 
@@ -118,6 +114,10 @@ struct CalendarView: View {
             Button { step(-1) } label: { Image(systemName: "chevron.left").padding(8) }
             Spacer()
             Text(title).font(.headline)
+            // 原来在标题栏上，标题栏去掉后放在这里（和首页、饮食页日期条的「今天」一样）
+            if !isCurrent {
+                Button("回到今天") { anchor = .now }.font(.footnote)
+            }
             Spacer()
             Button { step(1) } label: { Image(systemName: "chevron.right").padding(8) }
                 .disabled(isCurrent)

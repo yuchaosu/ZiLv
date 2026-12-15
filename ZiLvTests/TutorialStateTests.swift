@@ -113,12 +113,12 @@ final class TutorialStateTests: XCTestCase {
 
     func testRetreatWhenSheetClosedEarly() {
         var p = progress("meal")
-        p.tapTarget(currentTab: 2)
+        _ = p.tapTarget(currentTab: 2)
         XCTAssertEqual(p.current?.id, "pick")
         // 用户下滑关掉了搜索页：回到 ＋ 重新指
         XCTAssertTrue(p.handle(.close("foodSearch")))
         XCTAssertEqual(p.current?.id, "add")
-        p.tapTarget(currentTab: 2)
+        _ = p.tapTarget(currentTab: 2)
         XCTAssertTrue(p.handle(.open("foodAmount")))
         XCTAssertEqual(p.current?.id, "amount")
         XCTAssertTrue(p.handle(.close("foodAmount")))

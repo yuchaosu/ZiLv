@@ -36,7 +36,7 @@ final class TrainingTourTests: XCTestCase {
         XCTAssertEqual(p.current?.id, "start")
     }
 
-    func testDemoSessionsAreMarkedAndNamedDemo() {
+    @MainActor func testDemoSessionsAreMarkedAndNamedDemo() {
         let live = TourDemo.liftSession()
         XCTAssertTrue(TourDemo.isDemo(live))
         XCTAssertTrue(live.isActive)

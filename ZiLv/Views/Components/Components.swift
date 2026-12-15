@@ -155,6 +155,15 @@ extension View {
     func followsToday(_ date: Binding<Date>) -> some View { modifier(FollowsToday(date: date)) }
 }
 
+extension View {
+    /// 标签页的第一层页面和首页一样不显示标题栏（底部标签栏已经写了是哪一页），原来标题栏上的按钮放进页面里。
+    /// navigationTitle 照常设：点进下一层时返回按钮还显示这一页的名字。
+    /// isTabRoot = false（同一个页面从别处单独打开时）保留标题栏
+    func tabRootChrome(_ isTabRoot: Bool = true) -> some View {
+        toolbar(isTabRoot ? .hidden : .automatic, for: .navigationBar)
+    }
+}
+
 /// 摄入占建议量的百分比（四舍五入到整数）；没有建议量时为 nil
 enum NutrientPercent {
     static func value(_ intake: Double, of target: Double) -> Int? {

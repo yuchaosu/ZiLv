@@ -27,6 +27,13 @@ struct WorkoutListView: View {
             .map { ($0.key, $0.value) }
     }
 
+    /// 快速记录有氧 / 运动（在「训练」标签里放在切换条右边，单独打开时在标题栏上）
+    private var addCardioButton: some View {
+        Button { showPicker = true } label: { Label("快速记录有氧/运动", systemImage: "plus.circle.fill") }
+            .labelStyle(.iconOnly)
+            .tourAnchor("training.addCardio")
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -133,14 +140,18 @@ struct WorkoutListView: View {
             // 分组列表默认在第一个分区上方留一大段空白；收窄，让内容紧贴标题（与首页、日历一致）
             .contentMargins(.top, 4, for: .scrollContent)
             .safeAreaInset(edge: .top) {
-                if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
+                if let segment {
+                    TrainingSegmentPicker(segment: segment) { addCardioButton.font(.title2) }
+                        .background(Color(.systemGroupedBackground))
+                }
             }
             .navigationTitle(segment == nil ? "运动" : "训练")
             .navigationBarTitleDisplayMode(.inline)
+            // 在「训练」标签里（有切换条）照首页不显示标题栏，＋在切换条右边；单独打开时＋还在标题栏上
+            .tabRootChrome(segment != nil)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showPicker = true } label: { Label("快速记录有氧/运动", systemImage: "plus") }
-                        .tourAnchor("training.addCardio")
+                if segment == nil {
+                    ToolbarItem(placement: .topBarTrailing) { addCardioButton }
                 }
             }
             .sheet(isPresented: $showPicker) {
@@ -419,16 +430,22 @@ extension WorkoutLogView {
 }
 
 /// 训练页顶部的「记录 | 计划」切换
-struct TrainingSegmentPicker: View {
+struct TrainingSegmentPicker<Trailing: View>: View {
     @Binding var segment: Int
+    /// 切换条右边的按钮（这一页原来在标题栏上的＋）
+    @ViewBuilder var trailing: Trailing
+
     var body: some View {
-        Picker("训练", selection: $segment) {
-            Text("记录").tag(0)
-            Text("计划").tag(1)
+        HStack(spacing: 12) {
+            Picker("训练", selection: $segment) {
+                Text("记录").tag(0)
+                Text("计划").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .tourAnchor("training.segment")
+            .onTourRequest("training.showPlans") { segment = 1 }
+            trailing
         }
-        .pickerStyle(.segmented)
-        .tourAnchor("training.segment")
-        .onTourRequest("training.showPlans") { segment = 1 }
         .padding(.horizontal)
         .padding(.bottom, 6)
     }

@@ -27,6 +27,21 @@ struct PlanView: View {
     /// 引导讲滚动计划时只显示示例计划（不在数据库里）
     private var shown: [WorkoutPlan] { TourDemo.touringRollingPlans ? TourDemo.rollingPlans : plans }
 
+    /// 新建计划（有计划时才显示；没有计划时页面里有大按钮）
+    @ViewBuilder private var newPlanMenu: some View {
+        if !shown.isEmpty {
+            Menu {
+                Button { showSetup = true } label: { Label("按目标自动生成", systemImage: "wand.and.stars") }
+                Button { showCustom = true } label: { Label("自定义", systemImage: "square.and.pencil") }
+            } label: {
+                Image(systemName: segment == nil ? "plus" : "plus.circle.fill")
+            }
+            .accessibilityLabel("新建计划")
+            .tourAnchor("plans.new")
+            .id(newMenuID)
+        }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             Group {
@@ -45,27 +60,22 @@ struct PlanView: View {
             }
             .contentMargins(.top, 4, for: .scrollContent)
             .safeAreaInset(edge: .top) {
-                if let segment { TrainingSegmentPicker(segment: segment).background(Color(.systemGroupedBackground)) }
+                if let segment {
+                    TrainingSegmentPicker(segment: segment) { newPlanMenu.font(.title2) }
+                        .background(Color(.systemGroupedBackground))
+                }
             }
             .navigationTitle(segment == nil ? "训练计划" : "训练")
             .navigationBarTitleDisplayMode(.inline)
+            // 在「训练」标签里照首页不显示标题栏，＋在切换条右边；单独打开时＋还在标题栏上
+            .tabRootChrome(segment != nil)
             .navigationDestination(for: WorkoutPlan.self) { p in
                 PlanOverview(plan: p, profile: profile)
                     .navigationTitle(p.title)
                     .navigationBarTitleDisplayMode(.inline)
             }
             .toolbar {
-                if !shown.isEmpty {
-                    Menu {
-                        Button { showSetup = true } label: { Label("按目标自动生成", systemImage: "wand.and.stars") }
-                        Button { showCustom = true } label: { Label("自定义", systemImage: "square.and.pencil") }
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("新建计划")
-                    .tourAnchor("plans.new")
-                    .id(newMenuID)
-                }
+                if segment == nil { newPlanMenu }
             }
             .sheet(isPresented: $showSetup, onDismiss: showJoinIfNeeded) {
                 PlanSetupView(profile: profile) { newPlan in created(newPlan, activate: true) }

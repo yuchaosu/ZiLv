@@ -39,7 +39,8 @@ final class RecipeUITests: XCTestCase {
     /// 从饮食页新建菜谱并添加食材
     func testAddIngredientToNewRecipe() {
         let app = launch(["-startTab", "2"])
-        let plus = app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1)
+        // 饮食页没有标题栏：＋在日期条右边
+        let plus = app.buttons["添加"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 15))
         plus.tap()
         let menuItem = app.buttons.matching(NSPredicate(format: "label CONTAINS '菜谱'")).firstMatch

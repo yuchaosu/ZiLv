@@ -180,7 +180,8 @@ final class VariantTests: XCTestCase {
         XCTAssertEqual(ExerciseLibrary.match(row, query: "宽握"), .some("宽握"), "变体名")
         XCTAssertEqual(ExerciseLibrary.match(row, query: "拉杆坐姿划船(窄握)"), .some("窄握"), "变体全名")
         XCTAssertEqual(ExerciseLibrary.match(ExerciseLibrary.named("高位下拉")!, query: "v-bar"), .some("V把"))
-        XCTAssertNil(ExerciseLibrary.match(row, query: "卧推"))
+        // match 返回 String??：外层 nil = 不匹配（.some(nil) 是名字匹配），所以比较外层
+        XCTAssertTrue(ExerciseLibrary.match(row, query: "卧推") == .none, "不匹配")
         XCTAssertTrue(ExerciseLibrary.matches(ExerciseLibrary.named("卧推")!, query: "杠铃卧推"), "别名")
 
         // 从搜索结果选中：训练里带上变体；单臂变体自动单侧

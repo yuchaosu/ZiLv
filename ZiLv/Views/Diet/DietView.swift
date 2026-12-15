@@ -41,7 +41,14 @@ struct DietView: View {
         NavigationStack {
             List {
                 Section {
-                    DaySwitcher(date: $date).listRowInsets(EdgeInsets())
+                    HStack(spacing: 0) {
+                        DaySwitcher(date: $date)
+                        // 原来在标题栏上的＋（加一餐 / 管理食物库），标题栏去掉后放在日期条右边
+                        addMenu.padding(.trailing)
+                    }
+                    // 放在 List 行里：不设 borderless 时点行里任何一处会同时触发行里所有按钮（← 和＋一起响应）
+                    .buttonStyle(.borderless)
+                    .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
                 Section {
@@ -132,16 +139,7 @@ struct DietView: View {
             .listSectionSpacing(16)
             .navigationTitle("饮食")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                Menu {
-                    addButtons(for: MealType.suggested())
-                    Divider()
-                    Button { showMyFoods = true } label: { Label("管理食物库", systemImage: "list.bullet.rectangle") }
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .tourAnchor("diet.add")
-            }
+            .tabRootChrome()
             .navigationDestination(isPresented: $showMyFoods) { MyFoodsView(demoFoods: myFoodsDemo ? TourDemo.myFoods : nil) }
             .onChange(of: showMyFoods) { _, shown in if !shown { myFoodsDemo = false } }
             // 使用指南让这一页打开某个记录方式
@@ -180,6 +178,18 @@ struct DietView: View {
     }
 
     /// 扫描存好的食物不直接记 1 份：先弹数量页（单位菜单列出它的全部单位，数量留空）
+    private var addMenu: some View {
+        Menu {
+            addButtons(for: MealType.suggested())
+            Divider()
+            Button { showMyFoods = true } label: { Label("管理食物库", systemImage: "list.bullet.rectangle") }
+        } label: {
+            Image(systemName: "plus.circle.fill").font(.title2)
+        }
+        .accessibilityLabel("添加")
+        .tourAnchor("diet.add")
+    }
+
     private func addCustom(_ food: CustomFood, _ date: Date) {
         pendingAmount = PendingAmount(ingredient: food.ingredient(for: .meal), date: date)
     }

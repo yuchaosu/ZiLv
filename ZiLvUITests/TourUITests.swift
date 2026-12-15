@@ -91,7 +91,7 @@ final class TourUITests: XCTestCase {
         launch(["-debugScreen", "tour", "-debugTourChapter", "meal", "-startTab", "2"])
         let before = counts
         waitText("点＋，记一餐")
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
 
         waitText("点一个食物")
         // 点亮着的那一行（食物库第一行；按拼音排序，不一定是米饭）
@@ -126,7 +126,7 @@ final class TourUITests: XCTestCase {
         waitText("先点「饮食」")
         app.tabBars.buttons["饮食"].tap()
         waitText("点＋，拍营养成分表")
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
 
         // 点「拍照」不开相机，直接出示例识别结果
         waitText("点这里拍照")
@@ -321,7 +321,8 @@ final class TourUITests: XCTestCase {
         waitText("再点返回")
         back()
         waitText("补记有氧点＋")
-        app.navigationBars.buttons["快速记录有氧/运动"].tap()
+        // 训练页没有标题栏：＋在「记录 / 计划」切换条右边
+        app.buttons["快速记录有氧/运动"].firstMatch.tap()
         waitText("选一个运动")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'MET'")).firstMatch.tap()
         waitText("点＋／−改时长")
@@ -351,8 +352,9 @@ final class TourUITests: XCTestCase {
         hole.tap()
     }
 
+    /// 饮食页的＋（在日期条右边；饮食页没有标题栏）
     private func tapPlus() {
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        app.buttons["添加"].firstMatch.tap()
     }
 
     /// 推入页面左上角的返回按钮（标题为 navTitle 的导航栏）
@@ -725,7 +727,7 @@ final class TourUITests: XCTestCase {
     func testJustInTimePromptStartsChapterHere() {
         launch(["-tourPrompts", "YES", "-resetTutorial", "YES", "-startTab", "2"])
         let before = counts
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
         app.buttons["成品（拍营养成分表）"].tap()
 
         XCTAssertTrue(app.buttons["tour-prompt-start"].waitForExistence(timeout: 8))
@@ -753,7 +755,7 @@ final class TourUITests: XCTestCase {
         XCTAssertEqual(counts, before, "引导不应产生任何数据")
 
         // 再进来不再提示
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
         app.buttons["成品（拍营养成分表）"].tap()
         XCTAssertFalse(app.buttons["tour-prompt-start"].waitForExistence(timeout: 3))
     }
@@ -761,14 +763,14 @@ final class TourUITests: XCTestCase {
     /// 「不再提示」：别的功能也不再提示；设置 → 使用指南 里的开关能再打开
     func testJustInTimeNeverPrompt() {
         launch(["-tourPrompts", "YES", "-resetTutorial", "YES", "-startTab", "2"])
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
         app.buttons["搜索食物库"].tap()
         XCTAssertTrue(app.buttons["tour-prompt-never"].waitForExistence(timeout: 8))
         app.buttons["tour-prompt-never"].tap()
         XCTAssertFalse(app.buttons["tour-prompt-start"].exists)
         tapTopmost("取消")
 
-        app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
+        tapPlus()
         app.buttons["成品（拍营养成分表）"].tap()
         XCTAssertFalse(app.buttons["tour-prompt-start"].waitForExistence(timeout: 3), "不再提示对所有功能生效")
         tapTopmost("取消")
