@@ -113,6 +113,8 @@ struct DaySwitcher: View {
             Button { date = date.adding(days: 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(Calendar.current.isDateInToday(date))
         }
+        // 放在 List 行里：不设 borderless 时点行里任何一处会同时触发所有按钮（点「今天」连带 ← →，日期跑到明天）
+        .buttonStyle(.borderless)
         .padding(.horizontal)
     }
 }
