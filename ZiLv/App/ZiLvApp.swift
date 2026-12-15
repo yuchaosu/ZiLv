@@ -119,6 +119,9 @@ struct MainTabView: View {
     @Environment(\.modelContext) private var context
     // 调试时可用启动参数 `-startTab N` 直接打开某个标签
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
+    /// 点「首页」「饮食」标签的次数：每次点（切过来或再点一次）这两页都回到今天
+    @State private var todayTaps = 0
+    @State private var dietTaps = 0
     @State private var openedRoutes: [OutdoorRoute] = []
     /// 从其他 App 打开的路线文件：先预览、确认运动类型后再保存
     @State private var pendingImport: [ImportedRoute] = []
@@ -128,10 +131,14 @@ struct MainTabView: View {
     @State private var autoOpenedLiveUID: String?
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("首页", systemImage: "house", value: 0) { TodayView(profile: profile) }
+        TabView(selection: Binding(get: { tab }, set: { new in
+            if new == 0 { todayTaps += 1 }
+            if new == 2 { dietTaps += 1 }
+            tab = new
+        })) {
+            Tab("首页", systemImage: "house", value: 0) { TodayView(profile: profile, resetToToday: todayTaps) }
             Tab("日历", systemImage: "calendar", value: 1) { CalendarView(profile: profile) }
-            Tab("饮食", systemImage: "fork.knife", value: 2) { DietView(profile: profile) }
+            Tab("饮食", systemImage: "fork.knife", value: 2) { DietView(profile: profile, resetToToday: dietTaps) }
             Tab("训练", systemImage: "figure.run", value: 3) { TrainingTabView(profile: profile) }
             Tab("我的", systemImage: "person.crop.circle", value: 4) { ProfileView(profile: profile) }
         }

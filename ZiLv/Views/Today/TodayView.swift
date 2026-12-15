@@ -4,6 +4,8 @@ import SwiftData
 struct TodayView: View {
     @Bindable var profile: UserProfile
     @AppStorage(CycleSettings.enabledKey) private var cycleEnabled = true
+    /// 每次点底部这个标签时加 1（MainTabView 给）：回到今天
+    var resetToToday: Int = 0
     @Environment(HealthKitManager.self) private var health
     @Query(sort: \FoodEntry.date) private var foods: [FoodEntry]
     @Query(sort: \WorkoutRecord.date) private var workouts: [WorkoutRecord]
@@ -233,6 +235,9 @@ struct TodayView: View {
             }
             .fullScreenCover(item: $openSession) { s in SessionView(session: s, profile: profile) }
         }
+        // 跨天回到今天；每次点这个标签也回到今天
+        .followsToday($date)
+        .onChange(of: resetToToday) { date = .now }
     }
 
     private func stat(_ title: String, _ value: Double, _ icon: String, _ color: Color) -> some View {

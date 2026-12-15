@@ -119,6 +119,53 @@ struct DaySwitcher: View {
     }
 }
 
+/// 跨天时回到今天：App 一直开着（在后台没被关掉），第二天打开时首页、饮食页还停在昨天。
+/// 回到前台、或开着时过了午夜（系统发出日期变化通知），只要日历日和上次看到的不同就跳到今天；
+/// 同一天里自己切到别的日子看不受影响
+enum DayRollover {
+    /// 上次看到的"今天"（当天 0 点）之后日历日变了
+    static func dayChanged(since lastSeenDay: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        !calendar.isDate(lastSeenDay, inSameDayAs: now)
+    }
+}
+
+private struct FollowsToday: ViewModifier {
+    @Binding var date: Date
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var lastSeenDay = Calendar.current.startOfDay(for: .now)
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: scenePhase) { _, phase in if phase == .active { rollIfNeeded() } }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                rollIfNeeded()
+            }
+    }
+
+    private func rollIfNeeded() {
+        let now = Date.now
+        guard DayRollover.dayChanged(since: lastSeenDay, now: now) else { return }
+        lastSeenDay = Calendar.current.startOfDay(for: now)
+        date = now
+    }
+}
+
+extension View {
+    /// 跨天（第二天回到 App / 开着过了午夜）时把 date 设回今天
+    func followsToday(_ date: Binding<Date>) -> some View { modifier(FollowsToday(date: date)) }
+}
+
+/// 摄入占建议量的百分比（四舍五入到整数）；没有建议量时为 nil
+enum NutrientPercent {
+    static func value(_ intake: Double, of target: Double) -> Int? {
+        guard target > 0, intake.isFinite else { return nil }
+        return Int((intake / target * 100).rounded())
+    }
+    static func text(_ intake: Double, of target: Double) -> String? {
+        value(intake, of: target).map { "\($0)%" }
+    }
+}
+
 struct NutritionLine: View {
     var n: Nutrition
     var body: some View {

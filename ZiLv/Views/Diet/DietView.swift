@@ -13,6 +13,8 @@ enum AddFoodMode: String, Identifiable {
 struct DietView: View {
     @Bindable var profile: UserProfile
     @Environment(\.modelContext) private var context
+    /// 每次点底部这个标签时加 1（MainTabView 给）：回到今天
+    var resetToToday: Int = 0
     @Environment(HealthKitManager.self) private var health
     @Query(sort: \FoodEntry.date) private var foods: [FoodEntry]
     @State private var date = Date.now
@@ -86,7 +88,7 @@ struct DietView: View {
                         MealReplacementQuickLog(profile: profile, date: date, dayTotal: total.calories)
                     }
                     if !dayFoods.isEmpty {
-                        DayMicroCard(entries: dayFoods, profile: profile)
+                        DayMicroCard(entries: dayFoods, profile: profile, macroTargets: dietDay.targets)
                     }
                 }
                 ForEach(MealType.allCases) { m in
@@ -172,6 +174,9 @@ struct DietView: View {
                 }
             }
         }
+        // 跨天回到今天；每次点这个标签也回到今天
+        .followsToday($date)
+        .onChange(of: resetToToday) { date = .now }
     }
 
     /// 扫描存好的食物不直接记 1 份：先弹数量页（单位菜单列出它的全部单位，数量留空）

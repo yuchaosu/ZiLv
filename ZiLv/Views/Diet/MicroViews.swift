@@ -11,6 +11,8 @@ struct MicroNutrientRows: View {
     var primary: HealthStandard = .current
     /// 三大营养素：给了时按营养成分表的层级排（脂肪 → 饱和脂肪，碳水 → 糖、膳食纤维）
     var macros: Nutrition? = nil
+    /// 热量和三大营养素的建议量（饮食页的当天目标）：给了时这四行也显示占建议的百分比
+    var macroTargets: MacroTargets? = nil
     @State private var open: Set<Micro.Group> = []
 
     var body: some View {
@@ -20,10 +22,14 @@ struct MicroNutrientRows: View {
             ForEach(Array(NutritionFactsLayout.rows(withMacros: macros != nil).enumerated()), id: \.offset) { _, r in
                 switch r.item {
                 case .micro(let m): row(m, indent: r.indent)
-                case .energy: macroRow("热量", "\(Int((macros?.calories ?? 0).rounded())) 千卡")
-                case .protein: macroRow("蛋白质", String(format: "%.1f 克", macros?.protein ?? 0))
-                case .fat: macroRow("脂肪", String(format: "%.1f 克", macros?.fat ?? 0))
-                case .carbs: macroRow("碳水化合物", String(format: "%.1f 克", macros?.carbs ?? 0))
+                case .energy: macroRow("热量", "\(Int((macros?.calories ?? 0).rounded())) 千卡",
+                                       intake: macros?.calories, target: macroTargets?.calories, overIsBad: true)
+                case .protein: macroRow("蛋白质", String(format: "%.1f 克", macros?.protein ?? 0),
+                                        intake: macros?.protein, target: macroTargets?.protein)
+                case .fat: macroRow("脂肪", String(format: "%.1f 克", macros?.fat ?? 0),
+                                    intake: macros?.fat, target: macroTargets?.fat)
+                case .carbs: macroRow("碳水化合物", String(format: "%.1f 克", macros?.carbs ?? 0),
+                                      intake: macros?.carbs, target: macroTargets?.carbs)
                 }
             }
             ForEach([Micro.Group.vitamin, .mineral], id: \.self) { g in
@@ -48,11 +54,19 @@ struct MicroNutrientRows: View {
         }
     }
 
-    private func macroRow(_ title: String, _ value: String) -> some View {
-        HStack {
+    /// 热量超过目标标橙；三大营养素只给比例（不同饮食模式下多少算好不一样，不上色）
+    private func macroRow(_ title: String, _ value: String, intake: Double? = nil, target: Double? = nil,
+                          overIsBad: Bool = false) -> some View {
+        HStack(spacing: 10) {
             Text(title).font(.subheadline)
             Spacer()
             Text(value).font(.subheadline.monospacedDigit())
+            if let intake, let target, let pct = NutrientPercent.value(intake, of: target) {
+                Text("\(pct)%")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(overIsBad && pct > 100 ? Color.orange : Color.secondary)
+                    .frame(width: 64, alignment: .trailing)
+            }
         }
     }
 
@@ -126,20 +140,31 @@ struct MicroNutrientRows: View {
 struct DayMicroCard: View {
     let entries: [FoodEntry]
     let profile: UserProfile
+    /// 当天的热量和三大营养素目标（详情页这四行显示占建议的百分比）
+    var macroTargets: MacroTargets? = nil
 
     var body: some View {
         let micros = entries.reduce(Micros()) { $0 + $1.micros }
         let targets = MicroReference.targets(for: profile)
         NavigationLink {
             DayMicroDetailView(micros: micros, gl: GlycemicLoad(entries.flatMap(\.analysisIngredients)).gl, profile: profile,
-                               macros: entries.reduce(Nutrition()) { $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat) })
+                               macros: entries.reduce(Nutrition()) { $0 + Nutrition(calories: $1.calories, protein: $1.protein, carbs: $1.carbs, fat: $1.fat) },
+                               macroTargets: macroTargets)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("营养素").font(.subheadline.bold())
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: 6) {
                     ForEach(Micro.highlights) { m in
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(m.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: 2) {
+                                Text(m.title).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                // 占建议量的百分比（钠、糖等是上限：超过标红）
+                                if let v = micros[m], let t = targets[m], let pct = NutrientPercent.text(v, of: t.value) {
+                                    Text(pct).font(.caption2.monospacedDigit())
+                                        .foregroundStyle(t.isLimit && v > t.value ? Color.red : Color.secondary)
+                                }
+                            }
                             if let v = micros[m], let t = targets[m] {
                                 let over = t.isLimit && v > t.value
                                 Text("\(m.format(v)) \(m.unitName)")
@@ -167,6 +192,7 @@ struct DayMicroDetailView: View {
     let gl: Double
     let profile: UserProfile
     var macros: Nutrition? = nil
+    var macroTargets: MacroTargets? = nil
     @AppStorage(HealthStandard.storageKey) private var stdRaw = HealthStandard.china.rawValue
     @AppStorage(AnalysisDisplay.showAllKey) private var showAll = true
 
@@ -186,7 +212,7 @@ struct DayMicroDetailView: View {
             Section {
                 MicroNutrientRows(micros: micros, targets: targets,
                                   allTargets: showAll ? MicroReferenceTable.targets(sex: profile.sex, age: profile.age, kcal: kcal) : nil,
-                                  primary: primary, macros: macros)
+                                  primary: primary, macros: macros, macroTargets: macroTargets)
             } footer: {
                 Text(footer(primary))
             }
@@ -198,7 +224,8 @@ struct DayMicroDetailView: View {
     private func footer(_ primary: HealthStandard) -> String {
         let std = primary.intakeSource
         let all = showAll ? "每项下面列出中国、美国、欧盟三种参考值（UL 为可耐受最高摄入量），百分比按主标准算。" : ""
-        return all + "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
+        let macro = macroTargets != nil ? "热量和三大营养素的百分比是占当天目标（饮食页的目标，随饮食模式和训练日调整）的比例。" : ""
+        return macro + all + "参考值按\(std)的成年人数值，随性别、年龄和热量目标调整；钠、糖、饱和脂肪、胆固醇是上限，越少越好；维生素、矿物质超过可耐受最高摄入量（UL）时标红（只针对补充剂的 UL，如维生素 A、E、烟酸、叶酸，不在这里比较）。营养素数据以《中国食物成分表》（标准版第 6 版，经 GitHub Sanotsu/china-food-composition-data 整理）为主，缺项用 USDA FoodData Central（公有领域）补充；中式菜肴按常见做法的食材比例推算，仅供参考。两个来源都没有生物素、碘、铬、钼、氯，内置食物这几项显示「暂无数据」，可从包装成分表或自建食物补充。"
     }
 }
 
