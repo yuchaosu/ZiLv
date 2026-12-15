@@ -93,8 +93,9 @@ final class TourUITests: XCTestCase {
         waitText("点＋，记一餐")
         app.navigationBars.buttons.element(boundBy: app.navigationBars.buttons.count - 1).tap()
 
-        waitText("点一个食物，比如米饭")
-        app.staticTexts["米饭"].firstMatch.tap()
+        waitText("点一个食物")
+        // 点亮着的那一行（食物库第一行；按拼音排序，不一定是米饭）
+        app.buttons["food.first"].firstMatch.tap()
 
         waitText("选单位，数量自己填")
         next()
@@ -411,7 +412,7 @@ final class TourUITests: XCTestCase {
         // 亮洞（新建菜谱页的「添加食材」）
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.347)).tap()
         waitText("点一个食材")
-        app.staticTexts["米饭"].firstMatch.tap()
+        app.buttons["food.first"].firstMatch.tap()
         waitText("填数量，点单位切换")
         next()
         waitText("做好后称整锅熟重")

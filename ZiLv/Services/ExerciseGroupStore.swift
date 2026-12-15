@@ -216,7 +216,9 @@ enum PlanSessionBuilder {
             // 计划里选了变体：训练里带上（旧计划里的变体全名也解析出来）
             guard let ex = ExerciseLibrary.named(pe.name)?.withVariant(pe.effectiveVariant) else { return nil }
             // 左右记录方式按计划（计划没单独设 = 按动作记住的 / 动作库默认），上次的组按这个方式带入
-            return build(pe, ex, mode: pe.sideMode, sessions: sessions)
+            var se = build(pe, ex, mode: pe.sideMode, sessions: sessions)
+            se.planExerciseID = pe.id
+            return se
         }
     }
 

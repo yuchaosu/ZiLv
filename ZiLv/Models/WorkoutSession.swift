@@ -109,6 +109,8 @@ struct SessionExercise: Codable, Identifiable, Hashable {
     }
     /// 变体（宽握、V把…；nil = 标准 / 没选）。旧数据没有这个键，解码为 nil
     var variant: String? = nil
+    /// 按计划开始时对应的计划动作 id（比较「和计划不同」用；替换动作时带到新动作上）。随时练、手表发来的、旧数据都没有 = nil
+    var planExerciseID: UUID? = nil
     /// 旧版的单侧模式开关（只读迁移用；新数据写 sideModeRaw，同时写这个给旧版本看）
     var unilateralRaw: Bool? = nil
     /// 左右怎么记录（SideMode 原始值）。旧数据没有 = 单侧开关开 / 组里有右侧数据 → 逐边，否则双侧（显示不变）
@@ -240,6 +242,10 @@ final class WorkoutSession {
     /// 「随时练」：计划外临时练一两个动作。照常进历史、个人纪录、容量、热量和「健康」，
     /// 但滚动计划完全不看它（不算完成循环里的日子、不算当天练过、不问「算作完成」）
     var isQuick: Bool = false
+    /// 按计划开始的训练：计划里那一天的 id（随时练、旧数据没有 = nil）。结束后和这一天比较，问要不要更新计划（见 PlanDiff）
+    var planDayID: String? = nil
+    /// 「本次和计划不同，要更新计划吗？」已处理（更新或不更新都算；旧数据没有 = nil）
+    var planDiffHandled: Bool? = nil
 
     init(title: String = "", exercises: [SessionExercise] = [], startedAt: Date = .now) {
         self.uid = UUID().uuidString

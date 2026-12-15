@@ -627,6 +627,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
             for r in records where r.healthWorkoutID == hid && r.sessionUID == nil { context.delete(r) }
         }
 
+        // 按计划开始的：记下计划里那一天（首页问「上次训练和计划不同，要更新吗」）
+        s.planDayID = PlanReview.planDayID(f, plan: PlanLibrary.active(in: context))
         context.insert(s)
         let profile = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first ?? UserProfile()
         let health = HealthKitManager.shared

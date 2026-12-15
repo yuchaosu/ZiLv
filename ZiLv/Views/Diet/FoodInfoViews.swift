@@ -35,6 +35,8 @@ struct FoodPickRow<Label: View>: View {
             }
             .buttonStyle(.plain)
             .tourAnchor(anchor)
+            // 使用指南指向的那一行（例如「食物库」第一行 food.first），界面测试按它找
+            .accessibilityIdentifier(anchor?.id ?? "")
             if let target { FoodInfoButton(target: target) }
         }
     }

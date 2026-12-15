@@ -265,7 +265,7 @@ enum DietDebug {
     }
 }
 
-/// 调试：启动参数 `-debugScreen productHealth|session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|entryproduct|entrydish|foodinfo|sourcecompare|rollingpast|rollingjoin|customplan|groups|groupedit|groupday|groupdayedit|groupsync|groupmode|groupsaveas|tutorial|whatsnew|reset|resetconfirm|resetdone`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
+/// 调试：启动参数 `-debugScreen productHealth|session|library|recipe|food|cycle|label|restaurant|credits|palette|planday|plandiff|profile|aisettings|coach|coachmemory|coachtoday|coachprofile|coachsession|exerciseedit|outdoor|route|routeimport|outdoorsession|planner|cache|settings|notifications|about|copyright|weightdata|watchlive|dietmodes|dietrecommend|vlcdwarning|dietinfo|barpath|barpathfront|barpathdumbbell|barpathnew|barpathlevel|units|unitsession|rollingtoday|rollingplan|rollingtravel|rollingsettings|quickpick|quicksetup|quicksession|quickdone|myfoods|myproducts|ingredientform|unitsform|productform|builtinfood|picker|copyfood|entryproduct|entrydish|foodinfo|sourcecompare|rollingpast|rollingjoin|customplan|groups|groupedit|groupday|groupdayedit|groupsync|groupmode|groupsaveas|tutorial|whatsnew|reset|resetconfirm|resetdone`；`-debugScreen tour`（配 `-debugTourStep N`）/ `touroffer` 不在这里打开，由引导气泡自己处理（见 TutorialCenter.onLaunch）（restaurant 可配 `-debugRestaurant mcdonalds|popeyes|fiveguys|canes`） 直接打开某个界面，便于截图检查
 private struct DebugScreen: ViewModifier {
     let profile: UserProfile
     @State private var screen = UserDefaults.standard.string(forKey: "debugScreen").flatMap { TutorialCenter.debugTourScreens.contains($0) ? nil : $0 }
@@ -635,6 +635,10 @@ private struct DebugScreen: ViewModifier {
                 let s = WorkoutSession(title: "智能建议示例", exercises: ex, startedAt: .now.addingTimeInterval(-10 * 60))
                 let _ = c.mainContext.insert(s)
                 SessionView(session: s, profile: profile).modelContainer(c)
+            case "plandiff":
+                // 「本次和计划不同，要更新计划吗？」：装一个今天有训练的计划（卧推 2 × 60kg×10、杠铃划船 1 × 50kg×10）后关掉，
+                // 从首页「今日训练」开始（界面测试用）
+                Color.clear.onAppear { PlanDiffDemo.install(context); screen = nil }
             case "planday":
                 if let plan = plans.first, let day = plan.days.sorted(by: { $0.weekdayIndex < $1.weekdayIndex }).first(where: { !$0.isRest }) {
                     PlanDayEditView(plan: plan, profile: profile, draft: day)

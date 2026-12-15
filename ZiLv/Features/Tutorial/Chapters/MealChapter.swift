@@ -7,7 +7,7 @@ extension TourChapter {
         return TourChapter(id: "meal", title: "记一餐", symbol: "fork.knife", steps: [
             TourStep("add", tab: 2, anchor: "diet.add", "点＋，记一餐", "先从「搜索食物库」开始",
                      .tap("diet.openSearch")),
-            TourStep("pick", anchor: "food.first", "点一个食物，比如米饭", "上面的搜索框也能搜",
+            TourStep("pick", anchor: "food.first", "点一个食物", "上面的搜索框也能搜，比如米饭",
                      .go(.open(amount)), retreat: [.close(search): "add"]),
             TourStep("amount", anchor: "foodAmount.amount", "选单位，数量自己填", "克、份、个都可以",
                      retreat: [.close(amount): "pick", .close(search): "add"]),

@@ -490,7 +490,11 @@ struct PlanDayDetailView: View {
         }
         // 「力量日」「有氧」是这一天的性质，不当训练名称存：留空，显示时按实际做的项目（WorkoutTitles）
         let s = WorkoutSession(title: WorkoutTitles.storedTitle(day.title, deload: deload), exercises: list)
+        // 记下计划里的这一天：结束时比较，和计划不同就问要不要更新计划（PlanReview）
+        s.planDayID = initialDay.id.uuidString
         context.insert(s)
+        // 先存一次：新插入的记录 id 是临时的，第一次保存时会变，按 id 弹出的训练页会被重建（状态丢失、甚至被收起）
+        try? context.save()
         plan.recordCompletion(dayID: initialDay.id, date: date)
         WatchSync.shared.pushPlan(context: context)
         session = s

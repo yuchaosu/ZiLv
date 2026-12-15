@@ -20,6 +20,8 @@ struct QuickStartSheet: View {
                         guard !TutorialCenter.isActive else { return }
                         let s = QuickWorkout.makeSession(exercise: ex, sets: n)
                         context.insert(s)
+                        // 先存一次：新插入的记录 id 是临时的，第一次保存时会变，按 id 弹出的训练页会被重建（状态丢失、甚至被收起）
+                        try? context.save()
                         onStart(s)
                     }
                 }

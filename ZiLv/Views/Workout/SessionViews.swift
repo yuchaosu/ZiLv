@@ -26,6 +26,9 @@ struct SessionView: View {
     /// 这段倒计时是逐边动作的「换边」（不是组间休息）
     @State private var restIsSwitch = false
     @State private var summary: FinishSummary?
+    /// 按计划的训练和计划不同：完成汇总上先问要不要更新计划
+    @State private var planReview: PlanReview.Pending?
+    @State private var pendingSummary: FinishSummary?
     @State private var confirmDiscard = false
     @State private var loaded = false
     @State private var finishing = false
@@ -160,6 +163,15 @@ struct SessionView: View {
             .sheet(item: Binding(get: { summary.map { SummaryBox(value: $0) } }, set: { if $0 == nil { summary = nil } })) { box in
                 FinishSummaryView(summary: box.value) { dismiss() }
                     .presentationDetents(box.value.zones == nil ? [.medium] : [.medium, .large])
+            }
+            // 和计划不同：先问要不要更新计划，处理完再出完成汇总
+            .sheet(item: $planReview, onDismiss: {
+                if let s = pendingSummary { pendingSummary = nil; summary = s }
+            }) { p in
+                PlanDiffSheet(dayTitle: p.day.title, items: p.items) { sel in
+                    PlanReview.resolve(p, selected: sel, context: context)
+                    planReview = nil
+                }
             }
             .confirmationDialog("放弃后这次训练不会保存", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("放弃训练", role: .destructive) {
@@ -501,11 +513,13 @@ struct SessionView: View {
         guard let i = exercises.firstIndex(where: { $0.id == id }) else { return }
         let old = exercises[i]
         let remaining = max(1, old.sets.filter { !$0.done }.count)
-        let new = SessionExercise(exercise: e, sets: (0..<remaining).map { _ in WorkoutSet() })
+        var new = SessionExercise(exercise: e, sets: (0..<remaining).map { _ in WorkoutSet() })
         if old.sets.contains(where: \.done) {
             exercises[i].sets = old.sets.filter(\.done)
             exercises.insert(new, at: i + 1)
         } else {
+            // 整个换掉：记下换的是计划里哪个动作（结束后问「更新计划」时算作替换）
+            new.planExerciseID = old.planExerciseID
             exercises[i] = new
         }
     }
@@ -574,10 +588,13 @@ struct SessionView: View {
                     }
                 }
                 session.endedAt = end
-                summary = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
+                // 先问更新计划（再由首页按更新后的计划判断滚动计划算不算完成）
+                let review = PlanReview.pending(session, plan: PlanLibrary.active(in: context))
+                let result = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
                                               measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID, zones: zones,
                                               heartRateKcal: HeartRateAnalysis.energyFallback(zones, measured: measured != nil,
                                                                                               body: profile.body))
+                if let review { pendingSummary = result; planReview = review } else { summary = result }
                 watch.clear(uid: session.uid)
                 // 手表 / Apple Watch 的距离同步到 iPhone 要一会儿：现在没取到的，过一会儿再补一次
                 if (measured?.distanceM ?? 0) <= 0, SessionStore.needsHealthDistance(session) {
@@ -1096,6 +1113,8 @@ struct SetRow: View {
             }
             .buttonStyle(.borderless)
             .frame(width: 34)
+            .accessibilityLabel(set.done ? "已完成这组" : "完成这组")
+            .accessibilityIdentifier("set.done")
             .tourAnchor(doneAnchor)
             }
         }
@@ -1342,6 +1361,7 @@ struct SetRow: View {
                   format: .number)
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
+            .accessibilityIdentifier("set.int")
             .frame(width: 64)
             .padding(.vertical, 5)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6))
@@ -1564,20 +1584,29 @@ import UserNotifications
 /// 组间休息结束的本地通知：锁屏或切到其他 App 时也能提醒
 enum RestNotifier {
     private static let id = "rest-timer"
+    private static let queue = DispatchQueue(label: "rest-notifier", qos: .userInitiated)
 
     static func requestPermission() async {
+        #if DEBUG
+        // 界面测试：不弹通知权限（系统弹窗出现时会挡住训练结束后的汇总）
+        if UserDefaults.standard.bool(forKey: "skipNotifyAuth") { return }
+        #endif
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
 
     static func schedule(at end: Date?, sideSwitch: Bool = false) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [id])
-        guard let end, end.timeIntervalSinceNow > 1, NotifyPrefs.isOn(NotifyPrefs.restKey) else { return }
-        let content = UNMutableNotificationContent()
-        content.title = sideSwitch ? "换边" : "休息结束"
-        content.body = sideSwitch ? "开始做右侧" : "开始下一组吧 💪"
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: end.timeIntervalSinceNow, repeats: false)
-        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        let on = NotifyPrefs.isOn(NotifyPrefs.restKey)
+        // 通知中心的调用是同步 XPC：通知权限还在询问时会卡住，放到后台串行队列做（保持先后顺序），不卡训练页（例如点「完成」结束训练）
+        queue.async {
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            guard let end, end.timeIntervalSinceNow > 1, on else { return }
+            let content = UNMutableNotificationContent()
+            content.title = sideSwitch ? "换边" : "休息结束"
+            content.body = sideSwitch ? "开始做右侧" : "开始下一组吧 💪"
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: end.timeIntervalSinceNow, repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
     }
 }

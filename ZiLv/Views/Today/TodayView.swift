@@ -181,6 +181,8 @@ struct TodayView: View {
                         .buttonStyle(.plain)
                     }
                     if isToday {
+                        // 上次按计划的训练（手表结束的等）和计划不同：问要不要更新计划
+                        PlanDiffHomeCard(plan: plans.first)
                         QuickTrainCard(active: activeSessions.first, onQuick: { showQuick = true }, onResume: { openSession = $0 })
                     }
 
