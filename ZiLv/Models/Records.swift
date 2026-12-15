@@ -208,6 +208,9 @@ final class WorkoutRecord {
     var musclesRaw: [String] = []
     /// 用户手动改过消耗时为 true，之后编辑时长等不再自动重算
     var caloriesEdited: Bool = false
+    /// 用户在记录里点了「记为有氧」（多用于从「健康」导入的、分类不是有氧的训练）：
+    /// 计入有氧日，但仍要满足有氧日的单次时长标准（见 RollingPlanner.addOnDates）
+    var countsAsCardio: Bool = false
     /// 由一次训练（WorkoutSession）生成时，对应会话的 uid
     var sessionUID: String? = nil
     /// 户外模式记录的轨迹（[GeoPoint] JSON）
@@ -274,6 +277,8 @@ final class WorkoutRecord {
     }
 
     var category: ExerciseCategory { ExerciseCategory(rawValue: categoryRaw) ?? .cardio }
+    /// 算有氧（有氧日用）：分类是有氧（含旧数据里的球类），或用户点了「记为有氧」
+    var isAerobic: Bool { category.isAerobic || countsAsCardio }
 }
 
 @Model

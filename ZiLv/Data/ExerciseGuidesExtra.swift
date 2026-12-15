@@ -21,7 +21,7 @@ extension ExerciseGuides {
 
     private static func lookup(_ name: String, depth: Int) -> ExerciseGuide? {
         guard depth < 4 else { return nil }
-        if let g = table[name] ?? extraTable[name] ?? generatedGuides[name] { return g }
+        if let g = table[name] ?? extraTable[name] ?? generatedGuides[name] ?? activityGuides[name] { return g }
         if let v = variants[name] ?? generatedVariants[name], let b = lookup(v.base, depth: depth + 1) {
             return ExerciseGuide(summary: v.summary, steps: v.replacesSteps ? v.keyPoints : v.keyPoints + b.steps,
                                  cautions: v.cautions + b.cautions, mistakes: b.mistakes, breathing: b.breathing,

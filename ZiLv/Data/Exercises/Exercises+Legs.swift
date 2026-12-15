@@ -20,7 +20,7 @@ extension ExerciseLibrary {
         make("悍马机深蹲", .legs, .plateLoaded, 5.0, [.quads, .glutes]),
         make("钟摆深蹲", .legs, .plateLoaded, 5.0, [.quads, .glutes]),
         make("腰带深蹲", .legs, .machine, 5.0, [.quads, .glutes]),
-        make("站姿提膝", .legs, .bodyweight, 3.0, [.abs, .quads]),
+        make("站姿提膝", .core, .bodyweight, 3.0, [.abs, .quads]),   // 主要练腹肌
         make("自重深蹲", .legs, .bodyweight, 5.0, [.quads, .glutes, .hamstrings]),
         make("毛巾腿弯举", .legs, .bodyweight, 3.5, [.hamstrings, .glutes]),
         make("自重弓步", .legs, .bodyweight, 4.0, [.quads, .glutes, .hamstrings]),

@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 动作库：按部位分类，可按器械筛选；内置动作带写死的要领和注意事项，自建动作可编辑
+/// 动作库：三大类（力量 / 有氧 / 拉伸与恢复），每类再分小类（力量按部位、有氧按跑走球类等），可按器械筛选；内置动作带写死的要领和注意事项，自建动作可编辑
 struct ExerciseLibraryView: View {
     @Bindable var profile: UserProfile
     /// 打开时默认选中的部位（如有氧日添加动作时默认「有氧」）
@@ -19,7 +19,9 @@ struct ExerciseLibraryView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var part: BodyPart?
+    /// 选中的大类（nil = 全部）和小类（nil = 这一大类全部）
+    @State private var libClass: LibraryClass?
+    @State private var section: LibrarySection?
     @State private var equipment: Equipment?
     @State private var showNew = false
     @State private var detail: Exercise?
@@ -31,24 +33,41 @@ struct ExerciseLibraryView: View {
     @State private var frequent: [ExerciseRef] = []
 
     var body: some View {
-        let showPinned = onPick != nil && !pinned.isEmpty && query.isEmpty && part == nil && equipment == nil
+        let showPinned = onPick != nil && !pinned.isEmpty && query.isEmpty && libClass == nil && equipment == nil
         let overridden = Set(customs.map(\.name))
         let search = runSearch(overridden: overridden)
         let hits = search.hits
         let mine = customs.map(\.asExercise).compactMap { hits[Self.key($0)] }.sorted { $0.rank < $1.rank }
-        // 使用指南指向列表里的第一个动作：在哪个分区由下面的顺序决定（最近练过 → 我的动作 → 第一个有动作的部位）
-        let firstPart = showPinned || !mine.isEmpty ? nil
-            : BodyPart.allCases.first { p in ExerciseLibrary.byPart(p).contains { !overridden.contains($0.name) && hits[Self.key($0)] != nil } }
+        let shownSections = LibrarySection.all.filter { s in
+            (libClass == nil || s.libraryClass == libClass) && (section == nil || s == section)
+        }
+        // 使用指南指向列表里的第一个动作：在哪个分区由下面的顺序决定（最近练过 → 我的动作 → 第一个有动作的小类）
+        let firstSection = showPinned || !mine.isEmpty ? nil
+            : shownSections.first { s in s.builtins.contains { !overridden.contains($0.name) && hits[Self.key($0)] != nil } }
         List {
             Section {
+                // 第一排大类，选了大类后第二排是它的小类
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        chip("全部", selected: part == nil) { part = nil }
-                        ForEach(BodyPart.allCases) { p in chip(p.title, selected: part == p) { part = p } }
+                        chip("全部", selected: libClass == nil) { libClass = nil; section = nil }
+                        ForEach(LibraryClass.allCases) { c in
+                            chip(c.title, selected: libClass == c) { libClass = c; section = nil }
+                        }
                     }
                 }
                 .tourAnchor(onPick == nil ? "library.parts" : nil)
                 .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                if let libClass {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            chip("全部\(libClass.title)", selected: section == nil) { section = nil }
+                            ForEach(libClass.sections.filter { !$0.builtins.isEmpty }) { s in
+                                chip(s.title, selected: section == s) { section = s }
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 6, trailing: 12))
+                }
                 Picker("器械", selection: $equipment) {
                     Text("全部器械").tag(Equipment?.none)
                     ForEach(Equipment.allCases) { Text($0.title).tag(Equipment?.some($0)) }
@@ -67,7 +86,7 @@ struct ExerciseLibraryView: View {
             // 常用：练得最多的 5 个（没在搜索时显示，跟随部位 / 器械筛选；使用指南进行中不显示）
             if FrequentRanking.shows(query: query, touring: TutorialCenter.isActive) {
                 let top = FrequentExercises.resolve(frequent, customs: customs) {
-                    (part == nil || $0.bodyPart == part) && (equipment == nil || $0.equipment == equipment)
+                    matchesFilter($0) && (equipment == nil || $0.equipment == equipment)
                 }
                 if !top.isEmpty {
                     Section("常用") {
@@ -93,26 +112,27 @@ struct ExerciseLibraryView: View {
                     .onDelete { idx in for i in idx { if let c = mine[i].exercise.custom { context.delete(c) } } }
                 }
             }
-            ForEach(BodyPart.allCases) { p in
+            ForEach(shownSections) { sec in
                 // 自己修改过的内置动作只在「我的动作」里显示修改版
-                let items = ExerciseLibrary.byPart(p).filter { !overridden.contains($0.name) }.compactMap { hits[Self.key($0)] }
+                let items = sec.builtins.filter { !overridden.contains($0.name) }.compactMap { hits[Self.key($0)] }
                     .sorted { $0.rank < $1.rank }
+                let title = sec.libraryClass == .cardio ? "有氧 · \(sec.title)" : sec.title
                 if !items.isEmpty {
-                    if part == p && query.isEmpty && items.count > 12 {
+                    if section == sec && query.isEmpty && items.count > 12, case .part(let p) = sec, p.isStrength {
                         // 选中某个部位时按主要肌群再分组，动作多也好找
                         let groups = Self.groups(items)
                         ForEach(groups, id: \.title) { g in
-                            Section("\(p.title) · \(g.title)（\(g.items.count)）") {
+                            Section("\(title) · \(g.title)（\(g.items.count)）") {
                                 ForEach(g.items, id: \.exercise.id) { h in
                                     row(h.exercise, variant: h.variant,
-                                        first: p == firstPart && g.title == groups.first?.title && h.exercise.id == g.items.first?.exercise.id)
+                                        first: sec == firstSection && g.title == groups.first?.title && h.exercise.id == g.items.first?.exercise.id)
                                 }
                             }
                         }
                     } else {
-                        Section("\(p.title)（\(items.count)）") {
+                        Section("\(title)（\(items.count)）") {
                             ForEach(items, id: \.exercise.id) { h in
-                                row(h.exercise, variant: h.variant, first: p == firstPart && h.exercise.id == items.first?.exercise.id,
+                                row(h.exercise, variant: h.variant, first: sec == firstSection && h.exercise.id == items.first?.exercise.id,
                                     reason: h.reason)
                             }
                         }
@@ -143,7 +163,7 @@ struct ExerciseLibraryView: View {
         }
         .onAppear {
             if !TutorialCenter.isActive { frequent = FrequentExercises.ranked(context: context) }
-            if part == nil, let initialPart { part = initialPart }
+            if libClass == nil, let initialPart { (libClass, section) = LibrarySection.from(initialPart) }
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }
         }
         .navigationTitle(onPick == nil ? "动作库" : (pickTitle ?? "添加动作"))
@@ -159,18 +179,25 @@ struct ExerciseLibraryView: View {
         }
         .tourScreen(onPick == nil ? "exerciseLibrary" : "exercisePicker")
         // 使用指南：替用户选好筛选 / 搜索词（只改界面）
-        .onTourRequest("library.demo.part") { query = ""; equipment = nil; part = .back }
-        .onTourRequest("library.demo.search") { part = nil; equipment = nil; query = "划船" }
+        .onTourRequest("library.demo.part") { query = ""; equipment = nil; libClass = .strength; section = .part(.back) }
+        .onTourRequest("library.demo.search") { libClass = nil; section = nil; equipment = nil; query = "划船" }
         .sheet(isPresented: $showNew) { CustomExerciseFormView(existing: nil) }
         .navigationDestination(item: $detail) { e in ExerciseDetailView(exercise: e, profile: profile) }
     }
 
     static func key(_ e: Exercise) -> String { (e.isCustom ? "c:" : "b:") + e.name }
 
+    /// 当前选的大类 / 小类包含这个动作
+    private func matchesFilter(_ e: Exercise) -> Bool {
+        if let section { return section.contains(e) }
+        if let libClass { return e.libraryClass == libClass }
+        return true
+    }
+
     /// 筛选 + 搜索（模糊 + 意图 + 相近）：结果按名字索引；搜到的是某个变体时带上这个变体（选中时预选）
     private func runSearch(overridden: Set<String>) -> (result: SmartResult<Exercise>, hits: [String: Hit]) {
         let pool = (customs.map(\.asExercise) + ExerciseLibrary.all.filter { !overridden.contains($0.name) })
-            .filter { (part == nil || $0.bodyPart == part) && (equipment == nil || $0.equipment == equipment) }
+            .filter { matchesFilter($0) && (equipment == nil || $0.equipment == equipment) }
         // 同分时最近练过的在前
         let recent = Dictionary(pinned.enumerated().map { ($0.element.name, Double(pinned.count - $0.offset)) }, uniquingKeysWith: max)
         let result = ExerciseSearch.run(query, index: ExerciseSearch.index(pool, priority: { recent[$0.name] ?? 0 }))
@@ -466,7 +493,7 @@ struct CustomExerciseFormView: View {
                 Section {
                     TextField("动作名称", text: $name).tourAnchor("exerciseForm.name")
                     Picker("部位", selection: $part) {
-                        ForEach(BodyPart.allCases) { Text($0.title).tag($0) }
+                        ForEach(BodyPart.libraryParts) { Text($0.title).tag($0) }
                     }
                     Picker("器械", selection: $equipment) {
                         ForEach(Equipment.allCases) { Text($0.title).tag($0) }
@@ -673,6 +700,7 @@ struct StringListEditor: View {
 struct WorkoutEditView: View {
     @Bindable var record: WorkoutRecord
     @Bindable var profile: UserProfile
+    @Query private var plans: [WorkoutPlan]
     @State private var showTrack = false
     @Environment(HealthKitManager.self) private var health
     /// 这次打开时从「健康」取到的距离（显示说明用）
@@ -745,6 +773,14 @@ struct WorkoutEditView: View {
                 HeartRateZoneRecordSection(record: record, profile: profile,
                                            kind: HeartRateWorkoutKind.of(category: record.category, names: [record.exerciseName]))
             }
+            // 从「健康」导入、分类不是有氧的（如其他 App 记的「其他」「功能性训练」）：可以手动记为有氧，计入有氧日
+            if record.importedFromHealth && !record.category.isAerobic {
+                Section {
+                    Toggle("记为有氧", isOn: $record.countsAsCardio)
+                } footer: {
+                    Text(cardioFooter)
+                }
+            }
             if record.importedFromHealth {
                 Section { Text("这条记录来自\"健康\"，这里的修改只保存在本 App。").font(.footnote).foregroundStyle(.secondary) }
             }
@@ -755,6 +791,21 @@ struct WorkoutEditView: View {
         .onChange(of: record.durationMinutes) { _, _ in recalc() }
         .onChange(of: record.distanceKm) { _, _ in recalc() }
         .task(id: "\(record.date.timeIntervalSince1970)|\(record.durationMinutes)") { await lookupDistance() }
+    }
+
+    /// 有氧日的标准（和滚动计划用的同一个）：单次达到设定的分钟数才算
+    private var cardioMinimum: Double {
+        plans.first { $0.isActive && $0.isRolling }.map { RollingPlanner.cardioMinimum($0.rollingSettings) }
+            ?? RollingPlanner.defaultCardioMinimum
+    }
+
+    private var cardioFooter: String {
+        let need = Int(cardioMinimum.rounded())
+        let have = Int(record.durationMinutes.rounded())
+        let base = "记为有氧后，这次训练也能算作有氧日，但仍按有氧日的标准：单次至少 \(need) 分钟。"
+        guard record.countsAsCardio else { return base }
+        return base + (record.durationMinutes + 0.5 >= cardioMinimum
+                       ? "这次 \(have) 分钟，达标。" : "这次 \(have) 分钟，不够，不算有氧日。")
     }
 
     /// 跑步等还没有距离（或距离本来就是从「健康」取的、改了时间）：按开始时间 + 时长从「健康」取。

@@ -45,13 +45,13 @@ enum RollingPlanner {
         var out: [Date: Double] = [:]
         func put(_ d: Date, _ m: Double) { let k = cal.startOfDay(for: d); out[k] = max(out[k] ?? 0, m) }
         let sessionUIDs = Set(sessions.map(\.uid))
-        for r in records where r.category == .cardio {
+        for r in records where r.isAerobic {
             if let uid = r.sessionUID, sessionUIDs.contains(uid) { continue }
             put(r.date, r.durationMinutes)
         }
         for s in sessions where !s.isActive {
             let done = s.exercises.filter { !$0.doneSets.isEmpty }
-            let cardio = done.filter { ExerciseLibrary.named($0.name)?.category == .cardio }
+            let cardio = done.filter { ExerciseLibrary.named($0.name)?.category.isAerobic == true }
             guard !cardio.isEmpty else { continue }
             // 一次训练里的有氧：按做完的组记的时长；组没记时长、整场都是有氧时按训练时长
             var minutes = cardio.flatMap(\.doneSets).reduce(0) { $0 + $1.seconds } / 60
@@ -65,13 +65,13 @@ enum RollingPlanner {
     static func addOnDates(records: [WorkoutRecord], sessions: [WorkoutSession], cardioMinimum: Double? = nil) -> [AddOnKind: [Date]] {
         var out: [AddOnKind: [Date]] = [:]
         for r in records {
-            if cardioMinimum == nil, r.category == .cardio { out[.cardio, default: []].append(r.date) }
+            if cardioMinimum == nil, r.isAerobic { out[.cardio, default: []].append(r.date) }
             if r.category == .flexibility { out[.mobility, default: []].append(r.date) }
             if r.exerciseName.uppercased().contains("HIIT") { out[.hiit, default: []].append(r.date) }
         }
         for s in sessions where !s.isActive {
             let done = s.exercises.filter { !$0.doneSets.isEmpty }
-            if cardioMinimum == nil, done.contains(where: { ExerciseLibrary.named($0.name)?.category == .cardio }) {
+            if cardioMinimum == nil, done.contains(where: { ExerciseLibrary.named($0.name)?.category.isAerobic == true }) {
                 out[.cardio, default: []].append(s.startedAt)
             }
             if s.title.uppercased().contains("HIIT") { out[.hiit, default: []].append(s.startedAt) }

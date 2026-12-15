@@ -545,10 +545,12 @@ enum TrainingGoal: String, CaseIterable {
         case .rehab:
             return e.met <= 4 && ([.flexibility, .warmup, .neck, .core].contains(e.bodyPart) || [.band, .bodyweight].contains(e.equipment))
         case .home:
-            return e.bodyPart != .sports && [.bodyweight, .none, .band, .dumbbell, .kettlebell, .trx].contains(e.equipment)
-                && !["游泳", "划船机", "椭圆", "动感单车", "登山"].contains(where: e.name.contains)
+            // 球类、水上、冰雪、户外项目要场地，不算居家
+            return ![CardioGroup.ball, .water, .winter, .outdoor].contains(where: { $0 == e.cardioGroup })
+                && [.bodyweight, .none, .band, .dumbbell, .kettlebell, .trx].contains(e.equipment)
+                && !["游泳", "划船机", "椭圆", "动感单车", "登山", "摔跤", "击剑"].contains(where: e.name.contains)
         case .warmup: return e.bodyPart == .warmup
-        case .sports: return e.bodyPart == .sports
+        case .sports: return e.cardioGroup == .ball
         }
     }
     func rank(_ e: Exercise) -> Double {

@@ -143,11 +143,12 @@ private func S(_ name: String, _ part: BodyPart, _ eq: Equipment, _ met: Double,
     ExerciseLibrary.make(name, part, eq, met, muscles, record, hk: hk)
 }
 
-/// 有氧/球类/柔韧/日常
+/// 有氧/球类/柔韧/日常。球类也是有氧：分类记为有氧、放在动作库「有氧 → 球类」里（小类见 CardioGroup）
 private func C(_ name: String, _ cat: ExerciseCategory, _ met: Double, _ hk: HKWorkoutActivityType,
                distance: Bool = false, speed: SpeedModel = .none) -> Exercise {
-    let part: BodyPart = [.cardio: .cardio, .ball: .sports, .flexibility: .flexibility, .daily: .daily][cat] ?? .cardio
-    return Exercise(name: name, category: cat, met: met, healthType: hk, usesDistance: distance, speedModel: speed,
+    let category: ExerciseCategory = cat == .ball ? .cardio : cat
+    let part: BodyPart = [.cardio: .cardio, .flexibility: .flexibility, .daily: .daily][category] ?? .cardio
+    return Exercise(name: name, category: category, met: met, healthType: hk, usesDistance: distance, speedModel: speed,
                     bodyPart: part, equipment: .none, recordType: distance ? .distanceTime : .time)
 }
 
@@ -191,7 +192,7 @@ enum ExerciseLibrary {
         S("绳索夹胸", .chest, .cable, 3.5, [.chest, .shoulders]),
         S("俯卧撑", .chest, .bodyweight, 3.8, [.chest, .triceps, .shoulders, .abs]),
         S("上斜俯卧撑", .chest, .bodyweight, 3.5, [.chest, .triceps]),
-        S("钻石俯卧撑", .chest, .bodyweight, 4.0, [.triceps, .chest]),
+        S("钻石俯卧撑", .arms, .bodyweight, 4.0, [.triceps, .chest]),   // 主要练肱三头
         S("双杠臂屈伸", .chest, .bodyweight, 6.0, [.chest, .triceps, .shoulders]),
 
         // 背
@@ -254,7 +255,7 @@ enum ExerciseLibrary {
         S("相扑深蹲", .glutes, .dumbbell, 5.0, [.glutes, .quads]),
         S("绳索后踢腿", .glutes, .cable, 3.5, [.glutes]),
         S("髋外展机", .glutes, .machine, 3.0, [.glutes]),
-        S("髋内收机", .glutes, .machine, 3.0, [.quads]),
+        S("髋内收机", .legs, .machine, 3.0, [.quads]),   // 练大腿内侧
         S("蚌式开合", .glutes, .band, 2.8, [.glutes], .reps),
         S("驴踢腿", .glutes, .bodyweight, 3.0, [.glutes, .hamstrings]),
 
@@ -310,23 +311,28 @@ enum ExerciseLibrary {
         C("拉伸", .flexibility, 2.3, .flexibility),
         C("泡沫轴放松", .flexibility, 2.0, .flexibility),
         C("太极拳", .flexibility, 3.0, .taiChi),
-        C("拳击 / 搏击", .flexibility, 7.8, .boxing),
+        C("拳击 / 搏击", .cardio, 7.8, .boxing),
 
         // 日常
         C("家务", .daily, 3.3, .other),
         C("通勤骑车", .daily, 6.8, .cycling, distance: true, speed: .cycling),
         C("带娃 / 遛狗", .daily, 3.0, .walking),
         C("园艺", .daily, 3.8, .other)
-    ] + added + addedByPart
+    ] + added + addedByPart + healthActivities
 
     static func byCategory(_ c: ExerciseCategory) -> [Exercise] { all.filter { $0.category == c } }
-    static func byPart(_ p: BodyPart) -> [Exercise] { all.filter { $0.bodyPart == p } }
+    /// 动作库里某一类的内置动作（旧的「球类」并进「有氧」）
+    static func byPart(_ p: BodyPart) -> [Exercise] { all.filter { $0.libraryPart == p } }
+
+    static let healthPreferred: [HKWorkoutActivityType: String] = [.crossCountrySkiing: "越野滑雪"]
 
     /// 从"健康"导入的体能训练类型 → 本地名称与 MET
     static func fromHealth(_ type: HKWorkoutActivityType) -> Exercise {
         if type == .traditionalStrengthTraining || type == .functionalStrengthTraining {
             return named("力量训练（综合）")!
         }
+        // 同一类型有多个动作时，「健康」导入优先用的那个（滑雪机和越野滑雪都记为越野滑雪）
+        if let n = healthPreferred[type], let e = named(n) { return e }
         if type != .other, let match = all.first(where: { $0.healthType == type }) { return match }
         return Exercise(name: "其他运动", category: .cardio, met: 4.0, healthType: type)
     }
@@ -339,7 +345,7 @@ extension ExerciseLibrary {
     static let added: [Exercise] = [
         // 热身
         Exercise(name: "弹力带肩部热身拉伸", category: .flexibility, met: 2.8, healthType: .preparationAndRecovery,
-                 bodyPart: .flexibility, equipment: .band, recordType: .time, builtinMuscles: [.shoulders, .traps]),
+                 bodyPart: .warmup, equipment: .band, recordType: .time, builtinMuscles: [.shoulders, .traps]),
 
         // 胸：杠铃 / 史密斯
         S("杠铃片夹胸", .chest, .barbell, 3.5, [.chest, .shoulders]),
@@ -378,9 +384,9 @@ extension ExerciseLibrary {
         S("鼓掌俯卧撑", .chest, .bodyweight, 8.0, [.chest, .triceps, .shoulders]),
         S("单手俯卧撑", .chest, .bodyweight, 5.0, [.chest, .triceps, .abs, .obliques]),
         S("射手俯卧撑", .chest, .bodyweight, 4.5, [.chest, .triceps, .shoulders]),
-        S("侧姿俯卧撑", .chest, .bodyweight, 3.0, [.triceps, .chest]),
+        S("侧姿俯卧撑", .arms, .bodyweight, 3.0, [.triceps, .chest]),   // 主要练肱三头
         S("触肩俯卧撑", .chest, .bodyweight, 4.0, [.chest, .abs, .shoulders, .obliques]),
-        S("伪俄挺俯卧撑", .chest, .bodyweight, 5.0, [.shoulders, .chest, .triceps, .abs]),
+        S("伪俄挺俯卧撑", .shoulders, .bodyweight, 5.0, [.shoulders, .chest, .triceps, .abs]),   // 主要练肩
         S("眼镜蛇俯卧撑", .chest, .bodyweight, 4.5, [.chest, .shoulders, .triceps]),
         S("地板飞鸟", .chest, .bodyweight, 4.0, [.chest, .shoulders, .abs]),
         S("吊环俯卧撑", .chest, .trx, 4.5, [.chest, .triceps, .abs]),
