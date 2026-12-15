@@ -256,23 +256,29 @@ final class SideModeTests: XCTestCase {
         pe.sets = 1; pe.reps = "10"
         let built = try XCTUnwrap(PlanSessionBuilder.exercises(from: [pe], sessions: [last]).first)
         XCTAssertEqual(built.sideMode, .sideBySide)
-        // 上次的成绩只作灰色参考值（左侧 / 主侧，连同输入原值），不当作已填
-        XCTAssertEqual(built.sets[0].hint?.weightEntry, WeightAmount(value: 50, unit: .lb))
-        XCTAssertEqual(built.sets[0].hint?.reps, 10, "次数按计划")
-        XCTAssertEqual(built.sets[0].weight, 0)
+        XCTAssertEqual(built.sets[0].weightText(.left, in: .lb), "50 lb")
+        XCTAssertEqual(built.sets[0].weightText(.right, in: .lb), "45 lb")
+        XCTAssertEqual(built.sets[0].weightEntry(.right), WeightAmount(value: 45, unit: .lb))
+        XCTAssertEqual(built.sets[0].rightReps, 9)
         XCTAssertFalse(built.sets[0].done)
-        // 计划改成双侧
+        // 计划改成双手各一个：只带右手重量，不带右侧次数
+        pe.sideMode = .dual
+        let dual = try XCTUnwrap(PlanSessionBuilder.exercises(from: [pe], sessions: [last]).first)
+        XCTAssertNil(dual.sets[0].rightReps)
+        XCTAssertEqual(dual.sets[0].weightEntry(.right), WeightAmount(value: 45, unit: .lb))
+        // 计划改成双侧：右侧都不带
         pe.sideMode = .bilateral
         XCTAssertFalse(try XCTUnwrap(PlanSessionBuilder.exercises(from: [pe], sessions: [last]).first).sets[0].hasSides)
-        // 手表：同样只给参考值
+        // 手表：上次的右侧带入（按方式）
         var wpe = try XCTUnwrap(WatchPayloadMapper.exercise(PlanExercise(from: row)))
         wpe.sets = 1
         let prev = [WatchPayloadMapper.dto(set)]
         let sets = wpe.initialSets(previous: prev)
         XCTAssertEqual(wpe.resolvedSideMode, .sideBySide)
-        XCTAssertEqual(sets.count, 1)
-        XCTAssertEqual(sets[0].hint?.weightEntry, WeightAmount(value: 50, unit: .lb))
-        XCTAssertEqual(sets[0].weight, 0)
+        XCTAssertEqual(sets[0].weightEntry(.right), WeightAmount(value: 45, unit: .lb))
+        XCTAssertEqual(sets[0].rightReps, 9)
+        wpe.sideMode = .dual
+        XCTAssertNil(wpe.initialSets(previous: prev)[0].rightReps)
     }
 
     // MARK: 换边计时

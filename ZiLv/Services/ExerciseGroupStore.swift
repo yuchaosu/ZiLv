@@ -249,13 +249,25 @@ enum PlanSessionBuilder {
             // 上次（同一变体优先）完成的组：计划这一组没填的数值按上次同一组
             let last = (SessionStore.history(of: ex.name, in: sessions, variant: .only(ex.pickedVariant)).first
                         ?? SessionStore.history(of: ex.name, in: sessions).first)?.exercise
-            let hints = SetHintBuilder.hints(plan: plan, previous: last?.doneSets ?? [],
+            let hints = PlannedSet.hints(plan: plan, previous: last?.doneSets ?? [],
                                              kindOf: { WatchSetKind(rawValue: $0.kind.rawValue) ?? .working }, recordType: type)
-            // 逐组计划原样带入：组数、组类型按计划；数值只作灰色参考值（hint），不当作已填
+            // 逐组计划原样带入：组数、组类型按计划；每组数值 = 计划这一组 → 上次同一组。
+            // 训练页（SessionHints.prepare）把这些数值变成灰色参考值，不当作已填
+            let same = PlannedSet.sameSets(plan: plan, previous: last?.doneSets ?? [],
+                                           kindOf: { WatchSetKind(rawValue: $0.kind.rawValue) ?? .working })
             var se = SessionExercise(exercise: ex, sets: plan.indices.map { i in
                 var s = WorkoutSet(kind: SetKind(rawValue: plan[i].kind.rawValue) ?? .working)
-                s.hint = hints[i]
-                s.filled = []
+                if let h = hints[i] { s.setValues(from: h) }
+                // 上次同一组的右侧（连同输入原值）；换成新方式用不上的右侧数据由 sideMode 去掉
+                if let p = same[i], p.hasSides, ex.recordType != .distanceTime {
+                    if ex.recordType == .weightReps { s.copyRightWeight(from: p) }
+                    s.rightReps = p.rightReps
+                    s.rightSeconds = p.rightSeconds
+                }
+                // 计划这一组填了重量：两侧都按计划
+                if let w = plan[i].plannedWeight, s.rightWeight != nil {
+                    s.rightWeight = w; s.rightWeightEntry = WeightAmount.valid(plan[i].weightEntry, for: w)
+                }
                 return s
             })
             se.restSeconds = pe.restSeconds

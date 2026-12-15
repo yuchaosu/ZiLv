@@ -1,7 +1,7 @@
 import Foundation
 
 // 计划里的逐组安排（手机计划 PlanExercise.setPlans、发往手表的 WatchPlanExercise.setPlans 共用），
-// 以及开始训练时每组「灰色参考值」的生成规则（SetHintBuilder，手机、手表共用）。
+// 开始训练时每组的灰色参考值由 Shared/SetHintSource.swift 生成（计划这一组 → 上次同一组）。
 
 /// 计划里的一组。每个数值 nil = 没填（不填重量 = 开始训练时按上次同一组）
 struct PlannedSet: Codable, Hashable, Sendable {
@@ -130,48 +130,5 @@ struct PlannedSet: Codable, Hashable, Sendable {
         case .weightReps, .reps: return s?.plannedReps.map(String.init) ?? ""
         case .time, .distanceTime: return s?.plannedSeconds.map { "\(Int($0.rounded())) 秒" } ?? ""
         }
-    }
-}
-
-/// 开始训练时每组的灰色参考值（手机、手表共用）。
-/// 优先级（逐个字段）：计划里这一组填了的 → 上次同一组的成绩。
-/// 「同一组」= 同一类型（热身 / 正式 / 递减 / 力竭）里的第几组；上次这一类的组数不够时用这一类的最后一组
-enum SetHintBuilder {
-    /// plan：计划的各组（决定组数和类型）；previous：上次这个动作完成的各组（按顺序）；
-    /// kindOf：取上次某组的类型；返回与 plan 一一对应的参考值（没有任何参考 = nil）
-    static func hints<P: HintedSet>(plan: [PlannedSet], previous: [P], kindOf: (P) -> WatchSetKind,
-                                    recordType: WatchRecordType) -> [SetHint?] {
-        var seen: [WatchSetKind: Int] = [:]
-        return plan.map { p in
-            let n = seen[p.kind, default: 0]
-            seen[p.kind] = n + 1
-            let same = previous.filter { kindOf($0) == p.kind }
-            let prev = same.isEmpty ? nil : same[min(n, same.count - 1)]
-            return hint(plan: p, previous: prev, recordType: recordType)
-        }
-    }
-
-    /// 一组的参考值：计划这一组 → 上次同一组。只给这种记录方式用得上的字段；有氧距离不给参考
-    static func hint<P: HintedSet>(plan: PlannedSet?, previous: P?, recordType: WatchRecordType) -> SetHint? {
-        var h = SetHint()
-        switch recordType {
-        case .weightReps:
-            if let w = plan?.plannedWeight {
-                h.weight = w; h.weightEntry = WeightAmount.valid(plan?.weightEntry, for: w)
-            } else if let p = previous, p.weight > 0 {
-                h.weight = p.weight; h.weightEntry = WeightAmount.valid(p.weightEntry, for: p.weight)
-            }
-            h.reps = plan?.plannedReps ?? previous.flatMap { $0.reps > 0 ? $0.reps : nil }
-        case .reps:
-            h.reps = plan?.plannedReps ?? previous.flatMap { $0.reps > 0 ? $0.reps : nil }
-        case .time, .distanceTime:
-            h.seconds = plan?.plannedSeconds ?? previous.flatMap { $0.seconds > 0 ? $0.seconds : nil }
-        }
-        return h.isEmpty ? nil : h
-    }
-
-    /// 没有上次成绩时（只按计划）
-    static func hints(plan: [PlannedSet], recordType: WatchRecordType) -> [SetHint?] {
-        plan.map { hint(plan: $0, previous: WatchSetDTO?.none, recordType: recordType) }
     }
 }

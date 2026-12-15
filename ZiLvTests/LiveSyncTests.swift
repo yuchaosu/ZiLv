@@ -317,7 +317,7 @@ final class LiveSyncTests: XCTestCase {
                                                                          sets: 2, reps: "8-10 次", durationMinutes: 0, restSeconds: 90, tip: "")))
         let prev = [WatchSetDTO(weight: 60, reps: 12), WatchSetDTO(weight: 62.5, reps: 10)]
         var sets = pe.hintedSets(previous: prev)
-        XCTAssertEqual(sets.map { $0.hint?.reps }, [8, 8], "次数按计划")
+        XCTAssertEqual(sets.map { $0.hint?.reps }, [9, 9], "次数按计划（旧数据「8-10」取中间值）")
         XCTAssertEqual(sets.map { $0.hint?.weight }, [60, 62.5], "计划没有重量：按上次同一组")
         XCTAssertFalse(sets[0].isFilled(.weight))
         XCTAssertFalse(sets[0].isFilled(.reps))

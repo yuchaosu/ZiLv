@@ -220,8 +220,7 @@ final class UnilateralTests: XCTestCase {
             durationMinutes: 0, restSeconds: 60, tip: "")))
         var prev = WatchSetDTO(weight: 24, reps: 10, done: true); prev.rightReps = 8
         let sets = pe.initialSets(previous: [prev])
-        XCTAssertEqual(sets.first?.hint, SetHint(weight: 24, reps: 10), "上次成绩只作参考值（右侧不预填）")
-        XCTAssertNil(sets.first?.rightReps)
+        XCTAssertEqual(sets.first?.rightReps, 8)
         var fe = WatchFinishedExercise(name: pe.name, recordType: pe.recordType, restSeconds: 60, sets: [WatchSetDTO(weight: 24, reps: 10)])
         fe.sets[0].done = true
         fe.finalizeSides(set: 0, plan: pe)

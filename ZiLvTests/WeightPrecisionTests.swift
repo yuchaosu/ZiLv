@@ -175,7 +175,7 @@ final class WeightPrecisionTests: XCTestCase {
         let o = try XCTUnwrap(WatchCoding.decode(WatchPlanExercise.self, from: Data(old.utf8)))
         XCTAssertEqual(o.plannedWeight, 60)
         XCTAssertNil(o.plannedWeightEntry)
-        XCTAssertEqual(o.initialSets(previous: []).map(\.hint?.weight), [60, 60, 60])
+        XCTAssertEqual(o.initialSets(previous: []).map(\.weight), [60, 60, 60])
         // 旧版本 iPhone 发来的修改命令（没有 entry）
         let cmd = #"{"editSet":{"exercise":0,"set":1,"weight":62.5,"reps":6}}"#
         let c = try XCTUnwrap(WatchCoding.decode(WatchLiveCommand.self, from: Data(cmd.utf8)))
@@ -209,19 +209,17 @@ final class WeightPrecisionTests: XCTestCase {
         XCTAssertEqual(w.unit, .lb)
         // 按上次（带原值）
         let prev = WatchPayloadMapper.dto(entered(45, .lb))
-        XCTAssertEqual(w.initialSets(previous: [prev]).first?.hint?.weightEntry, WeightAmount(value: 45, unit: .lb))
+        XCTAssertEqual(w.initialSets(previous: [prev]).first?.weightText(in: .lb), "45 lb")
         // 计划重量带原值
         pe.setPlannedWeight(kg: WeightUnit.lb.toKg(50), entry: WeightAmount(value: 50, unit: .lb))
         w = try XCTUnwrap(WatchPayloadMapper.exercise(pe))
         XCTAssertEqual(w.plannedWeightEntry, WeightAmount(value: 50, unit: .lb))
         let back = try XCTUnwrap(WatchCoding.decode(WatchPlanExercise.self, from: WatchCoding.encode(w)))
         let sets = back.initialSets(previous: [prev])
-        XCTAssertEqual(sets[0].hint?.weightEntry, WeightAmount(value: 50, unit: .lb))
-        XCTAssertEqual(sets[0].hint?.weight, WeightUnit.lb.toKg(50))
-        // 用参考值后，表冠 / 加减：按显示单位从原值加一档
+        XCTAssertEqual(sets[0].weightEntry, WeightAmount(value: 50, unit: .lb))
+        XCTAssertEqual(sets[0].weight, WeightUnit.lb.toKg(50))
+        // 表冠 / 加减：按显示单位从原值加一档
         var cur = sets[0]
-        cur.adoptHint()
-        XCTAssertEqual(cur.weightEntry, WeightAmount(value: 50, unit: .lb))
         cur.setWeight(cur.displayWeight(in: .lb) + WeightUnit.lb.fineStep, in: .lb)
         XCTAssertEqual(cur.weightText(in: .lb), "51 lb")
         XCTAssertEqual(cur.weight, WeightUnit.lb.toKg(51))
@@ -272,17 +270,14 @@ final class WeightPrecisionTests: XCTestCase {
         pe.setPlannedWeight(kg: WeightUnit.lb.toKg(135), entry: WeightAmount(value: 135, unit: .lb))
         // 没有历史
         let fresh = PlanSessionBuilder.exercises(from: [pe], sessions: [])
-        XCTAssertEqual(fresh[0].sets.map(\.hint?.weightEntry), [WeightAmount(value: 135, unit: .lb), WeightAmount(value: 135, unit: .lb)])
+        XCTAssertEqual(fresh[0].sets.map { $0.weightText(in: .lb) }, ["135 lb", "135 lb"])
         // 有历史：计划这一组的重量（原值）优先；计划里的热身组没填重量时按上次热身组（原值）
         var warm = entered(45, .lb); warm.kind = .warmup
         let s = session(1, [SessionExercise(exercise: bench, sets: [warm, entered(130, .lb)])])
-        pe.setPlannedSets([PlannedSet(kind: .warmup, reps: 10)] + pe.plannedSets)
+        pe.setPlannedSets([PlannedSet(kind: .warmup, reps: 10)] + pe.plannedSets.prefix(1))
         let built = PlanSessionBuilder.exercises(from: [pe], sessions: [s])
-        XCTAssertEqual(built[0].sets.map(\.hint?.weightEntry), [WeightAmount(value: 45, unit: .lb), WeightAmount(value: 135, unit: .lb),
-                                                               WeightAmount(value: 135, unit: .lb)])
-        var first = built[0].sets[1]
-        first.adoptHint()
-        XCTAssertEqual(first.weight, WeightUnit.lb.toKg(135))
+        XCTAssertEqual(built[0].sets.map { $0.weightText(in: .lb) }, ["45 lb", "135 lb"])
+        XCTAssertEqual(built[0].sets[1].weight, WeightUnit.lb.toKg(135))
     }
 
     func testGroupSyncAndSaveAsGroupCarryEntry() {

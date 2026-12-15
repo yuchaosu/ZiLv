@@ -236,7 +236,7 @@ final class ExerciseGroupTests: XCTestCase {
         let added = PlanSessionBuilder.exercises(from: items, sessions: [])
         XCTAssertEqual(added.map(\.name), ["卧推", "俯卧撑"])
         XCTAssertEqual(added[0].sets.count, 4)
-        XCTAssertEqual(added[0].sets.first?.hint?.reps, 7, "计划次数（旧数据「6-8」取中间值）作灰色参考值")
+        XCTAssertEqual(added[0].sets.first?.reps, 7, "旧数据「6-8」取中间值")
         XCTAssertEqual(added[0].restSeconds, 90)
         XCTAssertEqual(added[1].restSeconds, 60)
         XCTAssertTrue(added[1].isUnilateral)

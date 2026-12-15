@@ -171,42 +171,29 @@ struct WatchPlanExercise: Codable, Hashable, Identifiable, Sendable {
         return Array(repeating: one, count: sets)
     }
 
-    /// 开始训练时这个动作的初始组。
-    /// 力量动作：组数和组类型按计划的各组；每组的数值只写进灰色参考值 hint（计划这一组 → 上次同一组，见 SetHintBuilder），不当作已填。
-    /// 有氧等按时长的：一组，按计划时长
+    /// 开始训练时这个动作的初始组（数值预填，hintedSets 再把它们变成灰色参考值）。
+    /// 力量动作：组数和组类型按计划的各组（startPlan）；每组数值 = 计划这一组，没填的按上次同一组（PlannedSet.hints）。
+    /// 有氧等按时长的：按上次的组数，时长按计划
     func initialSets(previous: [WatchSetDTO]) -> [WatchSetDTO] {
-        if sets > 0, isStrength || setPlans != nil {
-            var plan = plannedSets
-            // 没有逐组计划、也没有任何计划数值（「随时练」）：组数和组类型按上次实际做的
-            if setPlans == nil, !previous.isEmpty, plan.allSatisfy({ $0 == PlannedSet() }) {
-                plan = previous.map { PlannedSet(kind: $0.kind) }
-            }
-            // 非常规训练方式：旧计划（没有逐组表）按计划重量排各组；各组都没填重量时按上次成绩估算 1RM，预测目标次数下的重量排各组
-            if let scheme, scheme != .straight, recordType == .weightReps,
-               setPlans == nil || !plan.contains(where: { $0.plannedWeight != nil }) {
-                let e1 = TrainingScheme.e1RM(previous.filter { $0.kind == .working }.map { ($0.weight, $0.reps + ($0.rir ?? 0)) })
-                let unit = self.unit
-                let round: (Double) -> Double = { kg in
-                    let step = unit.coarseStep(group: weightGroup, weightKg: kg, custom: stepCustom)
-                    return unit.toKg((unit.fromKg(kg) / step).rounded() * step)
-                }
-                let r = max(plan.first(where: { $0.kind == .working })?.plannedReps ?? reps, 1)
-                let n = max(plan.filter { $0.kind == .working }.count, 1)
-                let planned = setPlans == nil ? plannedWeight.flatMap { $0 > 0 ? $0 : nil } : nil
-                let base = planned ?? round(TrainingScheme.predictedWeight(e1RM: e1, reps: r))
-                let baseEntry = planned != nil ? WeightAmount.valid(plannedWeightEntry, for: base) : nil
-                if base > 0 {
-                    plan = scheme.sets(baseWeight: base, reps: r, sets: n, round: round).map {
-                        PlannedSet(kind: $0.kind, weightKg: $0.weight,
-                                   weightEntry: $0.weight == base ? (baseEntry ?? unit.snapped(base)) : unit.snapped($0.weight), reps: $0.reps)
-                    }
-                }
-            }
-            let hints = SetHintBuilder.hints(plan: plan, previous: previous, kindOf: { $0.kind }, recordType: recordType)
+        if usesSetPlans {
+            let plan = startPlan(previous: previous)
+            let hints = PlannedSet.hints(plan: plan, previous: previous, kindOf: { $0.kind }, recordType: recordType)
+            let same = PlannedSet.sameSets(plan: plan, previous: previous, kindOf: { $0.kind })
+            let mode = resolvedSideMode
             return plan.indices.map { i in
                 var s = WatchSetDTO(kind: plan[i].kind)
-                s.hint = hints[i]
-                s.filled = []
+                if let h = hints[i] { s.setValues(from: h) }
+                // 分左右的动作带入上次同一组的右侧成绩（连同输入原值）；双手各一个只带右手重量
+                if let p = same[i], mode != .bilateral, p.hasSides, recordType != .distanceTime {
+                    if recordType == .weightReps { s.copyRightWeight(from: p) }
+                    if mode.recordsSides {
+                        if recordType == .time { s.rightSeconds = p.rightSeconds } else if (p.rightReps ?? 0) > 0 { s.rightReps = p.rightReps }
+                    }
+                }
+                // 计划这一组填了重量：两侧都按计划
+                if let w = plan[i].plannedWeight, s.rightWeight != nil {
+                    s.rightWeight = w; s.rightWeightEntry = WeightAmount.valid(plan[i].weightEntry, for: w)
+                }
                 return s
             }
         }

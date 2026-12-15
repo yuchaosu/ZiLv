@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import ZiLv
 
-/// 计划逐组：旧数据换算、写回旧字段、逐组文字、参考值优先级（SetHintBuilder）、开始训练带入（手机 / 手表）、生成器给具体数
+/// 计划逐组：旧数据换算、写回旧字段、逐组文字、参考值优先级（SetHintSource / PlannedSet.hints）、开始训练带入（手机 / 手表）、生成器给具体数
 @MainActor
 final class PlannedSetTests: XCTestCase {
     override func setUp() { WeightUnit.setTraining(.kg) }
@@ -112,7 +112,7 @@ final class PlannedSetTests: XCTestCase {
         XCTAssertEqual(PlannedSet.durationText(120), "2分钟")
     }
 
-    // MARK: - SetHintBuilder
+    // MARK: - 参考值合并（PlannedSet.hints）
 
     func testHintPrefersPlanThenSameSetOfLastTime() {
         let plan = [PlannedSet(kind: .warmup, reps: 12),
@@ -122,18 +122,18 @@ final class PlannedSetTests: XCTestCase {
         let prev = [WorkoutSet(kind: .warmup, weight: 30, reps: 10, done: true),
                     WorkoutSet(weight: 55, reps: 9, done: true),
                     WorkoutSet(weight: 57.5, reps: 7, done: true)]
-        let h = SetHintBuilder.hints(plan: plan, previous: prev, kindOf: { WatchSetKind(rawValue: $0.kind.rawValue)! },
+        let h = PlannedSet.hints(plan: plan, previous: prev, kindOf: { WatchSetKind(rawValue: $0.kind.rawValue)! },
                                      recordType: .weightReps)
         XCTAssertEqual(h[0], SetHint(weight: 30, reps: 12), "热身组对热身组；次数按计划")
         XCTAssertEqual(h[1], SetHint(weight: 60, reps: 10), "计划都填了：按计划")
         XCTAssertEqual(h[2], SetHint(weight: 57.5, reps: 8), "重量没填：上次第 2 个正式组")
         XCTAssertEqual(h[3], SetHint(weight: 57.5, reps: 7), "上次正式组不够：用最后一个正式组")
         // 没有上次：只按计划；什么都没有 = nil
-        let only = SetHintBuilder.hints(plan: [PlannedSet(reps: 5), PlannedSet()], recordType: .weightReps)
+        let only = PlannedSet.hints(plan: [PlannedSet(reps: 5), PlannedSet()], recordType: .weightReps)
         XCTAssertEqual(only[0], SetHint(reps: 5))
         XCTAssertNil(only[1])
         // 计时：只给秒数
-        let t = SetHintBuilder.hint(plan: PlannedSet(weightKg: 10, reps: 3, seconds: 40), previous: WatchSetDTO?.none, recordType: .time)
+        let t = PlannedSet.hint(plan: PlannedSet(weightKg: 10, reps: 3, seconds: 40), previous: WatchSetDTO?.none, recordType: .time)
         XCTAssertEqual(t, SetHint(seconds: 40))
     }
 
@@ -147,25 +147,22 @@ final class PlannedSetTests: XCTestCase {
             WorkoutSet(weight: 62.5, reps: 8, done: true), WorkoutSet(weight: 65, reps: 6, done: true)])])
         let se = PlanSessionBuilder.exercises(from: [pe], sessions: [last])[0]
         XCTAssertEqual(se.sets.map(\.kind), [.warmup, .working, .working], "组数和类型按计划")
-        XCTAssertEqual(se.sets.map(\.weight), [0, 0, 0], "数值不当作已填")
-        XCTAssertEqual(se.sets.map(\.reps), [0, 0, 0])
-        XCTAssertEqual(se.sets[0].hint, SetHint(weight: 40, reps: 12))
-        XCTAssertEqual(se.sets[1].hint, SetHint(weight: 60, reps: 10))
-        XCTAssertEqual(se.sets[2].hint, SetHint(weight: 65, reps: 8), "没填重量：上次第 2 个正式组")
-        XCTAssertFalse(se.sets[2].isFilled(.weight))
-        // 完成时用参考值补上
+        // 每组数值：计划这一组 → 没填的按上次同一组（上次没有热身组：热身组只按计划）
+        XCTAssertEqual(se.sets.map(\.weight), [40, 60, 65])
+        XCTAssertEqual(se.sets.map(\.reps), [12, 10, 8])
+        // 训练页（SessionHints.prepare）把它们变成灰色参考值，不算已填
         var s = se.sets[2]
-        s.adoptHint()
-        XCTAssertEqual(s.weight, 65)
-        XCTAssertEqual(s.reps, 8)
+        SessionHints.prepare(&s, recordType: .weightReps, mode: .bilateral, previous: nil)
+        XCTAssertEqual(s.hint, SetHint(weight: 65, reps: 8))
+        XCTAssertFalse(s.isFilled(.weight))
+        XCTAssertFalse(s.isFilled(.reps))
         XCTAssertEqual(se.restSeconds, 90)
     }
 
     func testPhoneStartLegacyPlanUsesMidpoint() {
         let se = PlanSessionBuilder.exercises(from: [legacy("平板支撑", sets: 2, reps: "30-60 秒")], sessions: [])[0]
         XCTAssertEqual(se.sets.count, 2)
-        XCTAssertEqual(se.sets.map(\.hint), [SetHint(seconds: 45), SetHint(seconds: 45)])
-        XCTAssertEqual(se.sets.map(\.seconds), [0, 0])
+        XCTAssertEqual(se.sets.map(\.seconds), [45, 45])
     }
 
     // MARK: - 开始训练：手表
@@ -180,15 +177,19 @@ final class PlannedSetTests: XCTestCase {
         XCTAssertEqual(w.prescription, "60kg×10 · 65kg×8 · 6次 · 休息 90 秒")
         let prev = [WatchSetDTO(weight: 50, reps: 10, done: true), WatchSetDTO(weight: 55, reps: 8, done: true),
                     WatchSetDTO(weight: 57.5, reps: 5, done: true)]
-        let sets = w.initialSets(previous: prev)
+        let expected = [SetHint(weight: 60, reps: 10), SetHint(weight: 65, reps: 8), SetHint(weight: 57.5, reps: 6)]
+        // setHint：计划这一组 → 上次同一组
+        XCTAssertEqual((0..<3).map { w.setHint(index: $0, kind: .working, previous: prev) }, expected)
+        // 开始训练（hintedSets）：组数按计划，数值是灰色参考值、没填
+        let sets = w.hintedSets(previous: prev)
         XCTAssertEqual(sets.count, 3)
-        XCTAssertEqual(sets.map(\.weight), [0, 0, 0])
-        XCTAssertEqual(sets.map(\.hint), [SetHint(weight: 60, reps: 10), SetHint(weight: 65, reps: 8), SetHint(weight: 57.5, reps: 6)])
+        XCTAssertEqual(sets.map(\.hint), expected)
+        XCTAssertTrue(sets.allSatisfy { !$0.isFilled(.weight) && !$0.isFilled(.reps) })
         // 旧版 iPhone 发来的（没有 setPlans）：按组数 × 次数 + 计划重量
         var old = w
         old.setPlans = nil
         old.plannedWeight = 70
-        XCTAssertEqual(old.initialSets(previous: []).map(\.hint), Array(repeating: SetHint(weight: 70, reps: 10), count: 3))
+        XCTAssertEqual(old.hintedSets(previous: []).map(\.hint), Array(repeating: SetHint(weight: 70, reps: 10), count: 3))
         // 旧版手表解码不认识的键没问题；新版解码旧消息（没有 setPlans）
         var dict = try JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as! [String: Any]
         dict.removeValue(forKey: "setPlans")
@@ -201,7 +202,7 @@ final class PlannedSetTests: XCTestCase {
                                   isStrength: true, healthActivityRaw: 0, prescription: "")
         w.setPlans = nil
         let prev = [WatchSetDTO(kind: .warmup, weight: 40, reps: 10, done: true), WatchSetDTO(weight: 60, reps: 8, done: true)]
-        let sets = w.initialSets(previous: prev)
+        let sets = w.hintedSets(previous: prev)
         XCTAssertEqual(sets.map(\.kind), [.warmup, .working])
         XCTAssertEqual(sets.map(\.hint), [SetHint(weight: 40, reps: 10), SetHint(weight: 60, reps: 8)])
     }

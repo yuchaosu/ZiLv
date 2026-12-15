@@ -139,26 +139,25 @@ final class PlanWeightTests: XCTestCase {
         let last = session(1, [done("卧推", [WorkoutSet(kind: .warmup, weight: 40, reps: 10, done: true),
                                               WorkoutSet(weight: 60, reps: 8, done: true),
                                               WorkoutSet(weight: 60, reps: 7, done: true)])])
-        // 参考值（灰色，不当作已填）：组数按计划；计划重量 > 上次同一组 > 没有
+        // 组数和类型按计划；计划重量 > 上次同一正式组
         let planned = PlanSessionBuilder.exercises(from: [item("卧推", kg: 65)], sessions: [last])[0]
-        XCTAssertEqual(planned.sets.map(\.hint?.weight), [65, 65, 65])
-        XCTAssertEqual(planned.sets.map(\.kind), [.working, .working, .working], "组数和类型按计划")
-        XCTAssertEqual(planned.sets.map(\.weight), [0, 0, 0])
+        XCTAssertEqual(planned.sets.map(\.weight), [65, 65, 65])
+        XCTAssertEqual(planned.sets.map(\.kind), [.working, .working, .working])
         // 没填计划重量：按上次同一正式组（上次只有 2 个正式组：第 3 组用最后一个）
         let fromLast = PlanSessionBuilder.exercises(from: [item("卧推")], sessions: [last])[0]
-        XCTAssertEqual(fromLast.sets.map(\.hint?.weight), [60, 60, 60])
-        XCTAssertEqual(fromLast.sets.map(\.hint?.reps), [8, 8, 8], "次数按计划")
-        // 没有历史：计划重量；都没有：没有重量参考
+        XCTAssertEqual(fromLast.sets.map(\.weight), [60, 60, 60])
+        // 没有历史：计划重量；都没有：空（0）
         let plannedOnly = PlanSessionBuilder.exercises(from: [item("深蹲", sets: 3, reps: "5", kg: 100)], sessions: [last])[0]
-        XCTAssertEqual(plannedOnly.sets.map(\.hint), Array(repeating: SetHint(weight: 100, reps: 5), count: 3))
+        XCTAssertEqual(plannedOnly.sets.map(\.weight), [100, 100, 100])
+        XCTAssertEqual(plannedOnly.sets.map(\.reps), [5, 5, 5])
         let empty = PlanSessionBuilder.exercises(from: [item("深蹲", sets: 2, reps: "5")], sessions: [last])[0]
-        XCTAssertEqual(empty.sets.map(\.hint?.weight), [nil, nil])
-        // 训练方式（递减金字塔等，旧计划）：按计划重量排各组，第一组就是计划重量
+        XCTAssertEqual(empty.sets.map(\.weight), [0, 0])
+        // 训练方式（递减金字塔等）：按计划重量排各组，第一组就是计划重量
         var pyramid = item("深蹲", sets: 3, reps: "8", kg: 80)
         pyramid.scheme = .pyramidDown
         let p = PlanSessionBuilder.exercises(from: [pyramid], sessions: [])[0]
-        XCTAssertEqual(p.sets.first?.hint?.weight, 80)
-        XCTAssertTrue(p.sets.allSatisfy { ($0.hint?.weight ?? 0) > 0 && ($0.hint?.weight ?? 0) <= 80 })
+        XCTAssertEqual(p.sets.first?.weight, 80)
+        XCTAssertTrue(p.sets.allSatisfy { $0.weight > 0 && $0.weight <= 80 })
     }
 
     func testWatchInitialSetsUsePlannedWeight() throws {
@@ -167,12 +166,12 @@ final class PlanWeightTests: XCTestCase {
         let w = try XCTUnwrap(WatchPayloadMapper.exercise(pe))
         XCTAssertEqual(w.plannedWeight, 65)
         let prev = [WatchSetDTO(kind: .warmup, weight: 40, reps: 10, done: true), WatchSetDTO(weight: 60, reps: 8, done: true)]
-        XCTAssertEqual(w.initialSets(previous: prev).map(\.hint?.weight), [65, 65, 65])
-        XCTAssertEqual(w.initialSets(previous: []).map(\.hint?.weight), [65, 65, 65])
-        // 没填：按上次同一正式组
+        XCTAssertEqual(w.initialSets(previous: prev).map(\.weight), [65, 65, 65])
+        XCTAssertEqual(w.initialSets(previous: []).map(\.weight), [65, 65, 65])
+        // 没填：按上次
         let w2 = try XCTUnwrap(WatchPayloadMapper.exercise(item("卧推")))
         XCTAssertNil(w2.plannedWeight)
-        XCTAssertEqual(w2.initialSets(previous: prev).map(\.hint?.weight), [60, 60, 60])
+        XCTAssertEqual(w2.initialSets(previous: prev).map(\.weight), [60, 60, 60])
         // 旧版本的手表数据（没有这个键）能解码
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as? [String: Any])
         json.removeValue(forKey: "plannedWeight")

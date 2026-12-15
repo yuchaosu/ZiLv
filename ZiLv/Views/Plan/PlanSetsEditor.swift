@@ -33,7 +33,7 @@ enum PlanSetReference {
     /// 与 list 一一对应的参考值：上次同一组（同类型的第几组）→ 动作库默认（次数 / 时长；重量没有默认）
     static func references(for list: [PlannedSet], previous: [WorkoutSet], type: WatchRecordType) -> [SetHint] {
         let kinds = list.map { PlannedSet(kind: $0.kind) }
-        let fromLast = SetHintBuilder.hints(plan: kinds, previous: previous,
+        let fromLast = PlannedSet.hints(plan: kinds, previous: previous,
                                             kindOf: { WatchSetKind(rawValue: $0.kind.rawValue) ?? .working }, recordType: type)
         let def = PlannedSet.libraryDefault(type)
         return fromLast.map { h in
