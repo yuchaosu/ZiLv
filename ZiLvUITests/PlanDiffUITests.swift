@@ -5,6 +5,35 @@ import XCTest
 final class PlanDiffUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
+    func testCableWeightAndCancelFinish() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES",
+                               "-seedDemo", "YES", "-skipNotifyAuth", "YES", "-debugScreen", "sidemode-side"]
+        app.launch()
+        let kg = app.buttons["重量单位：kg"]
+        let lb = app.buttons["重量单位：lb"]
+        if kg.waitForExistence(timeout: 5) {
+            kg.tap()
+            app.buttons["磅（lb）"].tap()
+        }
+        XCTAssertTrue(lb.waitForExistence(timeout: 8), app.debugDescription)
+        let weight = app.textFields["set.weight.left"].firstMatch
+        weight.tap()
+        let original = weight.value as? String ?? ""
+        weight.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count))
+        weight.typeText("1")
+        XCTAssertEqual(weight.value as? String, "1")
+        weight.typeText("0")
+        app.toolbars.buttons["完成"].firstMatch.tap()
+        XCTAssertEqual(weight.value as? String, "10")
+        let finish = app.navigationBars["训练中"].buttons["完成"]
+        finish.tap()
+        app.alerts.buttons["继续训练"].tap()
+        XCTAssertTrue(finish.exists)
+        XCTAssertEqual(weight.value as? String, "10")
+        XCTAssertTrue(lb.exists)
+    }
+
     func testUpdatePlanWithOnlySelectedDiff() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-skipHealthAuth", "YES", "-skipTutorial", "YES", "-resetData", "YES", "-seedDemo", "YES", "-skipNotifyAuth", "YES",
@@ -29,6 +58,8 @@ final class PlanDiffUITests: XCTestCase {
         done.element(boundBy: 1).tap()
         // 划船没做：结束训练
         app.navigationBars["训练中"].buttons["完成"].tap()
+
+        app.alerts.buttons["结束训练"].tap()
 
         // 弹窗：两项，默认全选
         // 结束要等「健康」等查询（模拟器上较慢）

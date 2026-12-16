@@ -30,6 +30,7 @@ struct SessionView: View {
     @State private var planReview: PlanReview.Pending?
     @State private var pendingSummary: FinishSummary?
     @State private var confirmDiscard = false
+    @State private var confirmFinish = false
     @State private var loaded = false
     @State private var finishing = false
     /// 已计入「训练页打开着」（悬浮气泡不显示）
@@ -125,7 +126,16 @@ struct SessionView: View {
                         .tourAnchor(isDemo ? "session.close" : nil)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(session.isActive ? "完成" : "保存") { finish() }.bold().disabled(finishing)
+                    Button(session.isActive ? "完成" : "保存") {
+                        if session.isActive { hideKeyboard(); confirmFinish = true } else { finish() }
+                    }
+                        .bold().disabled(finishing)
+                        .alert("结束这次训练？", isPresented: $confirmFinish) {
+                            Button("继续训练", role: .cancel) {}
+                            Button("结束训练") { finish() }
+                        } message: {
+                            Text(exercises.contains { !$0.doneSets.isEmpty } ? "结束后将保存已完成的组。" : "还没有已完成的组，结束后会放弃这次训练。")
+                        }
                         .tourAnchor(isDemo ? "session.finish" : nil)
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { hideKeyboard() } }
@@ -607,6 +617,11 @@ struct ExerciseCard: View {
     @State private var viewing: BarPathSession?
     /// 双手各一个：展开左右手不同重量
     @State private var splitHands = false
+    private struct RowIdentity: Hashable {
+        let setID: UUID
+        let unit: WeightUnit
+    }
+
     private var showsHandSplit: Bool {
         exercise.sideMode == .dual && exercise.recordType == .weightReps && (splitHands || exercise.sets.contains { $0.rightWeight != nil })
     }
@@ -629,6 +644,7 @@ struct ExerciseCard: View {
     }
 
     var body: some View {
+        let unit = exercise.weightUnit
         Card {
             HStack {
                 Button(action: onDetail) {
@@ -759,10 +775,11 @@ struct ExerciseCard: View {
             ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { i, _ in
                 SetRow(set: $exercise.sets[i], index: workingIndex(i), recordType: exercise.recordType,
                        durationUnit: exercise.durationUnit, distanceUnit: exercise.distanceUnit,
-                       weightUnit: exercise.weightUnit, exerciseName: exercise.name, mode: exercise.sideMode, splitHands: showsHandSplit,
+                       weightUnit: unit, exerciseName: exercise.name, mode: exercise.sideMode, splitHands: showsHandSplit,
                        previous: SessionStore.previousSet(exercise.name, variant: exercise.effectiveVariant, index: i,
                                                                  sessions: sessions, excluding: sessionUID),
                        onDone: onSetDone, onSideDone: onSideDone, doneAnchor: tour && i == 0 ? "session.setDone" : nil)
+                    .id(RowIdentity(setID: exercise.sets[i].id, unit: unit))
                     .tourAnchor(tour && i == 0 ? "session.firstSet" : nil)
                     .contextMenu {
                         Button(role: .destructive) { exercise.sets.remove(at: i) } label: { Label("删除这组", systemImage: "trash") }
@@ -1180,6 +1197,7 @@ struct SetRow: View {
             switch recordType {
             case .weightReps:
                 field(weight, filled: side == .left ? .weight : nil, placeholder: weightPlaceholder(side))
+                    .accessibilityIdentifier(side == .left ? "set.weight.left" : "set.weight.right")
                 if mode == .dual {
                     // 双手各一个：次数只有一个（左手一行）
                     if side == .left { intField($set.reps, filled: .reps, placeholder: set.hint?.reps ?? previous?.reps) } else { Text("同").font(.caption).foregroundStyle(.tertiary).frame(width: 64) }
