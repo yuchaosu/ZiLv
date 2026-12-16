@@ -49,10 +49,13 @@ struct LiveStateOutbox: Sendable {
     private(set) var version = 0
     private(set) var acked = 0
     private(set) var data: Data?
+    /// 已经结束的训练：之后再来的状态一律不发（结束后的收尾期间还会有定时刷新）
+    private(set) var ended: Set<String> = []
 
-    /// 记下新的一版：encode 用分配好的版本号编码。返回版本号
+    /// 记下新的一版：encode 用分配好的版本号编码。返回版本号；训练已结束时返回 nil
     @discardableResult
     mutating func stage(uid: String, now: Date = .now, encode: (Int) -> Data?) -> Int? {
+        guard !ended.contains(uid) else { return nil }
         if uid != self.uid { self.uid = uid; acked = 0 }
         let v = LiveClock.next(after: version, now: now)
         guard let d = encode(v) else { return nil }
@@ -74,6 +77,12 @@ struct LiveStateOutbox: Sendable {
     }
 
     mutating func clear() { uid = nil; data = nil; acked = 0 }
+
+    /// 训练结束：清掉待发的状态，并且以后不再为它排队
+    mutating func end(uid: String) {
+        ended.insert(uid)
+        clear()
+    }
 }
 
 // MARK: - 操作队列

@@ -542,70 +542,24 @@ struct SessionView: View {
         guard !TutorialCenter.isActive, !isDemo else { return }
         hideKeyboard()
         session.exercises = exercises
-        // 一组都没做就结束 = 放弃：手表的测量也放弃，不存「健康」
-        let nothingDone = !exercises.contains { !$0.doneSets.isEmpty }
-        PhoneSessionBridge.shared.ended(uid: session.uid, discarded: session.isActive && nothingDone)
-        if session.isActive {
-            // 训练结束：锁屏实时活动和还没响的休息提醒一起收掉
-            LiveActivityManager.end(id: session.uid)
-            RestNotifier.schedule(at: nil)
-            guard !finishing else { return }
-            finishing = true
-            Task {
-                defer { finishing = false }
-                let hasSets = exercises.contains { !$0.doneSets.isEmpty }
-                guard hasSets else {
-                    if live.isRecording(session.uid) { live.discard() }
-                    watch.discard(uid: session.uid)
-                    context.delete(session); dismiss(); return
-                }
-                // 数据优先级（WorkoutMeasurement）：紫律手表 > 其他设备（Apple Watch「体能训练」等）> iPhone 实时记录 > 估算
-                let end = Date.now
-                let watchResult = await watch.end(uid: session.uid)
-                let watchMeasured = watchResult?.measured
-                let coverage = watchResult.map {
-                    WorkoutMeasurement.coverage(sessionStart: session.startedAt, sessionEnd: end, watchStart: $0.startedAt, watchEnd: $0.endedAt)
-                } ?? 0
-                let external = WorkoutMeasurement.usable(watchMeasured) && coverage >= WorkoutMeasurement.minimumCoverage
-                    ? nil : await health.overlappingExternalWorkout(start: session.startedAt, end: end)
-                let plan = WorkoutMeasurement.plan(watch: watchMeasured, watchCoverage: coverage, external: external,
-                                                   iPhoneLiveRecording: live.isRecording(session.uid))
-                var measured = plan.measured
-                switch plan.liveAction {
-                case .discard: live.discard()
-                case .finishAndUse: measured = await live.finish()
-                case .none: break
-                }
-                // 心率区间（「健康」样本 + 训练中实时心率）；没有设备实测消耗时按心率估算
-                let zones = await HeartRateAnalysis.zones(start: session.startedAt, end: end, uid: session.uid,
-                                                          profile: profile, health: health)
-                HeartRateLiveBuffer.shared.clear(uid: session.uid)
-                // 距离：跑步 / 步行 / 骑行 / 游泳没填距离的组，从「健康」取这段时间的距离（紫律手表已测到距离的不再取）
-                if (measured?.distanceM ?? 0) <= 0 {
-                    var ex = session.exercises
-                    if await HealthDistance.fill(&ex, sessionStart: session.startedAt, sessionEnd: end, provider: health) {
-                        session.exercises = ex
-                    }
-                }
-                session.endedAt = end
-                // 先问更新计划（再由首页按更新后的计划判断滚动计划算不算完成）
-                let review = PlanReview.pending(session, plan: PlanLibrary.active(in: context))
-                let result = SessionStore.finish(session, profile: profile, sessions: sessions, context: context, health: health,
-                                              measured: measured, linkHealthWorkoutID: plan.linkHealthWorkoutID, zones: zones,
-                                              heartRateKcal: HeartRateAnalysis.energyFallback(zones, measured: measured != nil,
-                                                                                              body: profile.body))
-                if let review { pendingSummary = result; planReview = review } else { summary = result }
-                watch.clear(uid: session.uid)
-                // 手表 / Apple Watch 的距离同步到 iPhone 要一会儿：现在没取到的，过一会儿再补一次
-                if (measured?.distanceM ?? 0) <= 0, SessionStore.needsHealthDistance(session) {
-                    SessionStore.backfillDistanceSoon(sessionUID: session.uid, context: context, provider: health, delays: [.seconds(90)])
-                }
-                // 手表下次训练也带出这次的成绩
-                WatchSync.shared.pushPlan(context: context)
-            }
-        } else {
+        guard session.isActive else {
+            PhoneSessionBridge.shared.ended(uid: session.uid)
             SessionStore.refreshRecord(for: session, records: records, profile: profile, sessions: sessions)
             dismiss()
+            return
+        }
+        guard !finishing else { return }
+        finishing = true
+        Task {
+            defer { finishing = false }
+            switch await SessionFinisher.finish(session, profile: profile, context: context, health: health) {
+            case .discarded:
+                dismiss()
+            case .saved(let result, let review):
+                if let review { pendingSummary = result; planReview = review } else { summary = result }
+            case nil:
+                break
+            }
         }
     }
 

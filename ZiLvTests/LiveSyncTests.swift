@@ -55,6 +55,20 @@ final class LiveSyncTests: XCTestCase {
         XCTAssertEqual(fake.sent.count, 2, "确认后不再发送")
     }
 
+    /// 结束训练后 iPhone 还在收尾（等手表结果、查「健康」要几秒），这期间定时刷新又发一版状态，
+    /// 手表会把已结束的训练重新显示出来、再也收不到结束。结束了的训练不能再排队
+    func testEndedTrainingIsNotStagedAgain() {
+        var outbox = LiveStateOutbox()
+        outbox.stage(uid: "t1", encode: { Data("v\($0)".utf8) })
+        outbox.end(uid: "t1")
+        XCTAssertNil(outbox.pending)
+        XCTAssertNil(outbox.stage(uid: "t1", encode: { Data("v\($0)".utf8) }), "已结束的训练不能再发状态")
+        XCTAssertNil(outbox.pending)
+        // 下一场训练照常
+        XCTAssertNotNil(outbox.stage(uid: "t2", encode: { Data("v\($0)".utf8) }))
+        XCTAssertEqual(outbox.pending?.uid, "t2")
+    }
+
     func testNoReplyTimesOutAndResends() {
         let fake = FakeTransport()
         var outbox = LiveStateOutbox()

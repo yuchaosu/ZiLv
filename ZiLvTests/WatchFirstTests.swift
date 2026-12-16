@@ -391,4 +391,51 @@ final class WatchFirstTests: XCTestCase {
         // iPhone 没变（力量训练 iPhone 上一直是未暂停）：手表上自己按的暂停不被覆盖
         XCTAssertNil(PhoneWorkoutRules.pauseTarget(phonePaused: false, lastPhonePaused: false, workoutPaused: true))
     }
+
+    // MARK: 手表上结束、iPhone 训练页没打开
+
+    private func bridgeContainer() throws -> ModelContainer {
+        try ModelContainer(for: UserProfile.self, WorkoutSession.self, WorkoutRecord.self, WorkoutPlan.self,
+                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+    }
+
+    /// 等异步收尾完成（最多 timeout 秒）
+    private func waitUntil(_ timeout: TimeInterval = 10, _ done: () -> Bool) async {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        while !done(), Date.now < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    /// 以前训练页没打开时手表的「结束」被忽略：手表结束了、iPhone 还在计时。现在在后台结束并保存
+    func testWatchFinishEndsPhoneSessionWhenPageClosed() async throws {
+        let c = try bridgeContainer()
+        let ctx = c.mainContext
+        ctx.insert(UserProfile())
+        let s = doneSession(ctx)
+        let bridge = PhoneSessionBridge.shared
+        let (oldContainer, oldHandler) = (bridge.container, bridge.handler)
+        defer { bridge.container = oldContainer; bridge.handler = oldHandler }
+        bridge.container = c
+        bridge.handler = nil
+        _ = bridge.handle(.finish, uid: s.uid)
+        await waitUntil { !s.isActive }
+        XCTAssertFalse(s.isActive, "手表上结束后 iPhone 上的训练也要结束")
+        let records = try ctx.fetch(FetchDescriptor<WorkoutRecord>())
+        XCTAssertEqual(records.filter { $0.sessionUID == s.uid }.count, 1, "生成一条运动记录")
+    }
+
+    /// 别的训练的「结束」（uid 不符）不结束当前训练
+    func testWatchFinishForOtherSessionIgnored() async throws {
+        let c = try bridgeContainer()
+        let ctx = c.mainContext
+        ctx.insert(UserProfile())
+        let s = doneSession(ctx)
+        let bridge = PhoneSessionBridge.shared
+        let (oldContainer, oldHandler) = (bridge.container, bridge.handler)
+        defer { bridge.container = oldContainer; bridge.handler = oldHandler }
+        bridge.container = c
+        bridge.handler = nil
+        _ = bridge.handle(.finish, uid: "another")
+        try? await Task.sleep(for: .milliseconds(300))
+        XCTAssertTrue(s.isActive)
+    }
 }

@@ -217,12 +217,12 @@ final class PhoneSessionBridge {
     /// 收到一批操作：执行还没执行过的，返回已执行到的编号（回执给手表）
     func receive(_ b: LiveCommandBatch) -> Int {
         let fresh = inbox.accept(b)
-        for c in fresh { _ = handle(c) }
+        for c in fresh { _ = handle(c, uid: b.uid) }
         return inbox.appliedSeq(uid: b.uid) ?? 0
     }
 
-    /// 手表发来的操作：训练页打开时交给训练页，否则直接改数据库里进行中的训练
-    func handle(_ c: WatchLiveCommand) -> WatchLiveState? {
+    /// 手表发来的操作：训练页打开时交给训练页，否则直接改数据库里进行中的训练。uid = 操作针对的训练（旧版手表不带）
+    func handle(_ c: WatchLiveCommand, uid: String? = nil) -> WatchLiveState? {
         if case .setTimer(let t) = c { setTimer = t }
         if let outdoorHandler {
             outdoorHandler(c)
@@ -235,7 +235,9 @@ final class PhoneSessionBridge {
         guard let context = container?.mainContext,
               let session = (try? context.fetch(FetchDescriptor<WorkoutSession>()))?.first(where: \.isActive) else { return nil }
         if case .finish = c {
-            // 训练页没打开时不在后台结束训练（需要汇总和写入「健康」），请在 iPhone 上完成
+            // 手表上点了结束、训练页没打开：在后台结束并保存（手表那边已经结束，iPhone 不能还在计时）
+            guard uid == nil || uid == session.uid else { return nil }
+            SessionFinisher.finishInBackground(session, context: context)
             return nil
         }
         var ex = session.exercises

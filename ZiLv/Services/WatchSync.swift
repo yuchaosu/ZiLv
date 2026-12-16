@@ -431,7 +431,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     /// discarded：在 iPhone 上放弃了这场训练（手表也放弃测量，不保存）
     func sendPhoneLiveEnded(uid: String, discarded: Bool = false) {
-        phoneOutbox.clear()
+        // 结束后 iPhone 还要收尾几秒（等手表结果、查「健康」），期间的定时刷新不能再把这场训练发给手表
+        phoneOutbox.end(uid: uid)
         phoneStateLink.reset()
         contextPhoneLive = nil
         contextDiscardedUID = discarded ? uid : nil
